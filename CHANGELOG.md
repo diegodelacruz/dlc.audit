@@ -26,6 +26,8 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Cambiado
 
+- Skills: las reglas de juicio se evalúan mediante el subagente independiente `dlc-auditor` cuando la plataforma lo ofrece, y quien prepara el cierre no evalúa sus propios juicios (`skills/audit-repo/references/evaluacion-juicio.md`, `audit-repo` y `reaudit`). Copias regeneradas con `skills sync`.
+
 - El prompt de cierre muestra la forma `{"path": ..., "reason": ...}` de `out_of_scope_changes` y la añade a las reglas del cierre.
 - `docs/contrato-salida.md`: documenta `file_size`, `size_bytes` y la forma de `out_of_scope_changes[]`.
 - Decisión `docs/decisiones/20261127-evidencia-file-size-y-forma-out-of-scope.md`.

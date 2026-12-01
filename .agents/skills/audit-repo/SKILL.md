@@ -35,7 +35,7 @@ Entrada: el usuario indica la URL del repositorio y, opcionalmente, una rama o u
    python -m dlc_audit scan <Ruta> --ref <Rama>
    ```
 
-3. **Evaluar las reglas de juicio.** Sigue el procedimiento de [evaluacion-juicio.md](references/evaluacion-juicio.md). Si tu plataforma ofrece subagentes, puedes delegar en uno pasándole la ruta del `hallazgos.json` y la del clon, con esas mismas instrucciones (en Claude Code existe el subagente opcional `dlc-auditor`).
+3. **Evaluar las reglas de juicio.** Sigue el procedimiento de [evaluacion-juicio.md](references/evaluacion-juicio.md). Si tu plataforma ofrece subagentes, delega la evaluación en uno (en Claude Code, el subagente `dlc-auditor`) pasándole la ruta del `hallazgos.json` y la del clon, con esas mismas instrucciones. Quien prepara el cierre no evalúa sus propios juicios; si no hay subagentes, evalúa tú y decláralo en `limitations`.
 
 4. **Validar**
 

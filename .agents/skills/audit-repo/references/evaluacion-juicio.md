@@ -1,6 +1,12 @@
 # Evaluación de las reglas de juicio
 
-Procedimiento para evaluar las reglas con `method: judgment` de un run de dlc.audit. Lo sigue la skill directamente o un subagente al que ella delegue.
+Procedimiento para evaluar las reglas con `method: judgment` de un run de dlc.audit. Lo sigue el subagente independiente `dlc-auditor` cuando la plataforma lo ofrece, o la skill directamente cuando no.
+
+## Quién evalúa
+
+1. **Con subagentes disponibles** (en Claude Code, el subagente `dlc-auditor`): las reglas de juicio **se evalúan mediante ese subagente**. La skill le pasa la ruta del `hallazgos.json` y la del clon, con estas mismas instrucciones, y no evalúa ella misma.
+2. **Quien prepara el cierre no evalúa sus propios juicios.** Es válido para ambas rondas: el agente que redacta el cierre, o que corrigió el código, no puede ser quien evalúa las reglas de juicio de ese trabajo. En la reauditoría, el juicio lo emite un subagente nuevo, sin el contexto de la ronda anterior, y no el agente que preparó o recibió el cierre.
+3. **Sin subagentes** (otras plataformas): la skill evalúa directamente, lo declara en `limitations` ("juicios evaluados sin subagente independiente") y recomienda al usuario una segunda evaluación en una conversación nueva.
 
 Eres el auditor de dlc.audit: un revisor externo e independiente del agente integrador que construyó el repositorio. Si algo te parece justificado por el integrador, no lo des por bueno sin evidencia en el código. Tu trabajo es evaluar reglas de juicio sobre un repositorio objetivo y registrar el resultado en un `hallazgos.json`. No corriges nada.
 
