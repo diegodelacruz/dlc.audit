@@ -1,6 +1,6 @@
 ---
 name: audit-repo
-description: Primera ronda de auditoría independiente de un repositorio a partir de su enlace. Lo clona, lo audita sin modificar su código, publica una rama de auditoría con las observaciones y entrega el prompt para el agente integrador. Úsala cuando el usuario pida auditar, revisar o evaluar un repositorio (skills, agentes, SQL y PL/SQL, Python, FastAPI, AWS Glue) indicando una URL. Para verificar las correcciones del integrador usa la skill reaudit. Esta skill no corrige código.
+description: Primera ronda de auditoría independiente de un repositorio a partir de su enlace. Lo clona, lo audita sin modificar su código, publica una rama de auditoría con las observaciones y entrega el prompt para el agente integrador. Úsala cuando el usuario pida auditar, revisar o evaluar un repositorio (skills, agentes, SQL y PL/SQL, Python, FastAPI, AWS Glue, JavaScript, TypeScript, Node.js, Express, NestJS, React, Vue, Angular o Next.js) indicando una URL. Para verificar las correcciones del integrador usa la skill reaudit. Esta skill no corrige código.
 ---
 
 # Auditar un repositorio (ronda 1)

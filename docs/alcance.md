@@ -28,6 +28,11 @@ Actúa como **auditor externo** en un flujo integrador-auditor (ver `protocolo.m
 | `skills-agentes` | `SKILL.md`, subagentes, hooks, permisos | `rules/skills-agentes.json` |
 | `sql-plsql` | SQL, PL/SQL y APEX: convenciones, seguridad, idempotencia | `rules/sql-plsql.json` |
 | `python` | Python, FastAPI, AWS Glue | `rules/python.json` |
+| `javascript` | JavaScript y TypeScript (base común) | `rules/javascript.json` |
+| `node` | Servidores Node.js: Express y NestJS | `rules/node.json` |
+| `react`, `vue`, `angular`, `nextjs` | Front-end: React, Vue, Angular y Next.js (detectados por `package.json`) | `rules/frontend.json` |
+
+Decisión: `docs/decisiones/20261201-dominios-javascript-node-frontend.md`.
 
 ## Fuera de alcance (Fase 1)
 

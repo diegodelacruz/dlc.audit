@@ -19,6 +19,13 @@ SQL_EXT = {".sql", ".pks", ".pkb", ".pls", ".plb", ".prc", ".fnc", ".trg", ".vw"
 BINARY_EXT = {".png", ".jpg", ".jpeg", ".gif", ".pdf", ".zip", ".gz", ".tar", ".whl", ".exe",
               ".dll", ".so", ".xlsx", ".xls", ".docx", ".pptx", ".ico", ".woff", ".woff2", ".pyc"}
 MAX_EVIDENCE = 3
+JS_EXT = {".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".vue"}
+# Dependencias de package.json que activan un dominio de framework.
+FRAMEWORK_DEPS = {
+    "react": "react", "vue": "vue", "@angular/core": "angular", "next": "nextjs",
+    "express": "node", "@nestjs/core": "node", "fastify": "node", "koa": "node",
+}
+LOCKFILES = ("package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml")
 
 
 # ---------------------------------------------------------------- contexto
@@ -67,7 +74,34 @@ def domains_of(rel: str) -> set[str]:
         domains.add("sql-plsql")
     if suffix == ".py":
         domains.add("python")
+    if suffix in JS_EXT:
+        domains.add("javascript")
+    if suffix == ".vue":
+        domains.add("vue")
     return domains
+
+
+def package_domains(ctx: Ctx) -> dict[str, set[str]]:
+    """{ruta del package.json: dominios de framework} según sus dependencias."""
+    out: dict[str, set[str]] = {}
+    for rel in ctx.files:
+        if Path(rel).name != "package.json":
+            continue
+        try:
+            data = json.loads(ctx.read(rel) or "{}")
+        except json.JSONDecodeError:
+            ctx.limitations.append(f"{rel} no es JSON válido; sus dependencias no se analizan.")
+            continue
+        if not isinstance(data, dict):
+            continue
+        doms: set[str] = set()
+        for section in ("dependencies", "devDependencies"):
+            deps = data.get(section)
+            if isinstance(deps, dict):
+                doms |= {FRAMEWORK_DEPS[n] for n in deps if n in FRAMEWORK_DEPS}
+        if doms:
+            out[rel] = doms
+    return out
 
 
 def walk(target: Path, exclude_globs: list[str]) -> tuple[list[str], dict[str, int], list[str]]:
@@ -669,6 +703,180 @@ def d_py_dangerous_calls(ctx: Ctx, rule: dict) -> list[dict]:
     return out
 
 
+def _js_files(ctx: Ctx, exts: set[str] = JS_EXT):
+    for rel in ctx.files:
+        if Path(rel).suffix.lower() in exts:
+            text = ctx.read(rel)
+            if text is not None:
+                yield rel, text
+
+
+def _js_code_lines(text: str):
+    """(número, línea) de las líneas que no son solo comentario."""
+    for i, line in enumerate(text.splitlines(), 1):
+        s = line.strip()
+        if s and not s.startswith(("//", "/*", "*")):
+            yield i, line
+
+
+def _js_finding(rule: dict, rel: str, hits: list[tuple[int, str]], desc: str,
+                confidence: str = "inferential", group: str | None = None) -> dict:
+    return make_finding(rule, [file_ev(rel, i, i, l.strip()) for i, l in hits[:MAX_EVIDENCE]],
+                        f"{rel}: {len(hits)} línea(s). {desc}", confidence=confidence, group=group)
+
+
+JS_DYNAMIC = re.compile(r"""\beval\s*\(|\bnew\s+Function\s*\(|\bset(?:Timeout|Interval)\s*\(\s*['"`]""")
+JS_EXEC = re.compile(r"""\bexec(?:Sync)?\s*\(\s*(?:`|[A-Za-z_$][\w$.]*\s*[,)]|['"][^'"]*['"]\s*\+)|\bshell\s*:\s*true\b""")
+LOOSE_SPEC = re.compile(r"^\s*(\^|~|\*|latest|[<>]|x\b)")
+RANDOM_CALL = re.compile(r"Math\.random\s*\(")
+SECURITY_WORD = re.compile(r"(?i)token|secret|passw|session|nonce|\botp\b|salt|api.?key|clave|csrf")
+PUBLIC_SECRET = re.compile(r"\b(?:NEXT_PUBLIC_|VITE_|REACT_APP_|VUE_APP_|NG_APP_)[A-Z0-9_]*"
+                           r"(?:SECRET|PASSWORD|PRIVATE_KEY|API_KEY|TOKEN)[A-Z0-9_]*\b")
+CORS_WILDCARD = re.compile(r"""origin\s*:\s*(?:['"]\*['"]|true\b)""")
+CORS_CREDENTIALS = re.compile(r"credentials\s*:\s*true\b")
+SANITIZER = re.compile(r"DOMPurify|sanitize|\bxss\(", re.I)
+VUE_HTML = re.compile(r"v-html\s*=")
+BYPASS = re.compile(r"\bbypassSecurityTrust(?:Html|Script|Style|Url|ResourceUrl)\s*\(")
+
+
+def d_js_dynamic_exec(ctx: Ctx, rule: dict) -> list[dict]:
+    out = []
+    for rel, text in _js_files(ctx):
+        hits = [(i, l) for i, l in _js_code_lines(text) if JS_DYNAMIC.search(l)]
+        if hits:
+            out.append(_js_finding(rule, rel, hits, "Ejecución dinámica de código con cadenas.", group="seguridad-js"))
+    return out
+
+
+def d_js_shell_injection(ctx: Ctx, rule: dict) -> list[dict]:
+    out = []
+    for rel, text in _js_files(ctx):
+        if "child_process" not in text:
+            continue
+        hits = [(i, l) for i, l in _js_code_lines(text) if JS_EXEC.search(l)]
+        if hits:
+            out.append(_js_finding(rule, rel, hits, "Comando del sistema con entrada variable o con shell activo.",
+                                   group="seguridad-js"))
+    return out
+
+
+def d_js_deps(ctx: Ctx, rule: dict) -> list[dict]:
+    out = []
+    for rel in ctx.files:
+        if Path(rel).name != "package.json":
+            continue
+        text = ctx.read(rel) or ""
+        try:
+            data = json.loads(text)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(data, dict):
+            continue
+        lines = text.splitlines()
+        loose: list[dict] = []
+        for section in ("dependencies", "devDependencies"):
+            deps = data.get(section)
+            if not isinstance(deps, dict):
+                continue
+            for name, spec in deps.items():
+                if isinstance(spec, str) and LOOSE_SPEC.match(spec):
+                    idx = next((i for i, l in enumerate(lines, 1) if f'"{name}"' in l), None)
+                    if idx:
+                        loose.append(file_ev(rel, idx, idx, lines[idx - 1].strip()))
+        folder = Path(rel).parent.as_posix()
+        locks = [f"{folder}/{lf}" if folder != "." else lf for lf in LOCKFILES]
+        missing = not any(lock in ctx.files for lock in locks)
+        if not loose and not missing:
+            continue
+        # La ausencia se verifica contra el archivo de bloqueo esperado; los alternativos se listan en la nota.
+        ev = ([absence_ev(locks[0], f"No hay archivo de bloqueo junto a {rel} (alternativas: "
+                                    f"{', '.join(LOCKFILES[1:])}).")]
+              if missing else []) + loose
+        note = " Sin archivo de bloqueo." if missing else ""
+        out.append(make_finding(rule, ev[:MAX_EVIDENCE],
+                                f"{rel}: {len(loose)} dependencia(s) con rango de versión.{note}",
+                                group="dependencias-js"))
+    return out
+
+
+def d_js_weak_random(ctx: Ctx, rule: dict) -> list[dict]:
+    out = []
+    for rel, text in _js_files(ctx):
+        hits = [(i, l) for i, l in _js_code_lines(text) if RANDOM_CALL.search(l) and SECURITY_WORD.search(l)]
+        if hits:
+            out.append(_js_finding(rule, rel, hits, "Math.random junto a un valor de seguridad.",
+                                   group="criptografia-js"))
+    return out
+
+
+def d_js_public_env_secret(ctx: Ctx, rule: dict) -> list[dict]:
+    out = []
+    for rel in ctx.files:
+        suffix = Path(rel).suffix.lower()
+        if not (Path(rel).name.startswith(".env") or suffix in JS_EXT or suffix in {".html", ".json"}):
+            continue
+        text = ctx.read(rel)
+        if text is None:
+            continue
+        hits = []
+        for i, line in enumerate(text.splitlines(), 1):
+            m = PUBLIC_SECRET.search(line)
+            if m:
+                # El valor nunca se copia al informe: solo el nombre de la variable.
+                hits.append((i, f"{m.group(0)}=[REDACTED]" if "=" in line else m.group(0)))
+        if hits:
+            ev = [file_ev(rel, i, i, excerpt, redacted=True) for i, excerpt in hits[:MAX_EVIDENCE]]
+            out.append(make_finding(rule, ev, f"{rel}: {len(hits)} variable(s) de secreto con prefijo público.",
+                                    confidence="inferential", group="secretos-publicos"))
+    return out
+
+
+def d_node_cors(ctx: Ctx, rule: dict) -> list[dict]:
+    out = []
+    for rel, text in _js_files(ctx):
+        if not CORS_CREDENTIALS.search(text):
+            continue
+        hits = [(i, l) for i, l in _js_code_lines(text) if CORS_WILDCARD.search(l)]
+        if hits:
+            out.append(_js_finding(rule, rel, hits, "Origen comodín o reflejado con credenciales habilitadas.",
+                                   group="cors-node"))
+    return out
+
+
+def d_react_dangerous_html(ctx: Ctx, rule: dict) -> list[dict]:
+    out = []
+    for rel, text in _js_files(ctx, {".jsx", ".tsx", ".js", ".ts"}):
+        if "dangerouslySetInnerHTML" not in text or SANITIZER.search(text):
+            continue
+        hits = [(i, l) for i, l in _js_code_lines(text) if "dangerouslySetInnerHTML" in l]
+        if hits:
+            out.append(_js_finding(rule, rel, hits, "dangerouslySetInnerHTML sin saneamiento visible en el archivo.",
+                                   group="seguridad-react"))
+    return out
+
+
+def d_vue_v_html(ctx: Ctx, rule: dict) -> list[dict]:
+    out = []
+    for rel, text in _js_files(ctx, {".vue", ".html"}):
+        if SANITIZER.search(text):
+            continue
+        hits = [(i, l) for i, l in enumerate(text.splitlines(), 1) if VUE_HTML.search(l)]
+        if hits:
+            out.append(_js_finding(rule, rel, hits, "v-html sin saneamiento visible en el archivo.",
+                                   group="seguridad-vue"))
+    return out
+
+
+def d_angular_bypass(ctx: Ctx, rule: dict) -> list[dict]:
+    out = []
+    for rel, text in _js_files(ctx):
+        hits = [(i, l) for i, l in _js_code_lines(text) if BYPASS.search(l)]
+        if hits:
+            out.append(_js_finding(rule, rel, hits, "Valor marcado como confiable con DomSanitizer.",
+                                   group="seguridad-angular"))
+    return out
+
+
 DETECTORS = {
     "secrets": d_secrets, "readme": d_readme, "changelog": d_changelog, "gitignore": d_gitignore,
     "tests_ci": d_tests_ci, "large_files": d_large_files,
@@ -682,6 +890,10 @@ DETECTORS = {
     "py_requirements": d_py_requirements, "py_except": d_py_except,
     "py_sql_interpolation": d_py_sql_interpolation, "py_s3_hardcode": d_py_s3_hardcode,
     "py_dangerous_calls": d_py_dangerous_calls,
+    "js_dynamic_exec": d_js_dynamic_exec, "js_shell_injection": d_js_shell_injection, "js_deps": d_js_deps,
+    "js_weak_random": d_js_weak_random, "js_public_env_secret": d_js_public_env_secret,
+    "node_cors": d_node_cors, "react_dangerous_html": d_react_dangerous_html,
+    "vue_v_html": d_vue_v_html, "angular_bypass": d_angular_bypass,
 }
 
 
@@ -739,6 +951,9 @@ def run_scan(target: Path, profile_name: str = "default", root: Path = ROOT,
     by_domain: dict[str, int] = {}
     for rel in files:
         for d in domains_of(rel):
+            by_domain[d] = by_domain.get(d, 0) + 1
+    for doms in package_domains(ctx).values():
+        for d in doms:
             by_domain[d] = by_domain.get(d, 0) + 1
     present = set(by_domain)
 

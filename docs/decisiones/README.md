@@ -19,6 +19,7 @@ Una decisión de diseño por archivo, con nombre `AAAAMMDD-slug.md`, un `Estado:
 | [20261126-protocolo-auditor-integrador.md](20261126-protocolo-auditor-integrador.md) | Protocolo auditor-integrador | aceptada | 2026-11-26 |
 | [20261126-sin-informes-en-este-repositorio.md](20261126-sin-informes-en-este-repositorio.md) | Este repositorio no guarda informes de auditoría | aceptada | 2026-11-26 |
 | [20261127-evidencia-file-size-y-forma-out-of-scope.md](20261127-evidencia-file-size-y-forma-out-of-scope.md) | Evidencia `file_size` para TRN-007 y forma de `out_of_scope_changes` | aceptada | 2026-11-27 |
+| [20261201-dominios-javascript-node-frontend.md](20261201-dominios-javascript-node-frontend.md) | Dominios JavaScript, TypeScript, Node.js y frameworks de front-end | aceptada | 2026-12-01 |
 
 ## No portada
 

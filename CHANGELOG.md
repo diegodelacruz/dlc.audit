@@ -12,6 +12,11 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- Dominios JavaScript, TypeScript, Node.js y frameworks de front-end (decisión `docs/decisiones/20261201-dominios-javascript-node-frontend.md`):
+  - `rules/javascript.json` (`JSS-001` a `JSS-006`), `rules/node.json` (`NOD-001` a `NOD-003`) y `rules/frontend.json` (`REA-001`, `REA-002`, `VUE-001`, `NG-001`, `NXT-001`): 14 reglas, 9 deterministas y 5 de juicio.
+  - `scan`: detectores `js_*`, `node_cors`, `react_dangerous_html`, `vue_v_html` y `angular_bypass`; dominios de framework a partir de las dependencias de cada `package.json`.
+  - `docs/cumplimiento/javascript.md`: fuentes oficiales consultadas el 2026-12-01 (OWASP, Node.js, npm, MDN, React, Vue, Angular, Next.js) con citas literales. Lo no verificado se marca **[No verificado]**.
+  - Perfil `default` 1.5.0 con los tres catálogos y convenciones de prompt para JavaScript. Pruebas en `tests/test_javascript.py`.
 - Perfil `default` 1.4.0: excepciones aceptadas `EXC-002` (SKL-015, 31 rutas exactas de uso solo en Claude Code) y `EXC-003` (SQL-004, un script ya ejecutado), ambas por rutas exactas. Prueba `ProfileExceptionsTests` sobre la forma de las excepciones del perfil.
 - Perfil `default` 1.3.0: clave `accepted_exceptions` para declarar excepciones aceptadas por el usuario (regla, objetivo, globs, motivo, aprobador y vigencia). `scan` no informa esos hallazgos en rondas futuras y los declara en `limitations` y `coverage.accepted_exceptions`. Primera excepción: `EXC-001` (archivos zip de más de 1 MB, regla `TRN-007`, acotada por rutas de fixtures y upstreams vendorizados).
 

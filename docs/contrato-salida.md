@@ -128,7 +128,7 @@ Dos hallazgos de la misma regla con el mismo archivo y extracto colisionan; `val
 |---|---|
 | `id`, `version` | `DOM-NNN`, SemVer |
 | `title`, `description` | Qué se verifica y por qué |
-| `domain` | `transversal`, `skills-agentes`, `sql-plsql`, `python` |
+| `domain` | `transversal`, `skills-agentes`, `sql-plsql`, `python`, `javascript`, `node`, `react`, `vue`, `angular`, `nextjs` |
 | `applies_to` | `["*"]` o lista de dominios que deben estar presentes en el objetivo |
 | `severity`, `effort` | Valores por defecto (el perfil puede sobrescribir severidad) |
 | `method`, `detector` | `deterministic` + función de `scan`, o `judgment` |

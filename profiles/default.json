@@ -1,12 +1,15 @@
 {
   "name": "default",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Perfil base: todos los catálogos de Fase 1 con severidades por defecto.",
   "catalogs": [
     "transversal",
     "skills-agentes",
     "sql-plsql",
-    "python"
+    "python",
+    "javascript",
+    "node",
+    "frontend"
   ],
   "disabled_rules": [],
   "severity_overrides": {},
@@ -104,6 +107,11 @@
     ],
     "python": [
       "Python 3, indentación de 4 espacios (PEP 8).",
+      "No introducir dependencias nuevas sin justificarlo en el mensaje del commit."
+    ],
+    "javascript": [
+      "Respetar la configuración de formato y de lint del proyecto (ESLint, Prettier, .editorconfig) si existe.",
+      "Tras cambiar dependencias, regenerar el archivo de bloqueo y confirmarlo en el mismo commit.",
       "No introducir dependencias nuevas sin justificarlo en el mensaje del commit."
     ]
   },

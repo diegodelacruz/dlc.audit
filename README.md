@@ -23,8 +23,11 @@ Detalle y garantías: [docs/protocolo.md](docs/protocolo.md).
 | Skills y agentes de Claude | Frontmatter, nombres, descripciones, herramientas del subagente, permisos, enlaces rotos |
 | SQL, PL/SQL y APEX | Formato, SQL dinámico, `when others then null`, idempotencia, auditoría, parametrización |
 | Python, FastAPI, Glue | Dependencias, excepciones, SQL interpolado, rutas S3 fijas, llamadas peligrosas |
+| JavaScript y TypeScript | Ejecución dinámica, comandos del shell, dependencias sin bloqueo, `Math.random` en seguridad, secretos con prefijo público |
+| Node.js (Express, NestJS) | Autenticación y autorización de rutas, validación de entrada, CORS con credenciales |
+| React, Vue, Angular, Next.js | `dangerouslySetInnerHTML`, `v-html`, `bypassSecurityTrust*`, tokens en almacenamiento del navegador, rutas de servidor de Next.js |
 
-El catálogo completo está en `rules/*.json` (44 reglas). Qué queda fuera: `docs/alcance.md`.
+El catálogo completo está en `rules/*.json` (58 reglas). Qué queda fuera: `docs/alcance.md`.
 
 ## Requisitos
 

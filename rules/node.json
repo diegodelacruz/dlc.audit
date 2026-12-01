@@ -1,0 +1,72 @@
+{
+  "catalog": "node",
+  "rules": [
+    {
+      "id": "NOD-001",
+      "version": "1.0.0",
+      "domain": "node",
+      "applies_to": [
+        "node"
+      ],
+      "title": "Rutas de Express o NestJS sin autenticación o autorización",
+      "description": "Un endpoint que expone datos o acciones sin middleware o guard de autenticación, o sin comprobar el rol del usuario, permite acceso no autorizado.",
+      "severity": "high",
+      "effort": "M",
+      "method": "judgment",
+      "remediation": "Aplicar autenticación y autorización a nivel de router o de módulo (middleware de Express, guards de NestJS) y dejar explícitas las rutas públicas.",
+      "acceptance": "Toda ruta no pública exige autenticación y valida permisos según el recurso.",
+      "valid_from": "2026-12-01",
+      "valid_to": null,
+      "source": "docs/cumplimiento/javascript.md (J-06)",
+      "source_verified": true,
+      "requirements": [
+        "J-06"
+      ]
+    },
+    {
+      "id": "NOD-002",
+      "version": "1.0.0",
+      "domain": "node",
+      "applies_to": [
+        "node"
+      ],
+      "title": "Entrada no validada antes de consultas, archivos o comandos",
+      "description": "El cuerpo, los parámetros o la cabecera de una petición llegan a una consulta, una ruta de archivo, una URL saliente o un comando sin validación de tipo, formato y rango.",
+      "severity": "high",
+      "effort": "M",
+      "method": "judgment",
+      "remediation": "Validar la entrada con un esquema (por ejemplo Zod, Joi o los pipes de validación de NestJS) en el punto de entrada y rechazar lo que no cumpla.",
+      "acceptance": "Toda entrada que llega a una consulta, archivo, URL o comando se valida antes de usarse.",
+      "valid_from": "2026-12-01",
+      "valid_to": null,
+      "source": "docs/cumplimiento/javascript.md (J-07)",
+      "source_verified": true,
+      "requirements": [
+        "J-07"
+      ]
+    },
+    {
+      "id": "NOD-003",
+      "version": "1.0.0",
+      "domain": "node",
+      "applies_to": [
+        "node"
+      ],
+      "title": "CORS con origen comodín y credenciales",
+      "description": "Una configuración CORS con origin '*' (o true, que refleja cualquier origen) y credentials: true permite que cualquier sitio haga peticiones autenticadas en nombre del usuario.",
+      "severity": "high",
+      "effort": "S",
+      "method": "deterministic",
+      "detector": "node_cors",
+      "remediation": "Listar los orígenes permitidos de forma explícita y solo habilitar credentials para ellos.",
+      "acceptance": "Con credentials: true, el origen es una lista explícita de orígenes y nunca el comodín ni true.",
+      "valid_from": "2026-12-01",
+      "valid_to": null,
+      "source": "docs/cumplimiento/javascript.md (J-05)",
+      "source_verified": true,
+      "requirements": [
+        "J-05"
+      ]
+    }
+  ]
+}
