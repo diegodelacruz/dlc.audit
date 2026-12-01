@@ -79,6 +79,16 @@ Requisito para el auditor en conversación nueva: abrir la sesión en el reposit
 | El auditor no confía solo en el delta | Cada ronda es una auditoría completa, no solo de lo declarado |
 | El integrador no puede contaminar el árbol auditado | La presencia de `.audit/` en su rama se reporta; `.audit/` se excluye del escaneo |
 
+## Limitación o incumplimiento
+
+Decisión: `decisiones/20261201-limite-limitacion-incumplimiento.md`.
+
+- Una **limitación** solo es aceptable si es de **funcionalidad** y **no afecta a un control de seguridad** que el código debería tener.
+- Un control de seguridad **ausente** o un **stub** (existe el símbolo pero no protege) es un **hallazgo**: no se cierra como `fixed` ni se acepta como limitación.
+- La aceptación se registra en el cierre, en `limitation` del hallazgo (`not_fixed` o `partial`): `kind` (`functionality`), `approved_by` (quién la aprobó) y `approved_at` (`AAAA-MM-DD`, **antes de iniciar la ronda** que evalúa el cierre).
+- En un `fixed` sobre un control de seguridad, `control_state` es `implemented`; `stub` o `absent` se rechazan.
+- `closure` rechaza la forma inválida y `cross_check` rechaza una aprobación posterior al inicio de la ronda. Un stub que el integrador no declara solo lo detecta la auditoría completa de la ronda **[Inferencial]**.
+
 ## Dictamen
 
 Configurable en `profiles/default.json`, clave `approval`.

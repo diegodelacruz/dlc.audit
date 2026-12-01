@@ -9,12 +9,31 @@ from .gitops import _run
 
 STATUSES = ("fixed", "not_applicable", "not_fixed", "partial")
 NEEDS_NOTE = ("not_applicable", "not_fixed", "partial")
+CONTROL_STATES = ("implemented", "stub", "absent")
+DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 HEX = re.compile(r"^[0-9a-f]{7,40}$")
 REQUIRED = ("run_id", "base_revision", "head_revision", "branch", "findings")
 
 
 def _git_ok(repo: Path, *args: str) -> bool:
     return _run(list(args), cwd=repo, check=False).returncode == 0
+
+
+def _check_limitation(fid: str, status: str, lim: object) -> list[str]:
+    """Una limitación solo es aceptable si es de funcionalidad, con aprobador y fecha."""
+    if status not in ("not_fixed", "partial"):
+        return [f"cierre: {fid} ({status}) no admite 'limitation'; solo not_fixed o partial."]
+    if not isinstance(lim, dict):
+        return [f"cierre: {fid} 'limitation' debe ser un objeto con kind, approved_by y approved_at."]
+    errors: list[str] = []
+    if lim.get("kind") != "functionality":
+        errors.append(f"cierre: {fid} limitación no aceptable (kind={lim.get('kind')!r}): solo es aceptable una limitación "
+                      "de funcionalidad que no afecta a un control de seguridad; lo demás es hallazgo.")
+    if not str(lim.get("approved_by", "")).strip():
+        errors.append(f"cierre: {fid} la limitación no registra quién la aprobó (approved_by).")
+    if not DATE.match(str(lim.get("approved_at", ""))):
+        errors.append(f"cierre: {fid} la limitación requiere approved_at con formato AAAA-MM-DD.")
+    return errors
 
 
 def check_closure(baseline: dict, cierre: dict, repo: Path) -> dict:
@@ -76,6 +95,15 @@ def check_closure(baseline: dict, cierre: dict, repo: Path) -> dict:
         statuses[fid] = status
         if status in NEEDS_NOTE and not str(item.get("note", "")).strip():
             errors.append(f"cierre: {fid} ({status}) requiere 'note' con el motivo.")
+        if status == "fixed":
+            state = item.get("control_state")
+            if state is not None and state not in CONTROL_STATES:
+                errors.append(f"cierre: {fid} tiene control_state inválido ({state!r}); use {', '.join(CONTROL_STATES)}.")
+            elif state in ("stub", "absent"):
+                errors.append(f"cierre: {fid} (fixed) declara un control de seguridad '{state}': un control ausente o un stub "
+                              "es un hallazgo, no se puede cerrar como corregido.")
+        if item.get("limitation") is not None:
+            errors.extend(_check_limitation(fid, status, item["limitation"]))
         if status in ("fixed", "partial"):
             if not item.get("verification"):
                 warnings.append(f"cierre: {fid} sin 'verification'.")
@@ -131,6 +159,15 @@ def cross_check(check: dict, cierre: dict, new_run: dict, baseline: dict | None 
         still_open = {f["id"] for f in new_run["findings"]}
     else:
         still_open = {old["id"] for old, _ in match_findings(baseline["findings"], new_run["findings"])["pairs"]}
+    start = str(new_run.get("started_at", ""))[:10]
+    check["limitations_late"] = []
+    for item in cierre["findings"]:
+        lim = item.get("limitation")
+        at = str(lim.get("approved_at", "")) if isinstance(lim, dict) else ""
+        if DATE.match(at) and start and at >= start:
+            check["limitations_late"].append(item["id"])
+            check.setdefault("errors", []).append(
+                f"cierre: {item['id']} la limitación se aprobó el {at}, no antes del inicio de la ronda ({start}).")
     check["contradicted"] = sorted(
         i["id"] for i in cierre["findings"] if i.get("status") == "fixed" and i.get("id") in still_open)
     return check
