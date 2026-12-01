@@ -36,7 +36,7 @@ Decisión: `docs/decisiones/20261201-dominios-javascript-node-frontend.md`.
 
 ## Límite de rondas
 
-Cada ciclo tiene un máximo de rondas (`max_rondas`) y criterios de cierre cuando se aceptan limitaciones: ver [Límite de rondas en protocolo.md](protocolo.md#límite-de-rondas). El valor numérico está pendiente de decisión del usuario.
+Cada ciclo tiene un máximo de rondas (`max_rondas`) y criterios de cierre cuando se aceptan limitaciones: ver [Límite de rondas en protocolo.md](protocolo.md#límite-de-rondas). Valor vigente: 3.
 
 ## Fuera de alcance (Fase 1)
 

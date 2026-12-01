@@ -37,7 +37,7 @@ Parámetro del protocolo: **`max_rondas`**, número máximo de rondas por ciclo 
 
 | Parámetro | Valor | Estado |
 |---|---|---|
-| `max_rondas` | **[No definido]** | El valor numérico lo decide el usuario; esta versión no lo fija. Hasta entonces el protocolo no corta el ciclo por número de rondas. Al definirlo, se registra en una decisión de `docs/decisiones/` y, si se quiere aplicar por código, en `profiles/default.json` |
+| `max_rondas` | **3** | Decisión `decisiones/20261201-maximo-de-rondas.md`. Solo documentado: no se aplica por código; para aplicarlo iría en `profiles/default.json` |
 
 Al llegar a `max_rondas` sin dictamen `APROBADO`, el auditor no abre otra ronda por su cuenta: informa al usuario el estado y las opciones (cerrar aceptando limitaciones o ampliar el límite con una decisión escrita).
 
