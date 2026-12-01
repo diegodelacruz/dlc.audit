@@ -8,7 +8,7 @@ from string import Template
 
 from .requisitos import load_requirements
 from .common import (
-    CONFIDENCE_LABEL, ROOT, SEVERITIES, ensure_outside_repo, is_blocking, load_catalog, load_profile, normalize,
+    CONFIDENCE_LABEL, ROOT, SEVERITIES, ensure_outside_repo, is_blocking, load_catalog, load_profile, match_findings, normalize,
     verdict,
 )
 
@@ -219,21 +219,33 @@ def render_merge_prompt(final_run: dict, branch: str, base: str, root: Path = RO
     )
 
 
-def _delta(run: dict, baseline: dict) -> str:
-    cur = {f["id"]: f for f in run["findings"]}
-    old = {f["id"]: f for f in baseline["findings"]}
-    new = [cur[i] for i in cur if i not in old]
-    persistent = [cur[i] for i in cur if i in old]
-    resolved = [old[i] for i in old if i not in cur]
+def _delta(run: dict, baseline: dict, closure: dict | None = None) -> str:
+    """Comparación entre rondas. Vínculo por regla y ubicación lógica; un `partial` del cierre es persistente."""
+    m = match_findings(baseline["findings"], run["findings"])
+    new = m["new"]
+    persistent = [cur for _, cur in m["pairs"]]
+    statuses = (closure or {}).get("statuses", {})
+    resolved = []
+    partial_open = []
+    for old in m["resolved"]:
+        if statuses.get(old["id"]) == "partial":
+            partial_open.append(old)
+        else:
+            resolved.append(old)
+    n_persistent = len(persistent) + len(partial_open)
     rows = [f"## Comparación con la auditoría anterior (`{baseline['run_id']}`)", "",
             "| Estado | Cantidad |", "|---|---|",
-            f"| Nuevos | {len(new)} |", f"| Persistentes | {len(persistent)} |", f"| Resueltos | {len(resolved)} |", ""]
+            f"| Nuevos | {len(new)} |", f"| Persistentes | {n_persistent} |", f"| Resueltos | {len(resolved)} |", ""]
     if baseline["target"]["revision"] == run["target"]["revision"]:
         rows += ["Aviso: ambas auditorías corresponden a la misma revisión; no hay cambios de código que comparar.", ""]
     for title, items in (("Nuevos", new), ("Resueltos", resolved)):
         if items:
             rows.append(f"**{title}:** " + ", ".join(f"`{f['id']}`" for f in _sorted_findings(items)))
             rows.append("")
+    if partial_open:
+        rows.append("**Persistentes por cierre parcial (declarados `partial`, no cuentan como resueltos):** "
+                    + ", ".join(f"`{f['id']}`" for f in _sorted_findings(partial_open)))
+        rows.append("")
     return "\n".join(rows) + "\n"
 
 
@@ -358,7 +370,7 @@ def render_report(run: dict, out_dir: Path, index: list, baseline: dict | None =
         compliance_section=_compliance_section(run, load_catalog(profile, root), root),
         started_at=run["started_at"], finished_at=run.get("finished_at") or "-",
         executive_summary=run["executive_summary"].strip() or "(pendiente)",
-        severity_table="\n".join(table), delta_section=_delta(run, baseline) if baseline else "",
+        severity_table="\n".join(table), delta_section=_delta(run, baseline, closure) if baseline else "",
         files_total=run["coverage"]["files_total"], domains=domains,
         rules_evaluated=evaluated, rules_na=len(na), rules_na_detail=na_detail,
         findings_section="\n".join(blocks),

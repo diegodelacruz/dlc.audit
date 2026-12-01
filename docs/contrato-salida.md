@@ -88,7 +88,7 @@ En `--final` no puede quedar ninguna regla en `pending`.
 | `findings[]` | Un elemento por hallazgo del baseline: `id`, `status` (`fixed`, `not_applicable`, `not_fixed`, `partial`), `commits`, `files`, `verification`, `note` |
 | `out_of_scope_changes[]` | Objetos `{"path": "<ruta relativa>", "reason": "<motivo>"}` de archivos cambiados que ningún hallazgo cubre; `commit` es opcional. `file` se acepta como alias de `path` con un aviso informativo; una entrada sin ruta o sin `reason` genera aviso, no error |
 
-`closure` genera `closure-check.json`: `errors`, `warnings` (deriva, archivos declarados que no cambiaron, commits fuera de rango), `changed_files`, `claims` y `contradicted` (declarados `fixed` que la nueva auditoría sigue detectando).
+`closure` genera `closure-check.json`: `errors`, `warnings` (deriva, archivos declarados que no cambiaron, commits fuera de rango), `changed_files`, `claims`, `statuses` (estado declarado por hallazgo) y `contradicted` (declarados `fixed` que la nueva auditoría sigue detectando). Entre rondas los hallazgos se vinculan por id y, si no coincide, por regla, tipo de evidencia y ruta; un `partial` se muestra como persistente.
 
 ## Cierre del ciclo
 

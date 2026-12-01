@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from .common import match_findings
 from .gitops import _run
 
 STATUSES = ("fixed", "not_applicable", "not_fixed", "partial")
@@ -58,6 +59,7 @@ def check_closure(baseline: dict, cierre: dict, repo: Path) -> dict:
     seen: set[str] = set()
     claimed_files: set[str] = set()
     claims = {s: 0 for s in STATUSES}
+    statuses: dict[str, str] = {}
     for item in cierre["findings"]:
         fid = item.get("id")
         if fid in seen:
@@ -71,6 +73,7 @@ def check_closure(baseline: dict, cierre: dict, repo: Path) -> dict:
             errors.append(f"cierre: {fid} tiene status inválido ({status!r}); use {', '.join(STATUSES)}.")
             continue
         claims[status] += 1
+        statuses[fid] = status
         if status in NEEDS_NOTE and not str(item.get("note", "")).strip():
             errors.append(f"cierre: {fid} ({status}) requiere 'note' con el motivo.")
         if status in ("fixed", "partial"):
@@ -114,13 +117,20 @@ def check_closure(baseline: dict, cierre: dict, repo: Path) -> dict:
         if path not in claimed_files and path not in declared_extra:
             warnings.append(f"deriva: {path} cambió y ningún hallazgo ni 'out_of_scope_changes' lo declara.")
 
-    return {"errors": errors, "warnings": warnings, "changed_files": changed, "claims": claims,
+    return {"errors": errors, "warnings": warnings, "changed_files": changed, "claims": claims, "statuses": statuses,
             "base_revision": base, "head_revision": head, "contradicted": []}
 
 
-def cross_check(check: dict, cierre: dict, new_run: dict) -> dict:
-    """Marca como contradichas las correcciones declaradas que la nueva auditoría sigue detectando."""
-    still_open = {f["id"] for f in new_run["findings"]}
+def cross_check(check: dict, cierre: dict, new_run: dict, baseline: dict | None = None) -> dict:
+    """Marca como contradichas las correcciones `fixed` cuyo hallazgo la nueva auditoría sigue detectando.
+
+    Con baseline, el vínculo es por regla y ubicación lógica (no depende del texto citado).
+    Sin baseline, se vincula solo por id.
+    """
+    if baseline is None:
+        still_open = {f["id"] for f in new_run["findings"]}
+    else:
+        still_open = {old["id"] for old, _ in match_findings(baseline["findings"], new_run["findings"])["pairs"]}
     check["contradicted"] = sorted(
         i["id"] for i in cierre["findings"] if i.get("status") == "fixed" and i.get("id") in still_open)
     return check

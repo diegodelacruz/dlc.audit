@@ -95,7 +95,7 @@ def cmd_closure(args: argparse.Namespace) -> int:
     cierre = load_json(Path(args.cierre))
     check = check_closure(baseline, cierre, Path(args.repo))
     if args.new_run:
-        cross_check(check, cierre, load_json(Path(args.new_run)))
+        cross_check(check, cierre, load_json(Path(args.new_run)), baseline)
     out = Path(args.out) if args.out else Path(args.cierre).with_name("closure-check.json")
     save_json(out, check)
     for e in check["errors"]:
