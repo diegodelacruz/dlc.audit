@@ -15,6 +15,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- `docs/cobertura.md`: tabla de las 58 reglas con dominio, detector o método y pruebas que las cubren. `tests/test_cobertura.py` verifica que cada regla de `rules/*.json` aparece en la tabla con su dominio y método correctos, que las pruebas citadas existen, que las reglas de juicio quedan `pending` y cubre el detector de `SQL-011`, que no tenía prueba.
 - Límite entre limitación e incumplimiento (decisión `docs/decisiones/20261201-limite-limitacion-incumplimiento.md`, sección en `docs/protocolo.md`): `closure` rechaza un `fixed` con `control_state` `stub` o `absent`, y una `limitation` que no sea de funcionalidad, sin `approved_by` o sin `approved_at`; `cross_check` rechaza una aprobación no anterior al inicio de la ronda. Pruebas en `tests/test_limitaciones.py`.
 - Dominios JavaScript, TypeScript, Node.js y frameworks de front-end (decisión `docs/decisiones/20261201-dominios-javascript-node-frontend.md`):
   - `rules/javascript.json` (`JSS-001` a `JSS-006`), `rules/node.json` (`NOD-001` a `NOD-003`) y `rules/frontend.json` (`REA-001`, `REA-002`, `VUE-001`, `NG-001`, `NXT-001`): 14 reglas, 9 deterministas y 5 de juicio.
