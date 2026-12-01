@@ -34,6 +34,10 @@ Actúa como **auditor externo** en un flujo integrador-auditor (ver `protocolo.m
 
 Decisión: `docs/decisiones/20261201-dominios-javascript-node-frontend.md`.
 
+## Límite de rondas
+
+Cada ciclo tiene un máximo de rondas (`max_rondas`) y criterios de cierre cuando se aceptan limitaciones: ver [Límite de rondas en protocolo.md](protocolo.md#límite-de-rondas). El valor numérico está pendiente de decisión del usuario.
+
 ## Fuera de alcance (Fase 1)
 
 - Modificar el código del repositorio auditado o generar diffs aplicables.

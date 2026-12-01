@@ -31,6 +31,28 @@ El auditor es externo y aislado para que el repositorio modificado no sea juez y
 
 Termina con el dictamen `APROBADO`. Cada ronda cuesta exactamente dos pegados: A al integrador y B al auditor.
 
+## Límite de rondas
+
+Parámetro del protocolo: **`max_rondas`**, número máximo de rondas por ciclo (una ronda = una auditoría completa con su dictamen).
+
+| Parámetro | Valor | Estado |
+|---|---|---|
+| `max_rondas` | **[No definido]** | El valor numérico lo decide el usuario; esta versión no lo fija. Hasta entonces el protocolo no corta el ciclo por número de rondas. Al definirlo, se registra en una decisión de `docs/decisiones/` y, si se quiere aplicar por código, en `profiles/default.json` |
+
+Al llegar a `max_rondas` sin dictamen `APROBADO`, el auditor no abre otra ronda por su cuenta: informa al usuario el estado y las opciones (cerrar aceptando limitaciones o ampliar el límite con una decisión escrita).
+
+### Criterios de cierre cuando se aceptan limitaciones
+
+Un ciclo puede cerrarse con hallazgos remanentes solo si se cumplen **todos**:
+
+1. Cada hallazgo remanente tiene `limitation` aceptada según [Limitación o incumplimiento](#limitación-o-incumplimiento): `kind: functionality`, `approved_by` y `approved_at` anterior al inicio de la ronda, y `closure` no reporta errores.
+2. Ningún remanente es un control de seguridad ausente o un stub.
+3. Ningún remanente es `critical` o `high`. Un `medium` aceptado como limitación requiere además la confirmación explícita del usuario en la conversación.
+4. La auditoría completa de la última ronda no encontró hallazgos nuevos ni contradicciones (`contradicted` vacío) y `validate --final` pasa.
+5. El informe final declara cada limitación aceptada (qué, quién y cuándo) en `limitations` y el dictamen es `APROBADO CON OBSERVACIONES`; nunca `APROBADO`.
+
+Los criterios 3 y 5 son una propuesta derivada del dictamen vigente (`approval`) y de la decisión de limitaciones **[Inferencial]**; el usuario puede ajustarlos.
+
 ## Cierre del ciclo
 
 Con dictamen `APROBADO`:
