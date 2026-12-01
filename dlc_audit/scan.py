@@ -293,7 +293,8 @@ def d_gitignore(ctx: Ctx, rule: dict) -> list[dict]:
 
 
 def d_tests_ci(ctx: Ctx, rule: dict) -> list[dict]:
-    has_tests = any(re.search(r"(^|/)(tests?|spec)/|(^|/)test_[^/]+\.py$|_test\.py$|(^|/)utplsql", f, re.I) for f in ctx.files)
+    has_tests = any(re.search(r"(^|/)(tests?|spec|__tests__)/|(^|/)test_[^/]+\.py$|_test\.py$|\.(test|spec)\.[cm]?[jt]sx?$|(^|/)utplsql", f, re.I)
+                    for f in ctx.files)
     has_ci = any(f.startswith(".github/workflows/") or f in (".gitlab-ci.yml", "Jenkinsfile", "azure-pipelines.yml")
                  for f in ctx.files)
     if has_tests or has_ci:

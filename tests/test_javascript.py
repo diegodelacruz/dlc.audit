@@ -95,6 +95,16 @@ class JsDetectorTests(unittest.TestCase):
                          "src/index.js": "module.exports = {};\n"})
         self.assertNotIn("JSS-005", self.ids(run))
 
+    # TRN-006 aplica también a JavaScript
+    def test_trn006_flags_javascript_without_tests(self):
+        run = self.scan({"src/index.js": "module.exports = {};\n"})
+        self.assertIn("TRN-006", self.ids(run))
+
+    def test_trn006_accepts_javascript_tests(self):
+        run = self.scan({"src/index.js": "module.exports = {};\n",
+                         "src/index.test.js": "test('x', () => {});\n"})
+        self.assertNotIn("TRN-006", self.ids(run))
+
     # JSS-006 (juicio) queda pendiente
     def test_jss006_is_pending_judgment(self):
         run = self.scan({"src/index.js": "module.exports = {};\n"})

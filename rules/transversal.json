@@ -102,11 +102,12 @@
     },
     {
       "id": "TRN-006",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "domain": "transversal",
       "applies_to": [
         "python",
-        "sql-plsql"
+        "sql-plsql",
+        "javascript"
       ],
       "title": "Sin pruebas ni integración continua",
       "description": "El repositorio tiene código pero no se detectaron pruebas automatizadas ni un pipeline de CI.",
