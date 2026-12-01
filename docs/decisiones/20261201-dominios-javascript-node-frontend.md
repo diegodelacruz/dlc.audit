@@ -36,3 +36,7 @@ Estado: aceptada
 
 - Un único catálogo `javascript.json` con todas las reglas: mezcla responsabilidades y obliga a que los frameworks compartan dominio, así que las reglas de React se aplicarían a repositorios de Node.
 - Analizador de sintaxis de JavaScript (por ejemplo, un parser externo): añadiría una dependencia que el núcleo no tiene. Se revisará si los falsos positivos de los detectores heurísticos resultan costosos.
+
+## Actualización
+
+`JSS-003` pasó a severidad `low` y versión 1.1.0 para reducir el ruido de los rangos de versión (ver `CHANGELOG.md`). La mención anterior a "severidad media" queda superada por este cambio.

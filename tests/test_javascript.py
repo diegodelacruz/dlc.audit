@@ -52,6 +52,15 @@ class JsDetectorTests(unittest.TestCase):
         run = self.scan({"src/app.js": "const r = await page.evaluate(() => 1);\n"})
         self.assertNotIn("JSS-001", self.ids(run))
 
+    def test_jss001_flags_new_function_and_string_timers(self):
+        for code in ("const f = new Function('a', body);\n", "setTimeout('refresh()', 500);\n"):
+            run = self.scan({"src/app.js": code})
+            self.assertIn("JSS-001", self.ids(run), code)
+
+    def test_jss001_ignores_callbacks_and_commented_lines(self):
+        run = self.scan({"src/app.js": "setTimeout(() => refresh(), 500);\n// eval(x) fue retirado\n"})
+        self.assertNotIn("JSS-001", self.ids(run))
+
     # JSS-002
     def test_jss002_flags_exec_with_a_variable_command(self):
         run = self.scan({"src/tools.js": "const { exec } = require('child_process');\nexec(cmd, cb);\n"})
@@ -59,6 +68,15 @@ class JsDetectorTests(unittest.TestCase):
 
     def test_jss002_ignores_exec_with_a_literal_command(self):
         run = self.scan({"src/tools.js": "const { execFile } = require('child_process');\nexecFile('node', ['-v']);\n"})
+        self.assertNotIn("JSS-002", self.ids(run))
+
+    def test_jss002_flags_shell_true_and_template_commands(self):
+        for code in ("spawn(cmd, args, { shell: true });\n", "execSync(`ls ${dir}`);\n"):
+            run = self.scan({"src/tools.js": "const cp = require('child_process');\n" + code})
+            self.assertIn("JSS-002", self.ids(run), code)
+
+    def test_jss002_ignores_files_without_child_process(self):
+        run = self.scan({"src/db.js": "pool.exec(query, cb);\n"})
         self.assertNotIn("JSS-002", self.ids(run))
 
     # JSS-003
@@ -72,6 +90,19 @@ class JsDetectorTests(unittest.TestCase):
         run = self.scan({"package.json": PKG_PINNED, "package-lock.json": "{}\n",
                          "src/index.js": "module.exports = {};\n"})
         self.assertNotIn("JSS-003", self.ids(run))
+
+    def test_jss003_accepts_exact_versions_but_flags_loose_specs(self):
+        for spec in ("~1.3.0", "latest", "*"):
+            pkg = json.dumps({"dependencies": {"left-pad": spec}})
+            run = self.scan({"package.json": pkg, "package-lock.json": "{}\n", "src/index.js": "module.exports = {};\n"})
+            self.assertIn("JSS-003", self.ids(run), spec)
+
+    def test_jss003_is_low_severity_in_version_1_1_0(self):
+        rule = load_catalog(load_profile("default"))["JSS-003"]
+        self.assertEqual((rule["severity"], rule["version"]), ("low", "1.1.0"))
+        run = self.scan({"package.json": PKG_RANGE, "src/index.js": "module.exports = {};\n"})
+        finding = next(f for f in run["findings"] if f["rule_id"] == "JSS-003")
+        self.assertEqual((finding["severity"], finding["rule_version"]), ("low", "1.1.0"))
 
     # JSS-004
     def test_jss004_flags_math_random_for_tokens(self):
@@ -93,6 +124,18 @@ class JsDetectorTests(unittest.TestCase):
     def test_jss005_ignores_public_urls(self):
         run = self.scan({".env.local": "NEXT_PUBLIC_SITE_URL=https://ejemplo.invalid\n",
                          "src/index.js": "module.exports = {};\n"})
+        self.assertNotIn("JSS-005", self.ids(run))
+
+    def test_jss004_flags_math_random_for_sessions_and_ignores_crypto(self):
+        run = self.scan({"src/s.js": "const sessionId = Math.random();\n"})
+        self.assertIn("JSS-004", self.ids(run))
+        run = self.scan({"src/s.js": "const token = crypto.randomUUID();\n"})
+        self.assertNotIn("JSS-004", self.ids(run))
+
+    def test_jss005_flags_vite_prefix_in_source_and_ignores_private_names(self):
+        run = self.scan({"src/c.js": "const k = import.meta.env.VITE_API_KEY;\n"})
+        self.assertIn("JSS-005", self.ids(run))
+        run = self.scan({".env": "API_SECRET=ejemplo-ficticio\n", "src/index.js": "module.exports = {};\n"})
         self.assertNotIn("JSS-005", self.ids(run))
 
     # TRN-006 aplica también a JavaScript
@@ -123,6 +166,22 @@ class JsDetectorTests(unittest.TestCase):
                          "server/app.js": "const express = require('express');\n" + code})
         self.assertNotIn("NOD-003", self.ids(run))
 
+    def test_nod003_flags_reflected_origin_true_with_credentials(self):
+        code = "app.use(cors({ origin: true, credentials: true }));\n"
+        run = self.scan({"package.json": PKG_EXPRESS, "package-lock.json": "{}\n",
+                         "server/app.js": "const express = require('express');\n" + code})
+        self.assertIn("NOD-003", self.ids(run))
+
+    def test_nod003_ignores_wildcard_without_credentials(self):
+        code = "app.use(cors({ origin: '*' }));\n"
+        run = self.scan({"package.json": PKG_EXPRESS, "package-lock.json": "{}\n",
+                         "server/app.js": "const express = require('express');\n" + code})
+        self.assertNotIn("NOD-003", self.ids(run))
+
+    def test_node_rules_are_not_applicable_without_a_node_server(self):
+        run = self.scan({"package.json": PKG_PINNED, "package-lock.json": "{}\n", "src/index.js": "module.exports = {};\n"})
+        self.assertEqual(self.status(run, "NOD-003"), "not_applicable")
+
     # REA-001
     def test_rea001_flags_dangerously_set_inner_html_without_sanitizer(self):
         code = "export const C = ({ html }) => <div dangerouslySetInnerHTML={{ __html: html }} />;\n"
@@ -137,12 +196,31 @@ class JsDetectorTests(unittest.TestCase):
                          "package-lock.json": "{}\n", "src/C.jsx": code})
         self.assertNotIn("REA-001", self.ids(run))
 
+    def test_rea001_ignores_react_files_without_the_prop(self):
+        code = "export const C = ({ text }) => <div>{{text}}</div>;\n"
+        run = self.scan({"package.json": json.dumps({"dependencies": {"react": "18.3.1"}}),
+                         "package-lock.json": "{}\n", "src/C.jsx": code})
+        self.assertNotIn("REA-001", self.ids(run))
+
     # VUE-001
     def test_vue001_flags_v_html(self):
         page = "<template>\n  <p v-html=\"comentario\"></p>\n</template>\n"
         run = self.scan({"package.json": json.dumps({"dependencies": {"vue": "3.5.0"}}),
                          "package-lock.json": "{}\n", "src/Card.vue": page})
         self.assertIn("VUE-001", self.ids(run))
+
+    def test_vue001_ignores_text_interpolation(self):
+        page = "<template>\n  <p>{{{{ comentario }}}}</p>\n</template>\n"
+        run = self.scan({"package.json": json.dumps({"dependencies": {"vue": "3.5.0"}}),
+                         "package-lock.json": "{}\n", "src/Card.vue": page})
+        self.assertNotIn("VUE-001", self.ids(run))
+
+    def test_vue001_passes_when_the_file_sanitizes(self):
+        page = ("<template>\n  <p v-html=\"limpio\"></p>\n</template>\n"
+                "<script>\nimport DOMPurify from 'dompurify';\n</script>\n")
+        run = self.scan({"package.json": json.dumps({"dependencies": {"vue": "3.5.0"}}),
+                         "package-lock.json": "{}\n", "src/Card.vue": page})
+        self.assertNotIn("VUE-001", self.ids(run))
 
     # NG-001
     def test_ng001_flags_bypass_security_trust(self):
@@ -153,6 +231,18 @@ class JsDetectorTests(unittest.TestCase):
         run = self.scan({"package.json": json.dumps({"dependencies": {"@angular/core": "19.0.0"}}),
                          "package-lock.json": "{}\n", "src/svc.ts": code})
         self.assertIn("NG-001", self.ids(run))
+
+    def test_ng001_flags_other_bypass_variants(self):
+        code = "const u = this.s.bypassSecurityTrustResourceUrl(link);\n"
+        run = self.scan({"package.json": json.dumps({"dependencies": {"@angular/core": "19.0.0"}}),
+                         "package-lock.json": "{}\n", "src/svc.ts": code})
+        self.assertIn("NG-001", self.ids(run))
+
+    def test_ng001_ignores_code_without_bypass_and_commented_calls(self):
+        code = "// bypassSecurityTrustHtml(v) se eliminó\nexport const x = 1;\n"
+        run = self.scan({"package.json": json.dumps({"dependencies": {"@angular/core": "19.0.0"}}),
+                         "package-lock.json": "{}\n", "src/svc.ts": code})
+        self.assertNotIn("NG-001", self.ids(run))
 
     # Aplicabilidad por framework
     def test_framework_rules_are_not_applicable_without_their_framework(self):

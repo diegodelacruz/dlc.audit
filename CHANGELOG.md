@@ -26,6 +26,8 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Cambiado
 
+- `JSS-003` pasa a severidad `low` y versión 1.1.0 (reduce el ruido de los rangos de versión habituales en npm). Los hallazgos nuevos llevan `rule_version` 1.1.0. Casos positivos y negativos adicionales para los detectores `js_*`, `node_cors`, `react_dangerous_html`, `vue_v_html` y `angular_bypass` en `tests/test_javascript.py`.
+
 - Skills: las reglas de juicio se evalúan mediante el subagente independiente `dlc-auditor` cuando la plataforma lo ofrece, y quien prepara el cierre no evalúa sus propios juicios (`skills/audit-repo/references/evaluacion-juicio.md`, `audit-repo` y `reaudit`). Copias regeneradas con `skills sync`.
 
 - El prompt de cierre muestra la forma `{"path": ..., "reason": ...}` de `out_of_scope_changes` y la añade a las reglas del cierre.

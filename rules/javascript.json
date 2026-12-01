@@ -49,14 +49,14 @@
     },
     {
       "id": "JSS-003",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "domain": "javascript",
       "applies_to": [
         "javascript"
       ],
       "title": "Dependencias con rango de versión o sin archivo de bloqueo",
       "description": "Un package.json con rangos (^, ~, *, latest) o sin package-lock.json, yarn.lock, pnpm-lock.yaml o npm-shrinkwrap.json hace que cada instalación pueda resolver versiones distintas, con riesgo de reproducibilidad y de cambios no revisados.",
-      "severity": "medium",
+      "severity": "low",
       "effort": "S",
       "method": "deterministic",
       "detector": "js_deps",
