@@ -1,6 +1,6 @@
 {
   "name": "default",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Perfil base: todos los catálogos de Fase 1 con severidades por defecto.",
   "catalogs": [
     "transversal",
@@ -115,6 +115,7 @@
       "No introducir dependencias nuevas sin justificarlo en el mensaje del commit."
     ]
   },
+  "max_rondas": 3,
   "approval": {
     "block_on": [
       "critical",

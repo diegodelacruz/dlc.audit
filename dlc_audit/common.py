@@ -72,6 +72,23 @@ def load_profile(name: str = "default", root: Path = ROOT) -> dict:
     return load_json(path)
 
 
+def round_warning(run: dict, max_rondas: int | None) -> str | None:
+    """Aviso si la ronda del run supera el máximo del ciclo. Nunca bloquea el flujo."""
+    if not max_rondas:
+        return None
+    n = run.get("round", 1)
+    if n <= max_rondas:
+        return None
+    return (f"la ronda {n} supera el máximo de {max_rondas} por ciclo "
+            "(docs/decisiones/20261201-maximo-de-rondas.md). Decide con el usuario: "
+            "cerrar aceptando limitaciones o ampliar el límite con una decisión escrita.")
+
+
+def max_rondas_of(run: dict, root: Path = ROOT) -> int | None:
+    """Máximo de rondas del perfil con el que se generó el run."""
+    return load_profile(run["profile"]["name"], root).get("max_rondas")
+
+
 def load_catalog(profile: dict, root: Path = ROOT, as_of: dt.date | None = None) -> dict:
     """Devuelve {rule_id: rule} con reglas vigentes y habilitadas en el perfil."""
     as_of = as_of or dt.date.today()
