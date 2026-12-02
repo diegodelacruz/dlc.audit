@@ -1,6 +1,6 @@
 # 2026-12-02 Detección de controles stub en `scan`
 
-Estado: propuesta
+Estado: propuesta (preguntas 1 a 4 resueltas; sustituida como diseño por `20261202-deteccion-controles-stub-aceptada.md`)
 
 ## Contexto
 

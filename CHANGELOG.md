@@ -15,6 +15,8 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- Diseño aceptado de la detección de controles stub (`docs/decisiones/20261202-deteccion-controles-stub-aceptada.md`): STB-005 y STB-006 solo como juicio, reglas en `rules/transversal.json`, una lista de nombres común. Sin implementar.
+
 - Política de bloqueo de las señales de control stub (opción b, `docs/decisiones/20261202-politica-bloqueo-senales-stub.md`): las señales sin confirmar quedan en `low`; `high` o `medium` solo con confirmación del juicio. Sin cambios en el código.
 
 - Revisión 2 de la propuesta de controles stub: corrige que un hallazgo `inferential` sí bloquea la aprobación según `is_blocking`, precisa las señales S4 y S5 y añade criterios de aceptación. Sigue sin reglas nuevas.
