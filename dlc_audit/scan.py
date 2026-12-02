@@ -11,7 +11,7 @@ from pathlib import Path
 from . import __version__
 from .common import (
     SCHEMA_VERSION, ROOT, _git, current_ref, finding_id, git_info, load_catalog, load_profile,
-    sanitize_url, utc_now,
+    normalize, sanitize_url, utc_now,
 )
 
 MAX_TEXT_BYTES = 1_000_000
@@ -883,9 +883,40 @@ def d_angular_bypass(ctx: Ctx, rule: dict) -> list[dict]:
 # Todas son inferenciales: dependen del nombre o de la forma del código. Severidad low hasta que el juicio las confirme.
 
 TEST_PATH_RE = re.compile(r"(^|/)(tests?|spec|__tests__)/|(^|/)test_[^/]+\.py$|_test\.py$|\.(test|spec)\.[cm]?[jt]sx?$|(^|/)utplsql", re.I)
-STB_PY_NAME = re.compile(r"(?i)^(validate|verify|check|auth|permission|sanitize|is_allowed|require_)")
-STB_JS_NAME = re.compile(r"(?i)^(validate|verify|check|auth|permission|sanitize|isAllowed|isAuthorized|require)")
-STB_SQL_NAME = re.compile(r"(?i)^(validar|validate|verify|verificar|check|autoriz|authorize|permis)")
+STB_PY_PREFIXES = ("validate", "verify", "check", "authenticate", "authorize", "authorise", "auth", "permission",
+                   "sanitize", "is_allowed", "require")
+STB_JS_PREFIXES = ("validate", "verify", "check", "authenticate", "authorize", "auth", "permission", "sanitize",
+                   "isallowed", "isauthorized", "require")
+STB_SQL_PREFIXES = ("validar", "validate", "verify", "verificar", "check", "autorizar", "autorizacion", "authorize",
+                    "permiso", "permisos")
+
+
+def _control_name(name: str, prefixes: tuple[str, ...]) -> bool:
+    """Nombre de control: prefijo seguido del fin del nombre, `_`, un dígito o una mayúscula (camelCase).
+
+    Evita `author`, `authority` o `checkpoint`, que solo comparten letras con el prefijo.
+    """
+    low = name.lower()
+    for prefix in prefixes:
+        if low.startswith(prefix):
+            rest = name[len(prefix):]
+            if not rest or rest[0] == "_" or rest[0].isdigit() or rest[0].isupper():
+                return True
+    return False
+
+
+def STB_PY_NAME(name: str) -> bool:
+    return _control_name(name, STB_PY_PREFIXES)
+
+
+def STB_JS_NAME(name: str) -> bool:
+    return _control_name(name, STB_JS_PREFIXES)
+
+
+def STB_SQL_NAME(name: str) -> bool:
+    return _control_name(name, STB_SQL_PREFIXES)
+
+
 STB_JS_EXT = {".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx"}
 STB_SQL_CODE_EXT = {".sql", ".pkb", ".pks", ".prc", ".fnc"}
 JS_KEYWORDS = {"if", "for", "while", "switch", "catch", "with", "function", "return"}
@@ -970,7 +1001,7 @@ def _py_control_defs(ctx: Ctx):
             continue
         protocol = _protocol_methods(tree)
         for node in ast.walk(tree):
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and STB_PY_NAME.match(node.name) \
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and STB_PY_NAME(node.name) \
                     and not _is_abstract(node) and id(node) not in protocol:
                 yield rel, text, node
 
@@ -1028,7 +1059,7 @@ def _sql_controls(text: str):
     clean = _blank(text, [r"--[^\n]*", r"/\*.*?\*/"])
     creates = list(SQL_CREATE.finditer(clean))
     for i, m in enumerate(creates):
-        if not STB_SQL_NAME.match(m.group("name")):
+        if not STB_SQL_NAME(m.group("name")):
             continue
         limit = creates[i + 1].start() if i + 1 < len(creates) else len(clean)
         segment = clean[m.end():limit]
@@ -1039,11 +1070,21 @@ def _sql_controls(text: str):
 
 
 def _stb_findings(rule: dict, found: list[tuple[str, dict, str]], reason: str) -> list[dict]:
-    """Hallazgos inferenciales a partir de (archivo, evidencia, nombre) de cada señal."""
-    out = []
+    """Hallazgos inferenciales a partir de (archivo, evidencia, nombre) de cada señal.
+
+    Las señales con el mismo archivo y el mismo extracto (p. ej. dos clases con `validate` vacío) se agrupan en un
+    solo hallazgo con varias evidencias: el id depende del extracto y dos hallazgos iguales lo duplicarían.
+    """
+    groups: dict[tuple[str, str], list[tuple[dict, str]]] = {}
     for rel, ev, name in found:
+        groups.setdefault((rel, normalize(ev.get("excerpt", ""))), []).append((ev, name))
+    out = []
+    for (rel, _), items in groups.items():
+        name = items[0][1]
+        extra = f" ({len(items)} apariciones)" if len(items) > 1 else ""
         out.append(make_finding(
-            rule, [ev], f"{rel}: la función de control `{name}` está {reason}. Señal candidata: requiere confirmación de juicio.",
+            rule, [ev for ev, _ in items[:MAX_EVIDENCE]],
+            f"{rel}: la función de control `{name}` está {reason}{extra}. Señal candidata: requiere confirmación de juicio.",
             confidence="inferential"))
     return out
 
@@ -1063,7 +1104,7 @@ def d_stb_empty_control(ctx: Ctx, rule: dict) -> list[dict]:
             continue
         if ext in STB_JS_EXT:
             for name, _p, norm, start, end in _js_controls(text):
-                if STB_JS_NAME.match(name) and norm == "":
+                if STB_JS_NAME(name) and norm == "":
                     found.append((rel, _js_ev(rel, text, start, end), name))
         else:
             for name, start, end in _sql_controls(text):
@@ -1081,7 +1122,7 @@ def d_stb_always_true(ctx: Ctx, rule: dict) -> list[dict]:
         returns = [n for n in own if isinstance(n, ast.Return)]
         raises = any(isinstance(n, ast.Raise) for n in own)
         always_true = bool(returns) and not raises and all(_is_true_const(r.value) for r in returns)
-        const_cond = any(isinstance(n, (ast.If, ast.While)) and _const_true_test(n.test) for n in own)
+        const_cond = any(isinstance(n, ast.If) and _const_true_test(n.test) for n in own)
         if always_true or const_cond:
             found.append((rel, _lines_ev(rel, text, fn.lineno, fn.end_lineno), fn.name))
     for rel in ctx.files:
@@ -1091,7 +1132,7 @@ def d_stb_always_true(ctx: Ctx, rule: dict) -> list[dict]:
         if not text:
             continue
         for name, _p, norm, start, end in _js_controls(text):
-            if STB_JS_NAME.match(name) and norm == "returntrue":
+            if STB_JS_NAME(name) and norm == "returntrue":
                 found.append((rel, _js_ev(rel, text, start, end), name))
     return _stb_findings(rule, found, "fijo en verdadero o con una condición constante")
 
@@ -1105,7 +1146,7 @@ def d_stb_discarded_result(ctx: Ctx, rule: dict) -> list[dict]:
         # Solo se resuelven llamadas a funciones definidas en el mismo archivo: el nombre no basta entre módulos.
         verdict_fns: set[str] = set()
         for node in ast.walk(tree):
-            if not (isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and STB_PY_NAME.match(node.name)
+            if not (isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and STB_PY_NAME(node.name)
                     and not _is_abstract(node)):
                 continue
             own = list(_own_nodes(node))
@@ -1135,7 +1176,7 @@ def d_stb_passthrough_middleware(ctx: Ctx, rule: dict) -> list[dict]:
         if not text:
             continue
         for name, params, norm, start, end in _js_controls(text):
-            if STB_JS_NAME.match(name) and "next" in params and norm in ("next()", "returnnext()"):
+            if STB_JS_NAME(name) and "next" in params and norm in ("next()", "returnnext()"):
                 found.append((rel, _js_ev(rel, text, start, end), name))
     return _stb_findings(rule, found, "un middleware que solo llama a next()")
 

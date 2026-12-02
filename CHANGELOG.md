@@ -6,6 +6,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Corregido
 
+- Señales `STB` (decisión `docs/decisiones/20261202-correccion-ids-y-nombres-stb.md`): las funciones de control idénticas en un archivo se agrupan en un hallazgo (antes producían ids duplicados que `validate` rechazaba); el prefijo de nombre respeta el límite de palabra (`author` o `checkpoint` ya no cuentan); `while True` ya no se marca como condición constante. `STB-001` a `STB-004` pasan a 1.0.1. Pruebas en `tests/test_stub_controls.py`.
 - Comparación entre rondas (decisión `docs/decisiones/20261201-vinculo-de-hallazgos-entre-rondas.md`): `render._delta` y `closure.cross_check` vinculaban por `id`, que depende del texto citado, y un mismo hallazgo con otra cita aparecía como nuevo y como resuelto. Ahora se vinculan por id y, si no coincide, por regla, tipo de evidencia y ruta (`common.match_findings`). Un `partial` del cierre se muestra como persistente. `cross_check` acepta el baseline (opcional) y `closure-check.json` incluye `statuses`. Pruebas en `tests/test_comparacion.py`.
 - `TRN-006` (pruebas y CI) no se aplicaba a repositorios JavaScript, así que un proyecto sin pruebas no recibía el hallazgo. Ahora aplica también a `javascript` (versión 1.1.0) y reconoce pruebas `*.test.js`, `*.spec.ts` y `__tests__/`. Pruebas en `tests/test_javascript.py`.
 

@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from dlc_audit.common import is_blocking, load_profile
+from dlc_audit.common import is_blocking, load_catalog, load_profile
 from dlc_audit.scan import run_scan
 from dlc_audit.validate import validate_run
 
@@ -104,6 +104,48 @@ class FalsePositiveGuardTests(unittest.TestCase):
         defs = "def check_call(cmd):\n    return 0\n"
         caller = "import subprocess\n\ndef run(cmd):\n    check_call(cmd)\n"
         self.assertEqual(findings({"app/defs.py": defs, "app/caller.py": caller}, "STB-003"), [])
+
+
+class DuplicateAndNameTests(unittest.TestCase):
+    def test_identical_stub_methods_in_one_file_make_one_finding_with_valid_ids(self):
+        code = "class A:\n    def validate(self):\n        pass\n\nclass B:\n    def validate(self):\n        pass\n"
+        result = scan_rules({"src/a.py": code})
+        self.assertEqual(result["errors"], [])  # sin ids duplicados
+        hits = [f for f in result["run"]["findings"] if f["rule_id"] == "STB-001"]
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(len(hits[0]["evidence"]), 2)
+        self.assertIn("2 apariciones", hits[0]["description"])
+
+    def test_identical_js_stub_methods_make_one_finding(self):
+        code = "class A {\n  validate(x) {\n  }\n}\nclass B {\n  validate(x) {\n  }\n}\n"
+        result = scan_rules({"src/b.js": code})
+        self.assertEqual(result["errors"], [])
+        self.assertEqual(len([f for f in result["run"]["findings"] if f["rule_id"] == "STB-001"]), 1)
+
+    def test_names_that_only_share_letters_with_a_prefix_are_not_controls(self):
+        for name in ("author", "authority", "checkpoint", "checksum", "requirements"):
+            code = f"def {name}(self):\n    pass\n"
+            self.assertEqual(findings({"src/a.py": code}, "STB-001"), [], name)
+
+    def test_snake_and_camel_case_controls_are_still_detected(self):
+        self.assertEqual(len(findings({"src/a.py": "def check_token(t):\n    pass\n"}, "STB-001")), 1)
+        self.assertEqual(len(findings({"src/a.py": "def authenticate(t):\n    pass\n"}, "STB-001")), 1)
+        js = "function validateInput(x) {\n}\n"
+        self.assertEqual(len(findings({"src/a.js": js}, "STB-001")), 1)
+        self.assertEqual(findings({"src/a.js": "function authorName(x) {\n}\n"}, "STB-001"), [])
+
+    def test_polling_loop_with_while_true_is_not_a_stub(self):
+        code = "def check_updates():\n    while True:\n        poll()\n"
+        self.assertEqual(findings({"src/a.py": code}, "STB-002"), [])
+
+    def test_constant_if_in_a_control_is_still_flagged(self):
+        code = "def check_access(user):\n    if True:\n        return user\n    return None\n"
+        self.assertEqual(len(findings({"src/a.py": code}, "STB-002")), 1)
+
+    def test_stb_rules_are_version_1_0_1(self):
+        catalog = load_catalog(load_profile("default"))
+        for rid in ("STB-001", "STB-002", "STB-003", "STB-004"):
+            self.assertEqual(catalog[rid]["version"], "1.0.1", rid)
 
 
 class JavaScriptStubTests(unittest.TestCase):

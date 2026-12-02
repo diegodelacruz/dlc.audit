@@ -182,7 +182,7 @@
     },
     {
       "id": "STB-001",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "domain": "transversal",
       "applies_to": [
         "*"
@@ -202,7 +202,7 @@
     },
     {
       "id": "STB-002",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "domain": "transversal",
       "applies_to": [
         "*"
@@ -222,7 +222,7 @@
     },
     {
       "id": "STB-003",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "domain": "transversal",
       "applies_to": [
         "*"
@@ -242,7 +242,7 @@
     },
     {
       "id": "STB-004",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "domain": "transversal",
       "applies_to": [
         "javascript",
