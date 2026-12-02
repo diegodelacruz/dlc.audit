@@ -23,3 +23,7 @@ El cierre del integrador permite `not_fixed` y `partial` con una nota. Sin un cr
 - Evita cerrar un riesgo de seguridad redefiniéndolo como limitación.
 - La trazabilidad (quién y cuándo) permite revisar la aceptación; la fecha previa evita aceptaciones retroactivas tras ver el resultado.
 - Es coherente con las excepciones del perfil (`approved_by`, vigencia), pero vive en el cierre porque se acepta por ciclo.
+
+## Actualización (2026-12-02)
+
+Precisada por `20261202-fecha-aprobacion-limitacion.md`: `approved_at` pasa a `AAAA-MM-DDThh:mm:ssZ` (UTC) y el ancla es el `started_at` de la ronda que evalúa el cierre. Lo decide Diego.

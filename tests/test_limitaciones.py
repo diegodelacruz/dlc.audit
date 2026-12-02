@@ -48,7 +48,7 @@ class LimitacionTests(unittest.TestCase):
         self.assertTrue(any("control_state inválido" in e for e in self.errors(self.fixed(control_state="x"))))
 
     def test_security_limitation_is_rejected(self):
-        lim = {"kind": "security_control", "approved_by": "Diego", "approved_at": "2026-01-01"}
+        lim = {"kind": "security_control", "approved_by": "Diego", "approved_at": "2026-01-01T09:00:00Z"}
         errs = self.errors({"status": "not_fixed", "note": "n", "limitation": lim})
         self.assertTrue(any("limitación no aceptable" in e for e in errs), errs)
 
@@ -58,25 +58,56 @@ class LimitacionTests(unittest.TestCase):
         self.assertTrue(any("approved_at" in e for e in errs))
 
     def test_valid_functionality_limitation_is_accepted(self):
-        lim = {"kind": "functionality", "approved_by": "Diego", "approved_at": "2026-01-01"}
+        lim = {"kind": "functionality", "approved_by": "Diego", "approved_at": "2026-01-01T09:00:00Z"}
         errs = self.errors({"status": "not_fixed", "note": "n", "limitation": lim})
         self.assertFalse(any("limitaci" in e for e in errs), errs)
 
     def test_limitation_not_allowed_on_fixed(self):
-        lim = {"kind": "functionality", "approved_by": "Diego", "approved_at": "2026-01-01"}
+        lim = {"kind": "functionality", "approved_by": "Diego", "approved_at": "2026-01-01T09:00:00Z"}
         self.assertTrue(any("no admite" in e for e in self.errors(self.fixed(limitation=lim))))
 
     def test_limitation_approved_after_round_start_is_rejected(self):
-        lim = {"kind": "functionality", "approved_by": "Diego", "approved_at": "2026-12-05"}
+        lim = {"kind": "functionality", "approved_by": "Diego", "approved_at": "2026-12-05T00:00:00Z"}
         cierre = self.closure({"status": "not_fixed", "note": "n", "limitation": lim})
         check = check_closure(self.run_doc, cierre, self.repo)
         new_run = {"started_at": "2026-12-01T10:00:00Z", "findings": []}
         check = cross_check(check, cierre, new_run, self.run_doc)
         self.assertEqual(check["limitations_late"], [self.fid])
         self.assertTrue(any("no antes del inicio" in e for e in check["errors"]))
-        lim["approved_at"] = "2026-11-30"
+        lim["approved_at"] = "2026-11-30T23:59:59Z"
         check = cross_check(check_closure(self.run_doc, cierre, self.repo), cierre, new_run, self.run_doc)
         self.assertEqual(check["limitations_late"], [])
+
+    def test_mismo_dia_antes_de_la_hora_de_inicio_es_aceptada(self):
+        lim = {"kind": "functionality", "approved_by": "Diego", "approved_at": "2026-12-01T09:59:59Z"}
+        cierre = self.closure({"status": "not_fixed", "note": "n", "limitation": lim})
+        new_run = {"started_at": "2026-12-01T10:00:00Z", "findings": []}
+        check = cross_check(check_closure(self.run_doc, cierre, self.repo), cierre, new_run, self.run_doc)
+        self.assertEqual(check["limitations_late"], [])
+
+    def test_mismo_instante_que_el_inicio_es_rechazado(self):
+        lim = {"kind": "functionality", "approved_by": "Diego", "approved_at": "2026-12-01T10:00:00Z"}
+        cierre = self.closure({"status": "not_fixed", "note": "n", "limitation": lim})
+        new_run = {"started_at": "2026-12-01T10:00:00Z", "findings": []}
+        check = cross_check(check_closure(self.run_doc, cierre, self.repo), cierre, new_run, self.run_doc)
+        self.assertEqual(check["limitations_late"], [self.fid])
+
+    def test_fecha_sin_hora_es_rechazada(self):
+        lim = {"kind": "functionality", "approved_by": "Diego", "approved_at": "2026-11-30"}
+        errs = self.errors({"status": "not_fixed", "note": "n", "limitation": lim})
+        self.assertTrue(any("AAAA-MM-DDThh:mm:ssZ" in e for e in errs), errs)
+
+    def test_hora_sin_zona_utc_es_rechazada(self):
+        lim = {"kind": "functionality", "approved_by": "Diego", "approved_at": "2026-11-30T10:00:00"}
+        errs = self.errors({"status": "not_fixed", "note": "n", "limitation": lim})
+        self.assertTrue(any("approved_at" in e for e in errs), errs)
+
+    def test_started_at_invalido_no_se_salta_en_silencio(self):
+        lim = {"kind": "functionality", "approved_by": "Diego", "approved_at": "2026-11-30T10:00:00Z"}
+        cierre = self.closure({"status": "not_fixed", "note": "n", "limitation": lim})
+        new_run = {"started_at": "2026-12-01", "findings": []}
+        check = cross_check(check_closure(self.run_doc, cierre, self.repo), cierre, new_run, self.run_doc)
+        self.assertTrue(any("started_at" in e for e in check["errors"]), check["errors"])
 
 
 if __name__ == "__main__":

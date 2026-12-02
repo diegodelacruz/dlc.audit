@@ -1,6 +1,7 @@
 """Verifica el cierre del integrador contra el repositorio real (no se confía en lo declarado)."""
 from __future__ import annotations
 
+import datetime as dt
 import re
 from pathlib import Path
 
@@ -10,13 +11,25 @@ from .gitops import _run
 STATUSES = ("fixed", "not_applicable", "not_fixed", "partial")
 NEEDS_NOTE = ("not_applicable", "not_fixed", "partial")
 CONTROL_STATES = ("implemented", "stub", "absent")
-DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+UTC_INSTANT = "%Y-%m-%dT%H:%M:%SZ"
+UTC_INSTANT_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 HEX = re.compile(r"^[0-9a-f]{7,40}$")
 REQUIRED = ("run_id", "base_revision", "head_revision", "branch", "findings")
 
 
 def _git_ok(repo: Path, *args: str) -> bool:
     return _run(list(args), cwd=repo, check=False).returncode == 0
+
+
+def _parse_instant(value: object) -> dt.datetime | None:
+    """Instante UTC con el formato de started_at; None si no cumple el formato."""
+    text = str(value or "")
+    if not UTC_INSTANT_RE.match(text):
+        return None
+    try:
+        return dt.datetime.strptime(text, UTC_INSTANT).replace(tzinfo=dt.timezone.utc)
+    except ValueError:
+        return None
 
 
 def _check_limitation(fid: str, status: str, lim: object) -> list[str]:
@@ -31,8 +44,8 @@ def _check_limitation(fid: str, status: str, lim: object) -> list[str]:
                       "de funcionalidad que no afecta a un control de seguridad; lo demás es hallazgo.")
     if not str(lim.get("approved_by", "")).strip():
         errors.append(f"cierre: {fid} la limitación no registra quién la aprobó (approved_by).")
-    if not DATE.match(str(lim.get("approved_at", ""))):
-        errors.append(f"cierre: {fid} la limitación requiere approved_at con formato AAAA-MM-DD.")
+    if _parse_instant(lim.get("approved_at")) is None:
+        errors.append(f"cierre: {fid} la limitación requiere approved_at en UTC con formato AAAA-MM-DDThh:mm:ssZ.")
     return errors
 
 
@@ -159,15 +172,23 @@ def cross_check(check: dict, cierre: dict, new_run: dict, baseline: dict | None 
         still_open = {f["id"] for f in new_run["findings"]}
     else:
         still_open = {old["id"] for old, _ in match_findings(baseline["findings"], new_run["findings"])["pairs"]}
-    start = str(new_run.get("started_at", ""))[:10]
+    start_text = str(new_run.get("started_at", ""))
+    start = _parse_instant(start_text)
     check["limitations_late"] = []
+    has_limitations = any(isinstance(i.get("limitation"), dict) for i in cierre["findings"])
+    if has_limitations and start is None:
+        check.setdefault("errors", []).append(
+            f"ronda: started_at ({start_text!r}) no tiene formato UTC; no se puede verificar approved_at.")
     for item in cierre["findings"]:
         lim = item.get("limitation")
-        at = str(lim.get("approved_at", "")) if isinstance(lim, dict) else ""
-        if DATE.match(at) and start and at >= start:
+        at_text = str(lim.get("approved_at", "")) if isinstance(lim, dict) else ""
+        at = _parse_instant(at_text)
+        if at is None or start is None:
+            continue  # un approved_at inválido ya lo reporta check_closure
+        if at >= start:
             check["limitations_late"].append(item["id"])
             check.setdefault("errors", []).append(
-                f"cierre: {item['id']} la limitación se aprobó el {at}, no antes del inicio de la ronda ({start}).")
+                f"cierre: {item['id']} la limitación se aprobó el {at_text}, no antes del inicio de la ronda ({start_text}).")
     check["contradicted"] = sorted(
         i["id"] for i in cierre["findings"] if i.get("status") == "fixed" and i.get("id") in still_open)
     return check

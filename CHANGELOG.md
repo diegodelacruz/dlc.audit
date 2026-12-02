@@ -15,6 +15,8 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- `closure`: la fecha de aprobación de una limitación pasa a fecha y hora UTC (`AAAA-MM-DDThh:mm:ssZ`). Se compara con `started_at` de la ronda que evalúa el cierre, sin importar en qué ronda se originó el hallazgo ni en cuál se aprobó. Una fecha sin hora se rechaza. Decisión `docs/decisiones/20261202-fecha-aprobacion-limitacion.md`. Pruebas en `tests/test_limitaciones.py`.
+
 - Propuesta de detección de controles stub (`docs/decisiones/20261202-deteccion-controles-stub.md`, estado `propuesta`): señales deterministas candidatas y reglas `STB-*` candidatas con su método. No añade reglas.
 
 - `max_rondas` aplicado por código (decisión `docs/decisiones/20261202-aviso-max-rondas-por-codigo.md`): `profiles/default.json` 1.6.0 declara `max_rondas` = 3. `render` y `closure --new-run` emiten `AVISO` cuando la ronda supera el máximo, sin bloquear. Pruebas en `tests/test_max_rondas.py`.

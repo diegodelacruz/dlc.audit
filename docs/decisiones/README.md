@@ -25,6 +25,7 @@ Una decisión de diseño por archivo, con nombre `AAAAMMDD-slug.md`, un `Estado:
 | [20261201-vinculo-de-hallazgos-entre-rondas.md](20261201-vinculo-de-hallazgos-entre-rondas.md) | Vínculo de hallazgos entre rondas por regla y ubicación lógica | aceptada | 2026-12-01 |
 | [20261202-aviso-max-rondas-por-codigo.md](20261202-aviso-max-rondas-por-codigo.md) | Aplicar `max_rondas` por código como aviso | aceptada | 2026-12-02 |
 | [20261202-deteccion-controles-stub.md](20261202-deteccion-controles-stub.md) | Detección de controles stub en `scan` (propuesta, sin implementar) | propuesta | 2026-12-02 |
+| [20261202-fecha-aprobacion-limitacion.md](20261202-fecha-aprobacion-limitacion.md) | Fecha de aprobación de una limitación: ancla y precisión | aceptada (precisa `20261201-limite-limitacion-incumplimiento.md`) | 2026-12-02 |
 
 ## No portada
 
