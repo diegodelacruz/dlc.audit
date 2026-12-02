@@ -84,6 +84,28 @@ class PythonStubTests(unittest.TestCase):
         self.assertEqual(findings({"app/h.py": code}, "STB-003"), [])
 
 
+class FalsePositiveGuardTests(unittest.TestCase):
+    def test_abstract_method_with_empty_body_is_not_a_stub(self):
+        code = ("import abc\n\nclass Base(abc.ABC):\n    @abc.abstractmethod\n"
+                "    def verify(self, sig):\n        pass\n")
+        self.assertEqual(findings({"app/base.py": code}, "STB-001"), [])
+
+    def test_method_of_a_typing_protocol_is_not_a_stub(self):
+        code = ("from typing import Protocol\n\nclass Checker(Protocol):\n"
+                "    def validate(self, x: int) -> None: ...\n")
+        self.assertEqual(findings({"app/proto.py": code}, "STB-001"), [])
+
+    def test_validator_that_raises_on_failure_is_not_always_true(self):
+        code = ("def check_bidi(label):\n    if not label:\n        raise ValueError('vacío')\n"
+                "    return True\n")
+        self.assertEqual(findings({"app/idna.py": code}, "STB-002"), [])
+
+    def test_call_to_a_function_defined_in_another_module_is_not_flagged(self):
+        defs = "def check_call(cmd):\n    return 0\n"
+        caller = "import subprocess\n\ndef run(cmd):\n    check_call(cmd)\n"
+        self.assertEqual(findings({"app/defs.py": defs, "app/caller.py": caller}, "STB-003"), [])
+
+
 class JavaScriptStubTests(unittest.TestCase):
     def test_s5_empty_control_is_flagged(self):
         self.assertEqual(len(findings({"src/a.js": "function validateToken(t) {\n}\n"}, "STB-001")), 1)
@@ -116,6 +138,20 @@ class SqlStubTests(unittest.TestCase):
         self.assertEqual(findings({"sql/validar.sql": code}, "STB-001"), [])
 
 
+class TestPathExclusionTests(unittest.TestCase):
+    CALL_WITHOUT_RESULT = ("def check_closure(x):\n    return {'errors': []}\n\n"
+                           "def run(x):\n    check_closure(x)\n")
+
+    def test_discarded_result_in_a_test_file_is_not_flagged(self):
+        self.assertEqual(findings({"tests/test_x.py": self.CALL_WITHOUT_RESULT}, "STB-003"), [])
+
+    def test_the_same_code_in_application_code_is_flagged(self):
+        self.assertEqual(len(findings({"app/x.py": self.CALL_WITHOUT_RESULT}, "STB-003")), 1)
+
+    def test_empty_control_in_a_js_spec_file_is_not_flagged(self):
+        self.assertEqual(findings({"src/auth.spec.js": "function validateToken(t) {\n}\n"}, "STB-001"), [])
+
+
 class PolicyTests(unittest.TestCase):
     def test_candidates_are_low_and_do_not_block_approval(self):
         profile = load_profile("default")
@@ -127,6 +163,7 @@ class PolicyTests(unittest.TestCase):
         status = {r["id"]: r["status"] for r in result["run"]["rules"]}
         self.assertEqual(status["STB-005"], "pending")
         self.assertEqual(status["STB-006"], "pending")
+        self.assertEqual(status["STB-007"], "pending")
         self.assertEqual([f for f in result["run"]["findings"] if f["rule_id"] in ("STB-005", "STB-006")], [])
 
 

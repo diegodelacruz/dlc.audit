@@ -293,7 +293,7 @@ def d_gitignore(ctx: Ctx, rule: dict) -> list[dict]:
 
 
 def d_tests_ci(ctx: Ctx, rule: dict) -> list[dict]:
-    has_tests = any(re.search(r"(^|/)(tests?|spec|__tests__)/|(^|/)test_[^/]+\.py$|_test\.py$|\.(test|spec)\.[cm]?[jt]sx?$|(^|/)utplsql", f, re.I)
+    has_tests = any(TEST_PATH_RE.search(f)
                     for f in ctx.files)
     has_ci = any(f.startswith(".github/workflows/") or f in (".gitlab-ci.yml", "Jenkinsfile", "azure-pipelines.yml")
                  for f in ctx.files)
@@ -882,6 +882,7 @@ def d_angular_bypass(ctx: Ctx, rule: dict) -> list[dict]:
 # Señales deterministas candidatas (decisión 20261202-deteccion-controles-stub-aceptada.md).
 # Todas son inferenciales: dependen del nombre o de la forma del código. Severidad low hasta que el juicio las confirme.
 
+TEST_PATH_RE = re.compile(r"(^|/)(tests?|spec|__tests__)/|(^|/)test_[^/]+\.py$|_test\.py$|\.(test|spec)\.[cm]?[jt]sx?$|(^|/)utplsql", re.I)
 STB_PY_NAME = re.compile(r"(?i)^(validate|verify|check|auth|permission|sanitize|is_allowed|require_)")
 STB_JS_NAME = re.compile(r"(?i)^(validate|verify|check|auth|permission|sanitize|isAllowed|isAuthorized|require)")
 STB_SQL_NAME = re.compile(r"(?i)^(validar|validate|verify|verificar|check|autoriz|authorize|permis)")
@@ -896,7 +897,6 @@ JS_EXPR_ARROW = re.compile(
     r"(?:const|let|var)\s+(?P<aname>\w+)\s*=\s*(?:async\s+)?\((?P<aparams>[^)]*)\)\s*=>\s*(?P<abody>true|next\(\))\s*;?")
 SQL_CREATE = re.compile(r"(?i)\bcreate\s+(?:or\s+replace\s+)?(?:procedure|function)\s+(?P<name>[a-z_][\w$#]*)")
 SQL_NULL_BODY = re.compile(r"(?is)\bbegin\s+null\s*;\s*end\b")
-MAX_STB_FINDINGS = 30
 
 
 def _own_nodes(fn: ast.AST):
@@ -930,6 +930,25 @@ def _py_empty_body(fn: ast.AST) -> bool:
     return True
 
 
+def _protocol_methods(tree: ast.AST) -> set[int]:
+    """Métodos de clases Protocol (typing): sus cuerpos son contratos, no stubs."""
+    out: set[int] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ClassDef) and any(re.search(r"(^|\.)Protocol$", ast.unparse(b)) for b in node.bases):
+            for item in node.body:
+                if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    out.add(id(item))
+    return out
+
+
+def _is_abstract(fn: ast.AST) -> bool:
+    """Métodos abstractos o de sobrecarga: su cuerpo vacío es un contrato, no un stub."""
+    for dec in getattr(fn, "decorator_list", []):
+        if re.search(r"abstractmethod|overload", ast.unparse(dec)):
+            return True
+    return False
+
+
 def _is_true_const(node: ast.AST | None) -> bool:
     return isinstance(node, ast.Constant) and (node.value is True or (type(node.value) is int and node.value == 1))
 
@@ -945,10 +964,14 @@ def _const_true_test(test: ast.AST) -> bool:
 
 
 def _py_control_defs(ctx: Ctx):
-    """(rel, texto, nodo) de funciones Python cuyo nombre es de control."""
+    """(rel, texto, nodo) de funciones Python cuyo nombre es de control, fuera de rutas de prueba."""
     for rel, text, tree in _py_trees(ctx):
+        if TEST_PATH_RE.search(rel):
+            continue
+        protocol = _protocol_methods(tree)
         for node in ast.walk(tree):
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and STB_PY_NAME.match(node.name):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and STB_PY_NAME.match(node.name) \
+                    and not _is_abstract(node) and id(node) not in protocol:
                 yield rel, text, node
 
 
@@ -1018,7 +1041,7 @@ def _sql_controls(text: str):
 def _stb_findings(rule: dict, found: list[tuple[str, dict, str]], reason: str) -> list[dict]:
     """Hallazgos inferenciales a partir de (archivo, evidencia, nombre) de cada señal."""
     out = []
-    for rel, ev, name in found[:MAX_STB_FINDINGS]:
+    for rel, ev, name in found:
         out.append(make_finding(
             rule, [ev], f"{rel}: la función de control `{name}` está {reason}. Señal candidata: requiere confirmación de juicio.",
             confidence="inferential"))
@@ -1033,6 +1056,8 @@ def d_stb_empty_control(ctx: Ctx, rule: dict) -> list[dict]:
             found.append((rel, _lines_ev(rel, text, fn.lineno, fn.end_lineno), fn.name))
     for rel in ctx.files:
         ext = Path(rel).suffix.lower()
+        if TEST_PATH_RE.search(rel):
+            continue
         text = ctx.read(rel) if ext in STB_JS_EXT | STB_SQL_CODE_EXT else None
         if not text:
             continue
@@ -1054,12 +1079,13 @@ def d_stb_always_true(ctx: Ctx, rule: dict) -> list[dict]:
             continue
         own = list(_own_nodes(fn))
         returns = [n for n in own if isinstance(n, ast.Return)]
-        always_true = bool(returns) and all(_is_true_const(r.value) for r in returns)
+        raises = any(isinstance(n, ast.Raise) for n in own)
+        always_true = bool(returns) and not raises and all(_is_true_const(r.value) for r in returns)
         const_cond = any(isinstance(n, (ast.If, ast.While)) and _const_true_test(n.test) for n in own)
         if always_true or const_cond:
             found.append((rel, _lines_ev(rel, text, fn.lineno, fn.end_lineno), fn.name))
     for rel in ctx.files:
-        if Path(rel).suffix.lower() not in STB_JS_EXT:
+        if Path(rel).suffix.lower() not in STB_JS_EXT or TEST_PATH_RE.search(rel):
             continue
         text = ctx.read(rel)
         if not text:
@@ -1072,17 +1098,23 @@ def d_stb_always_true(ctx: Ctx, rule: dict) -> list[dict]:
 
 def d_stb_discarded_result(ctx: Ctx, rule: dict) -> list[dict]:
     """S3: llamada como sentencia a un control del repositorio que devuelve un veredicto y no lanza excepciones."""
-    verdict_fns: set[str] = set()
-    for _rel, _text, fn in _py_control_defs(ctx):
-        own = list(_own_nodes(fn))
-        returns = [n for n in own if isinstance(n, ast.Return) and n.value is not None
-                   and not (isinstance(n.value, ast.Constant) and n.value.value is None)]
-        if returns and not any(isinstance(n, ast.Raise) for n in own):
-            verdict_fns.add(fn.name)
-    if not verdict_fns:
-        return []
     found = []
     for rel, text, tree in _py_trees(ctx):
+        if TEST_PATH_RE.search(rel):
+            continue
+        # Solo se resuelven llamadas a funciones definidas en el mismo archivo: el nombre no basta entre módulos.
+        verdict_fns: set[str] = set()
+        for node in ast.walk(tree):
+            if not (isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and STB_PY_NAME.match(node.name)
+                    and not _is_abstract(node)):
+                continue
+            own = list(_own_nodes(node))
+            returns = [n for n in own if isinstance(n, ast.Return) and n.value is not None
+                       and not (isinstance(n.value, ast.Constant) and n.value.value is None)]
+            if returns and not any(isinstance(n, ast.Raise) for n in own):
+                verdict_fns.add(node.name)
+        if not verdict_fns:
+            continue
         for node in ast.walk(tree):
             if not (isinstance(node, ast.Expr) and isinstance(node.value, ast.Call)):
                 continue
@@ -1097,7 +1129,7 @@ def d_stb_passthrough_middleware(ctx: Ctx, rule: dict) -> list[dict]:
     """S6: middleware de autorización que solo llama a next() y no consulta la petición ni el usuario."""
     found = []
     for rel in ctx.files:
-        if Path(rel).suffix.lower() not in STB_JS_EXT:
+        if Path(rel).suffix.lower() not in STB_JS_EXT or TEST_PATH_RE.search(rel):
             continue
         text = ctx.read(rel)
         if not text:

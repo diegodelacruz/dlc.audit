@@ -298,6 +298,25 @@
       "valid_to": null,
       "source": "convencion-interna",
       "source_verified": false
+    },
+    {
+      "id": "STB-007",
+      "version": "1.0.0",
+      "domain": "transversal",
+      "applies_to": [
+        "*"
+      ],
+      "title": "Control de seguridad stub confirmado por juicio",
+      "description": "El juicio confirma que un control de validación o autorización existe pero no protege: su cuerpo está vacío, es trivial o devuelve siempre verdadero, o su veredicto no afecta a la operación. Confirma un candidato determinista (STB-001 a STB-004) o un caso que el detector no alcanza. Cita el candidato y su ruta:línea.",
+      "severity": "high",
+      "effort": "M",
+      "method": "judgment",
+      "remediation": "Implementar la comprobación que el control anuncia, con pruebas de caso permitido y denegado, o retirar el control y sus llamadas.",
+      "acceptance": "El control evalúa la entrada, su resultado bloquea la operación protegida y hay pruebas de ambos casos.",
+      "valid_from": "2026-12-02",
+      "valid_to": null,
+      "source": "convencion-interna",
+      "source_verified": false
     }
   ]
 }

@@ -25,5 +25,5 @@ Implementada en `rules/transversal.json` (`STB-001` a `STB-006`, versión 1.0.0)
 
 - `STB-001` a `STB-004` son deterministas, con severidad `low` y certeza `inferential`. No bloquean aprobación.
 - `STB-005` y `STB-006` son de juicio, con severidad `high`. Quedan `pending` hasta que `dlc-auditor` las evalúe.
-- **No implementado:** el paso de `low` a `high` o `medium` tras la confirmación del juicio. Sigue pendiente, como indica el apartado anterior. Hasta entonces, un candidato confirmado sigue en `low`.
-- **Falso positivo conocido:** `STB-003` usa el nombre de la función. En este repositorio marca `check_closure` en `tests/test_trn007_cierre.py`, donde la llamada solo comprueba que no lanza excepción. No se ajusta la regla a medida del repositorio.
+- **Confirmación por juicio:** resuelta en `20261202-confirmacion-juicio-stb-y-rutas-de-prueba.md` mediante `STB-007` (juicio, `high`).
+- **Falso positivo de `STB-003` en pruebas:** resuelto en esa misma decisión. Las rutas de prueba quedan excluidas de las señales STB.

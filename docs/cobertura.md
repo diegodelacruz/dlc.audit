@@ -74,3 +74,4 @@ Al añadir o versionar una regla, añade su fila en el mismo cambio.
 | `STB-004` | `transversal` | `stb_passthrough_middleware` | `test_stub_controls.py` |
 | `STB-005` | `transversal` | juicio (subagente `dlc-auditor`; la prueba verifica que `scan` la deja `pending`) | `test_stub_controls.py`, `test_cobertura.py` |
 | `STB-006` | `transversal` | juicio (subagente `dlc-auditor`; la prueba verifica que `scan` la deja `pending`) | `test_stub_controls.py`, `test_cobertura.py` |
+| `STB-007` | `transversal` | juicio (subagente `dlc-auditor`; la prueba verifica que `scan` la deja `pending`) | `test_stub_controls.py`, `test_cobertura.py` |
