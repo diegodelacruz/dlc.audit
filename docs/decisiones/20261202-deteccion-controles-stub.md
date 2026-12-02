@@ -52,7 +52,7 @@ Cada regla necesita su versión, su fila en `docs/cobertura.md`, su entrada en `
 
 ## Preguntas para confirmar antes de implementar
 
-1. **Política de bloqueo de las señales basadas en nombre.** Como las señales S1 a S4 y S7 solo alcanzan certeza `inferential`, hay que elegir una de estas opciones:
+1. **Política de bloqueo de las señales basadas en nombre.** Resuelta: se adopta la opción (b) en `20261202-politica-bloqueo-senales-stub.md`. Como las señales S1 a S4 y S7 solo alcanzan certeza `inferential`, hay que elegir una de estas opciones:
    - (a) Severidad `low` para las señales heurísticas. No bloquean con el `block_on` actual. Solo informan.
    - (b) Severidad `high` o `medium`, pero solo cuando el juicio de `dlc-auditor` confirma el control. Sin confirmación, el detector queda en `low`.
    - (c) Cambiar `is_blocking` para exigir certeza `verified` antes de bloquear. Afecta a todas las reglas y exige versionar el perfil y revisar las pruebas existentes.
