@@ -15,6 +15,8 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- Revisión 2 de la propuesta de controles stub: corrige que un hallazgo `inferential` sí bloquea la aprobación según `is_blocking`, precisa las señales S4 y S5 y añade criterios de aceptación. Sigue sin reglas nuevas.
+
 - `closure`: la fecha de aprobación de una limitación pasa a fecha y hora UTC (`AAAA-MM-DDThh:mm:ssZ`). Se compara con `started_at` de la ronda que evalúa el cierre, sin importar en qué ronda se originó el hallazgo ni en cuál se aprobó. Una fecha sin hora se rechaza. Decisión `docs/decisiones/20261202-fecha-aprobacion-limitacion.md`. Pruebas en `tests/test_limitaciones.py`.
 
 - Propuesta de detección de controles stub (`docs/decisiones/20261202-deteccion-controles-stub.md`, estado `propuesta`): señales deterministas candidatas y reglas `STB-*` candidatas con su método. No añade reglas.
