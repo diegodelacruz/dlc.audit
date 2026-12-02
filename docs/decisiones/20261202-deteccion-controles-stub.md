@@ -54,7 +54,7 @@ Cada regla necesita su versión, su fila en `docs/cobertura.md`, su entrada en `
 
 1. ¿Se aceptan STB-001 y STB-002 como reglas `high` con certeza `inferential`, sabiendo que no bloquean aprobación por sí solas?
 2. ¿Se prefiere que STB-005 y STB-006 queden solo como criterio de juicio en `dlc-auditor`, sin detector?
-3. ¿Qué catálogo las aloja: `rules/transversal.json` o uno nuevo `rules/controles.json`?
+3. ¿Qué catálogo las aloja: `rules/transversal.json` o un catálogo nuevo (propuesta: controles.json, aún inexistente)?
 
 ## Próximo paso
 
