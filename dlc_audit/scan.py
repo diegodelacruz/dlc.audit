@@ -878,6 +878,236 @@ def d_angular_bypass(ctx: Ctx, rule: dict) -> list[dict]:
     return out
 
 
+# ---------------------------------------------------------------- detectores de controles stub (STB)
+# Señales deterministas candidatas (decisión 20261202-deteccion-controles-stub-aceptada.md).
+# Todas son inferenciales: dependen del nombre o de la forma del código. Severidad low hasta que el juicio las confirme.
+
+STB_PY_NAME = re.compile(r"(?i)^(validate|verify|check|auth|permission|sanitize|is_allowed|require_)")
+STB_JS_NAME = re.compile(r"(?i)^(validate|verify|check|auth|permission|sanitize|isAllowed|isAuthorized|require)")
+STB_SQL_NAME = re.compile(r"(?i)^(validar|validate|verify|verificar|check|autoriz|authorize|permis)")
+STB_JS_EXT = {".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx"}
+STB_SQL_CODE_EXT = {".sql", ".pkb", ".pks", ".prc", ".fnc"}
+JS_KEYWORDS = {"if", "for", "while", "switch", "catch", "with", "function", "return"}
+JS_HEAD = re.compile(
+    r"(?:(?:function\s+|(?:const|let|var)\s+)(?P<fname>\w+)\s*=?\s*(?:async\s+)?(?:function\s*)?\s*\((?P<fparams>[^)]*)\)\s*(?:=>\s*)?\{"
+    r"|^[ \t]*(?:(?:async|static|public|private|protected)\s+)*(?P<mname>\w+)\s*\((?P<mparams>[^)]*)\)\s*(?::\s*[^{;]+)?\{)",
+    re.M)
+JS_EXPR_ARROW = re.compile(
+    r"(?:const|let|var)\s+(?P<aname>\w+)\s*=\s*(?:async\s+)?\((?P<aparams>[^)]*)\)\s*=>\s*(?P<abody>true|next\(\))\s*;?")
+SQL_CREATE = re.compile(r"(?i)\bcreate\s+(?:or\s+replace\s+)?(?:procedure|function)\s+(?P<name>[a-z_][\w$#]*)")
+SQL_NULL_BODY = re.compile(r"(?is)\bbegin\s+null\s*;\s*end\b")
+MAX_STB_FINDINGS = 30
+
+
+def _own_nodes(fn: ast.AST):
+    """Nodos de la función sin entrar en funciones, lambdas ni clases anidadas."""
+    stack = list(fn.body)
+    while stack:
+        node = stack.pop()
+        yield node
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)):
+            continue
+        stack.extend(ast.iter_child_nodes(node))
+
+
+def _py_empty_body(fn: ast.AST) -> bool:
+    body = fn.body
+    if body and isinstance(body[0], ast.Expr) and isinstance(getattr(body[0], "value", None), ast.Constant) \
+            and isinstance(body[0].value.value, str):
+        body = body[1:]
+    for st in body:
+        if isinstance(st, ast.Pass):
+            continue
+        if isinstance(st, ast.Expr) and isinstance(st.value, ast.Constant) and st.value.value is Ellipsis:
+            continue
+        if isinstance(st, ast.Return) and (st.value is None or (isinstance(st.value, ast.Constant) and st.value.value is None)):
+            continue
+        if isinstance(st, ast.Raise) and st.exc is not None:
+            exc = st.exc.func if isinstance(st.exc, ast.Call) else st.exc
+            if isinstance(exc, ast.Name) and exc.id == "NotImplementedError":
+                continue
+        return False
+    return True
+
+
+def _is_true_const(node: ast.AST | None) -> bool:
+    return isinstance(node, ast.Constant) and (node.value is True or (type(node.value) is int and node.value == 1))
+
+
+def _const_true_test(test: ast.AST) -> bool:
+    if _is_true_const(test):
+        return True
+    if isinstance(test, ast.Compare) and len(test.ops) == 1 and isinstance(test.ops[0], ast.Eq):
+        left, right = test.left, test.comparators[0]
+        return (isinstance(left, ast.Constant) and isinstance(right, ast.Constant)
+                and type(left.value) in (int, bool) and left.value == right.value)
+    return False
+
+
+def _py_control_defs(ctx: Ctx):
+    """(rel, texto, nodo) de funciones Python cuyo nombre es de control."""
+    for rel, text, tree in _py_trees(ctx):
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and STB_PY_NAME.match(node.name):
+                yield rel, text, node
+
+
+def _blank(text: str, patterns: list[str]) -> str:
+    """Sustituye comentarios por espacios conservando saltos de línea y posiciones."""
+    for pat in patterns:
+        text = re.sub(pat, lambda m: re.sub(r"[^\n]", " ", m.group(0)), text, flags=re.S)
+    return text
+
+
+def _js_block_end(text: str, open_pos: int) -> int:
+    """Posición de la llave que cierra la de apertura. Sin análisis de cadenas (aproximación declarada)."""
+    depth = 0
+    for i in range(open_pos, min(len(text), open_pos + 20000)):
+        if text[i] == "{":
+            depth += 1
+        elif text[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return i
+    return -1
+
+
+def _js_controls(text: str):
+    """(nombre, parámetros, cuerpo normalizado, inicio, fin) de funciones JS con nombre de control."""
+    clean = _blank(text, [r"//[^\n]*", r"/\*.*?\*/"])
+    for m in JS_HEAD.finditer(clean):
+        name = m.group("fname") or m.group("mname")
+        if not name or name in JS_KEYWORDS:
+            continue
+        params = m.group("fparams") if m.group("fname") else (m.group("mparams") or "")
+        end = _js_block_end(clean, m.end() - 1)
+        if end < 0:
+            continue
+        norm = re.sub(r"\s+|;", "", clean[m.end():end])
+        yield name, params, norm, m.start(), end
+    for m in JS_EXPR_ARROW.finditer(clean):
+        body = "returntrue" if m.group("abody") == "true" else "next()"
+        yield m.group("aname"), m.group("aparams"), body, m.start(), m.end()
+
+
+def _lines_ev(rel: str, text: str, first: int, last: int) -> dict:
+    """Evidencia con líneas [first, last] (1-indexadas), acotada a cinco líneas."""
+    last = min(last, first + 4)
+    return file_ev(rel, first, last, "\n".join(text.splitlines()[first - 1:last]))
+
+
+def _js_ev(rel: str, text: str, start: int, end: int) -> dict:
+    return _lines_ev(rel, text, line_of(text, start), line_of(text, end))
+
+
+def _sql_controls(text: str):
+    """(nombre, inicio, fin) de procedimientos o funciones PL/SQL cuyo único cuerpo es `begin null; end`."""
+    clean = _blank(text, [r"--[^\n]*", r"/\*.*?\*/"])
+    creates = list(SQL_CREATE.finditer(clean))
+    for i, m in enumerate(creates):
+        if not STB_SQL_NAME.match(m.group("name")):
+            continue
+        limit = creates[i + 1].start() if i + 1 < len(creates) else len(clean)
+        segment = clean[m.end():limit]
+        first_begin = re.search(r"(?i)\bbegin\b", segment)
+        null_body = SQL_NULL_BODY.search(segment)
+        if first_begin and null_body and first_begin.start() == null_body.start():
+            yield m.group("name"), m.start(), m.end() + null_body.end()
+
+
+def _stb_findings(rule: dict, found: list[tuple[str, dict, str]], reason: str) -> list[dict]:
+    """Hallazgos inferenciales a partir de (archivo, evidencia, nombre) de cada señal."""
+    out = []
+    for rel, ev, name in found[:MAX_STB_FINDINGS]:
+        out.append(make_finding(
+            rule, [ev], f"{rel}: la función de control `{name}` está {reason}. Señal candidata: requiere confirmación de juicio.",
+            confidence="inferential"))
+    return out
+
+
+def d_stb_empty_control(ctx: Ctx, rule: dict) -> list[dict]:
+    """S1 (Python sin cuerpo útil), S5 (JS con cuerpo vacío) y S7 (PL/SQL cuyo cuerpo es `begin null; end`)."""
+    found = []
+    for rel, text, fn in _py_control_defs(ctx):
+        if _py_empty_body(fn):
+            found.append((rel, _lines_ev(rel, text, fn.lineno, fn.end_lineno), fn.name))
+    for rel in ctx.files:
+        ext = Path(rel).suffix.lower()
+        text = ctx.read(rel) if ext in STB_JS_EXT | STB_SQL_CODE_EXT else None
+        if not text:
+            continue
+        if ext in STB_JS_EXT:
+            for name, _p, norm, start, end in _js_controls(text):
+                if STB_JS_NAME.match(name) and norm == "":
+                    found.append((rel, _js_ev(rel, text, start, end), name))
+        else:
+            for name, start, end in _sql_controls(text):
+                found.append((rel, _js_ev(rel, text, start, end), name))
+    return _stb_findings(rule, found, "sin cuerpo útil")
+
+
+def d_stb_always_true(ctx: Ctx, rule: dict) -> list[dict]:
+    """S2 (Python: todos los retornos son True), S4 (condición constante) y S5 (JS: `return true`)."""
+    found = []
+    for rel, text, fn in _py_control_defs(ctx):
+        if _py_empty_body(fn):
+            continue
+        own = list(_own_nodes(fn))
+        returns = [n for n in own if isinstance(n, ast.Return)]
+        always_true = bool(returns) and all(_is_true_const(r.value) for r in returns)
+        const_cond = any(isinstance(n, (ast.If, ast.While)) and _const_true_test(n.test) for n in own)
+        if always_true or const_cond:
+            found.append((rel, _lines_ev(rel, text, fn.lineno, fn.end_lineno), fn.name))
+    for rel in ctx.files:
+        if Path(rel).suffix.lower() not in STB_JS_EXT:
+            continue
+        text = ctx.read(rel)
+        if not text:
+            continue
+        for name, _p, norm, start, end in _js_controls(text):
+            if STB_JS_NAME.match(name) and norm == "returntrue":
+                found.append((rel, _js_ev(rel, text, start, end), name))
+    return _stb_findings(rule, found, "fijo en verdadero o con una condición constante")
+
+
+def d_stb_discarded_result(ctx: Ctx, rule: dict) -> list[dict]:
+    """S3: llamada como sentencia a un control del repositorio que devuelve un veredicto y no lanza excepciones."""
+    verdict_fns: set[str] = set()
+    for _rel, _text, fn in _py_control_defs(ctx):
+        own = list(_own_nodes(fn))
+        returns = [n for n in own if isinstance(n, ast.Return) and n.value is not None
+                   and not (isinstance(n.value, ast.Constant) and n.value.value is None)]
+        if returns and not any(isinstance(n, ast.Raise) for n in own):
+            verdict_fns.add(fn.name)
+    if not verdict_fns:
+        return []
+    found = []
+    for rel, text, tree in _py_trees(ctx):
+        for node in ast.walk(tree):
+            if not (isinstance(node, ast.Expr) and isinstance(node.value, ast.Call)):
+                continue
+            callee = node.value.func
+            name = callee.id if isinstance(callee, ast.Name) else callee.attr if isinstance(callee, ast.Attribute) else None
+            if name in verdict_fns:
+                found.append((rel, _lines_ev(rel, text, node.lineno, node.end_lineno), name))
+    return _stb_findings(rule, found, "llamada como sentencia y su veredicto se descarta")
+
+
+def d_stb_passthrough_middleware(ctx: Ctx, rule: dict) -> list[dict]:
+    """S6: middleware de autorización que solo llama a next() y no consulta la petición ni el usuario."""
+    found = []
+    for rel in ctx.files:
+        if Path(rel).suffix.lower() not in STB_JS_EXT:
+            continue
+        text = ctx.read(rel)
+        if not text:
+            continue
+        for name, params, norm, start, end in _js_controls(text):
+            if STB_JS_NAME.match(name) and "next" in params and norm in ("next()", "returnnext()"):
+                found.append((rel, _js_ev(rel, text, start, end), name))
+    return _stb_findings(rule, found, "un middleware que solo llama a next()")
+
+
 DETECTORS = {
     "secrets": d_secrets, "readme": d_readme, "changelog": d_changelog, "gitignore": d_gitignore,
     "tests_ci": d_tests_ci, "large_files": d_large_files,
@@ -895,6 +1125,8 @@ DETECTORS = {
     "js_weak_random": d_js_weak_random, "js_public_env_secret": d_js_public_env_secret,
     "node_cors": d_node_cors, "react_dangerous_html": d_react_dangerous_html,
     "vue_v_html": d_vue_v_html, "angular_bypass": d_angular_bypass,
+    "stb_empty_control": d_stb_empty_control, "stb_always_true": d_stb_always_true,
+    "stb_discarded_result": d_stb_discarded_result, "stb_passthrough_middleware": d_stb_passthrough_middleware,
 }
 
 

@@ -15,6 +15,8 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- Reglas `STB-001` a `STB-006` (versión 1.0.0, `rules/transversal.json`) para controles de validación o autorización stub. `STB-001` a `STB-004` son deterministas con severidad `low` y certeza inferencial: no bloquean. `STB-005` y `STB-006` son de juicio. Detectores `stb_*` en `scan`, pruebas en `tests/test_stub_controls.py`. El paso de `low` a `high` tras la confirmación del juicio aún no está implementado.
+
 - Diseño aceptado de la detección de controles stub (`docs/decisiones/20261202-deteccion-controles-stub-aceptada.md`): STB-005 y STB-006 solo como juicio, reglas en `rules/transversal.json`, una lista de nombres común. Sin implementar.
 
 - Política de bloqueo de las señales de control stub (opción b, `docs/decisiones/20261202-politica-bloqueo-senales-stub.md`): las señales sin confirmar quedan en `low`; `high` o `medium` solo con confirmación del juicio. Sin cambios en el código.

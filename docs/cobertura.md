@@ -68,3 +68,9 @@ Al añadir o versionar una regla, añade su fila en el mismo cambio.
 | `VUE-001` | `vue` | `vue_v_html` | `test_javascript.py` |
 | `NG-001` | `angular` | `angular_bypass` | `test_javascript.py` |
 | `NXT-001` | `nextjs` | juicio (subagente `dlc-auditor`; la prueba verifica que `scan` la deja `pending`) | `test_javascript.py`, `test_cobertura.py` |
+| `STB-001` | `transversal` | `stb_empty_control` | `test_stub_controls.py` |
+| `STB-002` | `transversal` | `stb_always_true` | `test_stub_controls.py` |
+| `STB-003` | `transversal` | `stb_discarded_result` | `test_stub_controls.py` |
+| `STB-004` | `transversal` | `stb_passthrough_middleware` | `test_stub_controls.py` |
+| `STB-005` | `transversal` | juicio (subagente `dlc-auditor`; la prueba verifica que `scan` la deja `pending`) | `test_stub_controls.py`, `test_cobertura.py` |
+| `STB-006` | `transversal` | juicio (subagente `dlc-auditor`; la prueba verifica que `scan` la deja `pending`) | `test_stub_controls.py`, `test_cobertura.py` |

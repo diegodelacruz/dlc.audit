@@ -21,4 +21,9 @@ La propuesta `20261202-deteccion-controles-stub.md` (revisión 2) describía se�
 
 ## Estado de la implementación
 
-No implementada. Las reglas `STB-*`, los detectores y las pruebas requieren una instrucción explícita, porque no forman parte del alcance de la tarea T9.
+Implementada en `rules/transversal.json` (`STB-001` a `STB-006`, versión 1.0.0) y en `dlc_audit/scan.py` (detectores `stb_*`). Pruebas en `tests/test_stub_controls.py`.
+
+- `STB-001` a `STB-004` son deterministas, con severidad `low` y certeza `inferential`. No bloquean aprobación.
+- `STB-005` y `STB-006` son de juicio, con severidad `high`. Quedan `pending` hasta que `dlc-auditor` las evalúe.
+- **No implementado:** el paso de `low` a `high` o `medium` tras la confirmación del juicio. Sigue pendiente, como indica el apartado anterior. Hasta entonces, un candidato confirmado sigue en `low`.
+- **Falso positivo conocido:** `STB-003` usa el nombre de la función. En este repositorio marca `check_closure` en `tests/test_trn007_cierre.py`, donde la llamada solo comprueba que no lanza excepción. No se ajusta la regla a medida del repositorio.

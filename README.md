@@ -27,7 +27,7 @@ Detalle y garantías: [docs/protocolo.md](docs/protocolo.md).
 | Node.js (Express, NestJS) | Autenticación y autorización de rutas, validación de entrada, CORS con credenciales |
 | React, Vue, Angular, Next.js | `dangerouslySetInnerHTML`, `v-html`, `bypassSecurityTrust*`, tokens en almacenamiento del navegador, rutas de servidor de Next.js |
 
-El catálogo completo está en `rules/*.json` (58 reglas). Qué queda fuera: `docs/alcance.md`. Cobertura por regla y prueba: [docs/cobertura.md](docs/cobertura.md).
+El catálogo completo está en `rules/*.json` (64 reglas). Qué queda fuera: `docs/alcance.md`. Cobertura por regla y prueba: [docs/cobertura.md](docs/cobertura.md).
 
 ## Requisitos
 
