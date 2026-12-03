@@ -102,6 +102,8 @@ def publish(run_path: Path, push: bool = False, remote_url: str | None = None) -
     from .validate import validate_run  # evitar import circular
 
     run = load_json(run_path)
+    if (run.get("integration") or {}).get("behind"):
+        raise GitError("La rama está atrasada respecto a la base: no se publica. Actualícela y reaudítela.")
     errors, _ = validate_run(run, final=True)
     if errors:
         raise GitError("El run no pasa validate --final: " + "; ".join(errors[:3]))
@@ -270,7 +272,8 @@ def _resolve_branch(clone: Path, name: str) -> str:
     raise GitError(f"La rama '{name}' no existe en el repositorio.")
 
 
-def simulate_integration(source: str, base: str, branch: str, allow_behind: bool = False) -> dict:
+def simulate_integration(source: str, base: str, branch: str, allow_behind: bool = False,
+                         on_merged=None) -> dict:
     """Simula `base` + `branch` en un directorio temporal, sin escribir en el origen.
 
     Devuelve un dict con `ok`, `reason`, los commits implicados y, si hay merge, el commit
@@ -285,7 +288,8 @@ def simulate_integration(source: str, base: str, branch: str, allow_behind: bool
             raise GitError(f"Nombre de rama no válido: {name!r}")
     work = Path(tempfile.mkdtemp(prefix="dlc-audit-sim-"))
     try:
-        clone = work / "clone"
+        # El directorio se llama como el repositorio: run_scan toma de ahí el nombre del objetivo.
+        clone = work / repo_name(source)
         _run([*NO_HOOKS, "clone", "-q", "--", source, str(clone)])
         base_ref = _resolve_branch(clone, base)
         branch_ref = _resolve_branch(clone, branch)
@@ -310,8 +314,12 @@ def simulate_integration(source: str, base: str, branch: str, allow_behind: bool
                                 f"en {len(conflicts)} archivo(s).")
             return result
         merged = _run(["rev-parse", "HEAD"], cwd=clone).stdout.strip()
-        result.update(ok=True, reason="Integración limpia.", merged=merged,
+        result.update(ok=True, reason="Integración limpia." if merged == branch_sha else "Integración con cambios de base.",
+                      merged=merged,
                       files=_run(["diff", "--name-only", base_sha, merged], cwd=clone).stdout.split())
+        if on_merged is not None:
+            # El análisis se hace dentro del directorio temporal, antes de borrarlo.
+            result["run"] = on_merged(clone)
         return result
     finally:
         shutil.rmtree(work, ignore_errors=True)

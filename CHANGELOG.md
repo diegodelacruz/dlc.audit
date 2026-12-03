@@ -6,6 +6,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- `simulate --scan`: audita el árbol combinado `main + rama` y genera el run de la rama (la revisión registrada es la de la rama). Una rama atrasada produce un run informativo que `publish` rechaza. Pruebas `test_integracion_arbol`.
 - Comando `simulate`: integra una rama en otra en un directorio temporal, detecta ramas atrasadas y conflictos, y nunca escribe en el origen. Decisión `docs/decisiones/20261203-exclusion-mutua-y-simulacion.md`.
 - `closure` comprueba que la rama del integrador sigue en la punta declarada (exclusión mutua) y rechaza cierres que declaren una rama de auditoría.
 - Regla 12 de `AGENTS.md` (exclusión mutua) y excepción autorizada a la regla 2 (el integrador trabaja sobre la rama auditada).

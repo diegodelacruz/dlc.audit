@@ -120,12 +120,36 @@ def _git_output(repo: Path, *args: str) -> str:
         return ""
 
 
+def _integration_run(run: dict, res: dict, source: str, base: str, branch: str) -> dict:
+    """Convierte el run del árbol combinado en el run de la rama: la revisión registrada es la de la rama,
+    que es la que se corrige y se publica; el árbol auditado queda declarado en `integration`."""
+    target = run["target"]
+    local = Path(source).is_dir()
+    target.update(path=str(Path(source).resolve()) if local else "(local)", revision=res["branch_revision"],
+                  dirty=False, ref=branch)
+    run["integration"] = {"base": base, "branch": branch, "base_revision": res["base_revision"],
+                          "branch_revision": res["branch_revision"], "merged": res["merged"],
+                          "behind": res["behind"], "simulated": True}
+    if res["merged"] != res["branch_revision"]:
+        run["limitations"].append(
+            f"Auditoría del árbol combinado {res['merged'][:12]} ({base} + {branch}); la revisión registrada es "
+            f"'{branch}' ({res['branch_revision'][:12]}), la que se corrige y se publica.")
+    if res["behind"]:
+        run["limitations"].append(
+            f"'{branch}' está atrasada {res['behind']} commit(s) respecto a '{base}': resultado informativo. "
+            "No es apto para integrar ni se publica hasta actualizar la rama y reauditarla.")
+    return run
+
+
 def cmd_simulate(args: argparse.Namespace) -> int:
+    on_merged = (lambda path: run_scan(path, args.profile, ref=f"{args.base}+{args.branch}")) if args.scan else None
     try:
-        res = simulate_integration(args.source, args.base, args.branch, allow_behind=args.allow_behind)
+        res = simulate_integration(args.source, args.base, args.branch, allow_behind=args.allow_behind,
+                                   on_merged=on_merged)
     except GitError as exc:
         print(f"ERROR: {exc}")
         return 1
+    run = res.pop("run", None)
     print(f"{args.branch} + {args.base}: {res['reason']}")
     if res["conflicts"]:
         print("Conflictos: " + ", ".join(res["conflicts"][:10]))
@@ -134,7 +158,17 @@ def cmd_simulate(args: argparse.Namespace) -> int:
     out = Path(args.out) if args.out else workdir() / "simulations" / f"{args.branch}-sobre-{args.base}.json"
     save_json(out, res)
     print(f"Salida: {out}")
-    return 0 if res["ok"] else 1
+    if run is not None:
+        run = _integration_run(run, res, args.source, args.base, args.branch)
+        run_out = workdir() / "runs" / run["target"]["name"] / run["run_id"] / "hallazgos.json"
+        save_json(run_out, run)
+        pending = [r["id"] for r in run["rules"] if r["status"] == "pending"]
+        print(f"Run de integración: {run['run_id']} | hallazgos: {len(run['findings'])} | archivo: {run_out}")
+        if pending:
+            print(f"Reglas pendientes de juicio ({len(pending)}): {', '.join(pending)}")
+        if res["behind"]:
+            print("AVISO: rama atrasada; el resultado es informativo y no se puede publicar.")
+    return 0 if res["ok"] and not res["behind"] else 1
 
 
 def cmd_cleanup(args: argparse.Namespace) -> int:
@@ -282,6 +316,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("source", help="Repositorio (ruta local o URL).")
     p.add_argument("--base", default="main", help="Rama destino (por defecto main).")
     p.add_argument("--branch", required=True, help="Rama que se quiere integrar.")
+    p.add_argument("--scan", action="store_true",
+                   help="Audita el árbol combinado y guarda el run de la rama en el directorio de trabajo.")
+    p.add_argument("--profile", default="default", help="Perfil de reglas (por defecto default).")
     p.add_argument("--allow-behind", action="store_true",
                    help="Permite simular aunque la rama esté atrasada; solo si el usuario lo pide explícitamente.")
     p.add_argument("--out", help="Ruta del JSON de salida (por defecto, en el directorio de trabajo).")

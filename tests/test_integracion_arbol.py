@@ -1,0 +1,89 @@
+"""Análisis del árbol combinado (main + rama): lo que la rama sola no muestra y la publicación bloqueada si está atrasada."""
+from __future__ import annotations
+
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from dlc_audit.common import save_json
+from dlc_audit.gitops import GitError, publish, simulate_integration
+from dlc_audit.scan import run_scan
+
+ID = ["-c", "user.name=t", "-c", "user.email=t@t"]
+
+
+def git(repo: Path, *args: str) -> str:
+    return subprocess.run(["git", "-C", str(repo), *ID, *args], check=True, capture_output=True, text=True).stdout.strip()
+
+
+def commit(repo: Path, rel: str, text: str, msg: str) -> str:
+    path = repo / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", msg)
+    return git(repo, "rev-parse", "HEAD")
+
+
+class MergedTreeTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.base = Path(self._tmp.name)
+        self.repo = self.base / "demo-repo"
+        subprocess.run(["git", "init", "-q", "-b", "main", str(self.repo)], check=True)
+        commit(self.repo, "src/app.py", "def f():\n    return 1\n", "inicial")
+        git(self.repo, "checkout", "-q", "-b", "B")
+        commit(self.repo, "src/b.py", "def g():\n    return 2\n", "B agrega b.py")
+        git(self.repo, "checkout", "-q", "main")
+        # main avanza después de ramificar B: su README tiene un enlace roto.
+        commit(self.repo, "README.md", "# Demo\n\nVer [guia](docs/guia.md).\n", "main agrega README")
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def branch_only_rules(self) -> set[str]:
+        git(self.repo, "checkout", "-q", "B")
+        try:
+            return {f["rule_id"] for f in run_scan(self.repo, ref="B")["findings"]}
+        finally:
+            git(self.repo, "checkout", "-q", "main")
+
+    def test_behind_branch_analysis_sees_the_base_changes(self):
+        # Sin el árbol combinado, B no tiene README y no hay hallazgo; combinada con main sí aparece.
+        self.assertNotIn("TRN-010", self.branch_only_rules())
+        res = simulate_integration(str(self.repo), "main", "B", allow_behind=True,
+                                   on_merged=lambda p: run_scan(p, ref="main+B"))
+        self.assertTrue(res["ok"])
+        self.assertGreater(res["behind"], 0)
+        run = res["run"]
+        self.assertIn("TRN-010", {f["rule_id"] for f in run["findings"]})
+        self.assertEqual(run["target"]["name"], "demo-repo")
+
+    def test_up_to_date_branch_gives_the_same_findings_as_the_branch(self):
+        git(self.repo, "checkout", "-q", "B")
+        git(self.repo, "merge", "-q", "--no-edit", "main")
+        git(self.repo, "checkout", "-q", "main")
+        res = simulate_integration(str(self.repo), "main", "B", on_merged=lambda p: run_scan(p, ref="main+B"))
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["behind"], 0)
+        self.assertEqual(res["merged"], res["branch_revision"])
+        self.assertEqual({f["rule_id"] for f in res["run"]["findings"]}, self.branch_only_rules())
+
+    def test_publish_refuses_a_behind_integration(self):
+        res = simulate_integration(str(self.repo), "main", "B", allow_behind=True,
+                                   on_merged=lambda p: run_scan(p, ref="main+B"))
+        run = res["run"]
+        run["target"].update(path=str(self.repo), revision=res["branch_revision"])
+        run["integration"] = {"base": "main", "branch": "B", "behind": res["behind"], "simulated": True,
+                              "base_revision": res["base_revision"], "branch_revision": res["branch_revision"],
+                              "merged": res["merged"]}
+        run_path = self.base / "run" / "hallazgos.json"
+        save_json(run_path, run)
+        with self.assertRaises(GitError) as ctx:
+            publish(run_path, push=False)
+        self.assertIn("atrasada", str(ctx.exception))
+
+
+if __name__ == "__main__":
+    unittest.main()

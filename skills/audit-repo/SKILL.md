@@ -70,8 +70,10 @@ Entrada: el usuario indica la URL del repositorio y, opcionalmente, una rama o u
 Si el usuario pide auditar una rama para integrarla a `main`, antes de `scan` ejecuta:
 
 ```
-python -m dlc_audit simulate <repositorio> --base main --branch <rama>
+python -m dlc_audit simulate <repositorio> --base main --branch <rama> --scan
 ```
+
+Con `--scan` se genera el run del árbol combinado `main + <rama>`, que sustituye al `scan` normal de esa rama.
 
 - Si el resultado es bloqueo (rama atrasada o conflictos), no audites. Informa al usuario qué pasa y qué debe hacer. Solo continúa si el usuario pide explícitamente la situación (`--allow-behind` para la rama atrasada).
 - Si la integración es limpia, audita la rama y registra el commit simulado en el informe. La aprobación vale mientras `main + <rama>` no cambie.
