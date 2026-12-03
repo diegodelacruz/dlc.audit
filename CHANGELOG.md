@@ -6,6 +6,9 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- Comando `simulate`: integra una rama en otra en un directorio temporal, detecta ramas atrasadas y conflictos, y nunca escribe en el origen. Decisión `docs/decisiones/20261203-exclusion-mutua-y-simulacion.md`.
+- `closure` comprueba que la rama del integrador sigue en la punta declarada (exclusión mutua) y rechaza cierres que declaren una rama de auditoría.
+- Regla 12 de `AGENTS.md` (exclusión mutua) y excepción autorizada a la regla 2 (el integrador trabaja sobre la rama auditada).
 - Reglas `TRN-010` (enlace roto en documentación Markdown, determinista), `SKL-017` (AGENTS.md ausente o CLAUDE.md sin referencia a él, determinista) y `PYT-008` (módulo que mezcla responsabilidades, juicio). Decisión `docs/decisiones/20261203-validacion-estructural-checklist-y-entrega-md.md`.
 - Sección "Checklist para el integrador" en `informe.md`: una casilla por hallazgo.
 - `publish --push` sin permiso de escritura no falla: devuelve `push_error` y el informe se entrega en `.md`.

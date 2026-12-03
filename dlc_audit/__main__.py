@@ -11,7 +11,7 @@ from pathlib import Path
 from .closure import check_closure, cross_check
 from .demo import build_demo
 from .common import PolicyError, ensure_outside_repo, load_json, save_json, utc_now, workdir
-from .gitops import GitError, cleanup, default_branch, fetch, publish
+from .gitops import GitError, _run, cleanup, default_branch, fetch, publish, simulate_integration
 from .render import render_integrator_prompt, render_merge_prompt, render_prompts, render_report
 from .scan import run_scan
 from .skills import check_portability, check_sync, package_zip, sync as sync_skills
@@ -97,7 +97,8 @@ def cmd_publish(args: argparse.Namespace) -> int:
 def cmd_closure(args: argparse.Namespace) -> int:
     baseline = load_json(Path(args.baseline))
     cierre = load_json(Path(args.cierre))
-    check = check_closure(baseline, cierre, Path(args.repo))
+    remote = args.remote or _git_output(Path(args.repo), "remote", "get-url", "origin") or None
+    check = check_closure(baseline, cierre, Path(args.repo), remote=remote)
     if args.new_run:
         cross_check(check, cierre, load_json(Path(args.new_run)))
     out = Path(args.out) if args.out else Path(args.cierre).with_name("closure-check.json")
@@ -110,6 +111,30 @@ def cmd_closure(args: argparse.Namespace) -> int:
         print("CONTRADICHAS: " + ", ".join(check["contradicted"]))
     print(f"Declarado: {check['claims']} | archivos cambiados: {len(check['changed_files'])} | salida: {out}")
     return 1 if check["errors"] else 0
+
+
+def _git_output(repo: Path, *args: str) -> str:
+    try:
+        return _run(list(args), cwd=repo, check=False).stdout.strip()
+    except Exception:
+        return ""
+
+
+def cmd_simulate(args: argparse.Namespace) -> int:
+    try:
+        res = simulate_integration(args.source, args.base, args.branch, allow_behind=args.allow_behind)
+    except GitError as exc:
+        print(f"ERROR: {exc}")
+        return 1
+    print(f"{args.branch} + {args.base}: {res['reason']}")
+    if res["conflicts"]:
+        print("Conflictos: " + ", ".join(res["conflicts"][:10]))
+    if res["ok"]:
+        print(f"Commit simulado: {res['merged']} | archivos: {len(res['files'])}")
+    out = Path(args.out) if args.out else workdir() / "simulations" / f"{args.branch}-sobre-{args.base}.json"
+    save_json(out, res)
+    print(f"Salida: {out}")
+    return 0 if res["ok"] else 1
 
 
 def cmd_cleanup(args: argparse.Namespace) -> int:
@@ -253,10 +278,20 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--remote-url", help="Sobrescribe la URL del remoto (por defecto, origin del clon).")
     p.set_defaults(func=cmd_publish)
 
+    p = sub.add_parser("simulate", help="Simula la integración de una rama en otra, sin escribir en el origen.")
+    p.add_argument("source", help="Repositorio (ruta local o URL).")
+    p.add_argument("--base", default="main", help="Rama destino (por defecto main).")
+    p.add_argument("--branch", required=True, help="Rama que se quiere integrar.")
+    p.add_argument("--allow-behind", action="store_true",
+                   help="Permite simular aunque la rama esté atrasada; solo si el usuario lo pide explícitamente.")
+    p.add_argument("--out", help="Ruta del JSON de salida (por defecto, en el directorio de trabajo).")
+    p.set_defaults(func=cmd_simulate)
+
     p = sub.add_parser("closure", help="Verifica el cierre del integrador contra el repositorio.")
     p.add_argument("--baseline", required=True, help="hallazgos.json de la ronda auditada.")
     p.add_argument("--cierre", required=True, help="cierre.json entregado por el integrador.")
     p.add_argument("--repo", required=True, help="Clon del repositorio (con la rama del integrador ya traída).")
+    p.add_argument("--remote", help="URL del remoto donde se comprueba la punta de la rama (por defecto, origin).")
     p.add_argument("--new-run", help="hallazgos.json de la re-auditoría, para detectar correcciones contradichas.")
     p.add_argument("--out")
     p.set_defaults(func=cmd_closure)

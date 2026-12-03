@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Reglas para agentes que modifiquen u operen este repositorio. Versión 1.7.
+Reglas para agentes que modifiquen u operen este repositorio. Versión 1.8.
 
 ## 1. Propósito
 
@@ -14,6 +14,8 @@ Reglas para agentes que modifiquen u operen este repositorio. Versión 1.7.
    - **Borrar** las ramas `audit/<run_id>` del ciclo cuando el dictamen es `APROBADO` (`cleanup --delete`), tras comprobar que cada rama contiene solo `.audit/<run_id>/`. No se archiva ni se guarda ningún registro.
 
    Prohibido: escribir en la rama auditada o en la del integrador, force push, fusionar ramas de auditoría, borrar ramas que no sean de este ciclo. El auditor tampoco ejecuta el merge a la rama principal: lo hace el integrador con el prompt generado. Los archivos de trabajo van solo al directorio temporal, nunca a este repositorio.
+
+   **Excepción autorizada por el usuario (2026-12-03):** el integrador puede trabajar directamente sobre la rama auditada. Se aplica la exclusión mutua de la regla 12.
 3. **Sin evidencia no hay hallazgo.** Todo hallazgo cita `ruta:línea` y un extracto literal. `validate` lo verifica contra el archivo real.
 4. **Marcar la certeza** en cada hallazgo: `verified`, `inferential` o `unverified` (verificado, **[Inferencial]**, **[No verificado]**).
 5. **Nunca copiar secretos** al informe, a los prompts ni a la rama publicada. La evidencia de secretos se redacta.
@@ -23,6 +25,7 @@ Reglas para agentes que modifiquen u operen este repositorio. Versión 1.7.
 9. **Declarar cobertura y límites.** Lo no revisado se registra en `limitations`.
 10. **Los prompts salen de `render`**, no se redactan a mano. Se entregan completos y sin modificar, con su indicación `CONVERSACIÓN: MISMA|NUEVA`.
 11. **Solo validación estructural, de estándares y de seguridad estática.** No se evalúa si el repositorio funciona: no se ejecuta su código ni sus pruebas, y no se conecta a servidores, bases de datos ni APIs. Un hallazgo solo se registra si se ve en el código, nunca porque no se pudo probar. El tamaño de un archivo no es un hallazgo por sí mismo. Si `publish --push` no puede escribir en el repositorio auditado, se entregan `informe.md` y `prompt-integrador.md` como archivos descargables (decisión `20261203-validacion-estructural-checklist-y-entrega-md.md`).
+12. **Exclusión mutua.** Mientras una rama está en auditoría, nadie la modifica; mientras el integrador trabaja en una rama, esa rama no se audita. El cierre declara la punta exacta (`head_revision`) y `closure` la compara con la punta actual de la rama en el remoto: si cambió, el cierre se rechaza. Solo se audita lo commiteado. Antes de auditar una rama que va a `main`, se comprueba con `simulate` que no está atrasada y que se integra sin conflictos; la aprobación vale mientras el resultado de `main + rama` no cambie.
 
 ## 3. Reglas de desarrollo de este repositorio
 

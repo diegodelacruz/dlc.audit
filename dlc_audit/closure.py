@@ -9,6 +9,7 @@ from .gitops import _run
 STATUSES = ("fixed", "not_applicable", "not_fixed", "partial")
 NEEDS_NOTE = ("not_applicable", "not_fixed", "partial")
 HEX = re.compile(r"^[0-9a-f]{7,40}$")
+SAFE_BRANCH = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$")
 REQUIRED = ("run_id", "base_revision", "head_revision", "branch", "findings")
 
 
@@ -16,7 +17,25 @@ def _git_ok(repo: Path, *args: str) -> bool:
     return _run(list(args), cwd=repo, check=False).returncode == 0
 
 
-def check_closure(baseline: dict, cierre: dict, repo: Path) -> dict:
+def _tip_errors(cierre: dict, head: str, remote: str | None) -> list[str]:
+    """Exclusión mutua: la rama del integrador debe seguir en la punta declarada y no puede
+    haber commits posteriores a `head_revision`. Sin remoto no se puede comprobar: se avisa fuera."""
+    branch = str(cierre.get("branch", ""))
+    if branch.startswith("audit/"):
+        return ["cierre: 'branch' apunta a una rama de auditoría; el integrador debe declarar su propia rama."]
+    if not remote or not branch or not SAFE_BRANCH.match(branch):
+        return []
+    out = _run(["ls-remote", "--heads", remote, f"refs/heads/{branch}"], check=False).stdout.split()
+    if not out:
+        return [f"cierre: la rama '{branch}' no existe en el remoto (¿falta el push?)."]
+    tip = out[0]
+    if tip != head:
+        return [f"cierre: la punta de '{branch}' es {tip[:12]} y el cierre declara {head[:12]}. "
+                "La rama cambió después de declarar el cierre (exclusión mutua): el cierre se rechaza."]
+    return []
+
+
+def check_closure(baseline: dict, cierre: dict, repo: Path, remote: str | None = None) -> dict:
     errors: list[str] = []
     warnings: list[str] = []
     for key in REQUIRED:
@@ -114,6 +133,7 @@ def check_closure(baseline: dict, cierre: dict, repo: Path) -> dict:
         if path not in claimed_files and path not in declared_extra:
             warnings.append(f"deriva: {path} cambió y ningún hallazgo ni 'out_of_scope_changes' lo declara.")
 
+    errors.extend(_tip_errors(cierre, head, remote))
     return {"errors": errors, "warnings": warnings, "changed_files": changed, "claims": claims,
             "base_revision": base, "head_revision": head, "contradicted": []}
 

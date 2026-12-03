@@ -29,6 +29,20 @@ Esta tabla es la regla de trabajo de cada rol. Lo que no aparece en "puede" est�
 - Cualquier otro estado (`not_applicable`, `not_fixed`, `partial`) exige una observación (`note`).
 - El auditor confirma cada marca contra el repositorio. Una marca sin evidencia se devuelve como no verificada en la siguiente ronda.
 
+## Exclusión mutua y simulación de integración
+
+Regla 12 de `AGENTS.md`. Pasos para auditar una rama que quiere integrarse a `main` (por ejemplo `B`):
+
+1. **Pre-chequeo:** `python -m dlc_audit simulate <repositorio> --base main --branch B`.
+   - Si `B` está atrasada respecto a `main`, el resultado es **bloqueo inmediato**. Solo se continúa si el usuario lo pide explícitamente (`--allow-behind`) y describe la situación.
+   - Si hay conflictos de integración, el resultado es bloqueo y se listan los archivos en conflicto. No se audita hasta resolverlos.
+   - Si la integración es limpia, se obtiene el commit simulado `main + B`.
+2. **Auditoría:** se audita `B` y se registra el commit simulado. La aprobación vale mientras `main + B` no cambie.
+3. **Corrección:** el integrador trabaja directamente sobre `B` (autorizado por el usuario). Mientras se audita `B`, nadie la modifica; mientras el integrador la corrige, no se audita.
+4. **Cierre:** el integrador declara la punta exacta de `B` en `head_revision`. `closure` comprueba que esa es la punta actual; si `B` cambió después, el cierre se rechaza.
+5. **Re-auditoría** de la nueva punta. Si `main` avanzó mientras tanto, se repite el pre-chequeo.
+6. **Merge:** solo con `APROBADO`, el integrador ejecuta el prompt de merge. Después, el usuario decide si borra `B`; el auditor no lo hace.
+
 ## Ciclo (2 mensajes por ronda)
 
 ```

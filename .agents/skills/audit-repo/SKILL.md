@@ -65,6 +65,18 @@ Entrada: el usuario indica la URL del repositorio y, opcionalmente, una rama o u
 
    Si la salida muestra `No publicada:`, no reintentes ni pidas permisos por tu cuenta: entrega al usuario `informe.md` como archivo descargable (con SendUserFile) y `prompt-integrador.md` completo. El informe incluye el checklist que el integrador marca.
 
+## Rama que va a integrarse a main
+
+Si el usuario pide auditar una rama para integrarla a `main`, antes de `scan` ejecuta:
+
+```
+python -m dlc_audit simulate <repositorio> --base main --branch <rama>
+```
+
+- Si el resultado es bloqueo (rama atrasada o conflictos), no audites. Informa al usuario qué pasa y qué debe hacer. Solo continúa si el usuario pide explícitamente la situación (`--allow-behind` para la rama atrasada).
+- Si la integración es limpia, audita la rama y registra el commit simulado en el informe. La aprobación vale mientras `main + <rama>` no cambie.
+- No modifiques la rama ni el repositorio auditado durante la auditoría (regla 12 de `AGENTS.md`).
+
 ## Terminado cuando
 
 - `validate --final` sin errores y ninguna regla `pending`.

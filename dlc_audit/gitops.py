@@ -258,3 +258,60 @@ def cleanup(repo: Path, final_run: dict, delete: bool = False, allow_observation
     mine = {e["branch"] for e in entries}
     report["not_in_cycle"] = sorted(b for b in others if b not in mine)
     return report
+
+
+# ---------------------------------------------------------------- simulación de integración
+
+def _resolve_branch(clone: Path, name: str) -> str:
+    """Resuelve una rama del clon: primero la remota (origin/<name>), luego la local."""
+    for candidate in (f"origin/{name}", name):
+        if _run(["rev-parse", "--verify", "-q", f"{candidate}^{{commit}}"], cwd=clone, check=False).returncode == 0:
+            return candidate
+    raise GitError(f"La rama '{name}' no existe en el repositorio.")
+
+
+def simulate_integration(source: str, base: str, branch: str, allow_behind: bool = False) -> dict:
+    """Simula `base` + `branch` en un directorio temporal, sin escribir en el origen.
+
+    Devuelve un dict con `ok`, `reason`, los commits implicados y, si hay merge, el commit
+    resultante (`merged`) y los archivos que cambia la integración. Nunca hace push.
+    Bloquea de forma inmediata si `branch` no contiene todo `base` (rama atrasada), salvo
+    que `allow_behind` sea True (el usuario lo ha pedido explícitamente).
+    """
+    if not safe_source(source):
+        raise GitError("Origen no válido.")
+    for name in (base, branch):
+        if not SAFE_REF.match(name) or name.startswith("-"):
+            raise GitError(f"Nombre de rama no válido: {name!r}")
+    work = Path(tempfile.mkdtemp(prefix="dlc-audit-sim-"))
+    try:
+        clone = work / "clone"
+        _run([*NO_HOOKS, "clone", "-q", "--", source, str(clone)])
+        base_ref = _resolve_branch(clone, base)
+        branch_ref = _resolve_branch(clone, branch)
+        base_sha = _run(["rev-parse", base_ref], cwd=clone).stdout.strip()
+        branch_sha = _run(["rev-parse", branch_ref], cwd=clone).stdout.strip()
+        behind = int(_run(["rev-list", "--count", f"{branch_sha}..{base_sha}"], cwd=clone).stdout.strip())
+        result = {"ok": False, "reason": "", "base": base, "branch": branch,
+                  "base_revision": base_sha, "branch_revision": branch_sha,
+                  "behind": behind, "conflicts": [], "merged": None, "files": []}
+        if behind and not allow_behind:
+            result["reason"] = (f"'{branch}' está atrasada: {behind} commit(s) de '{base}' no están en '{branch}'. "
+                                "Actualícela o pida explícitamente la simulación con esa situación.")
+            return result
+        _run([*NO_HOOKS, "checkout", "-q", "--detach", branch_sha], cwd=clone)
+        merge = _run([*NO_HOOKS, *AUDIT_IDENTITY, "merge", "-q", "--no-ff", "--no-edit", "-m",
+                      f"Simulación: {base} + {branch}", base_sha], cwd=clone, check=False)
+        if merge.returncode != 0:
+            conflicts = _run(["diff", "--name-only", "--diff-filter=U"], cwd=clone, check=False).stdout.split()
+            _run(["merge", "--abort"], cwd=clone, check=False)
+            result["conflicts"] = conflicts
+            result["reason"] = (f"La integración de '{branch}' en '{base}' tiene conflictos "
+                                f"en {len(conflicts)} archivo(s).")
+            return result
+        merged = _run(["rev-parse", "HEAD"], cwd=clone).stdout.strip()
+        result.update(ok=True, reason="Integración limpia.", merged=merged,
+                      files=_run(["diff", "--name-only", base_sha, merged], cwd=clone).stdout.split())
+        return result
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
