@@ -10,6 +10,25 @@
 
 El auditor es externo y aislado para que el repositorio modificado no sea juez y parte.
 
+## Qué lee, escribe, revisa y modifica cada rol
+
+Esta tabla es la regla de trabajo de cada rol. Lo que no aparece en "puede" está prohibido.
+
+| | Integrador | Auditor (dlc.audit) | Usuario |
+|---|---|---|---|
+| **Lee** | El repositorio de trabajo; la rama `audit/<run_id>` (`informe.md`, `hallazgos.json`, `prompts/`); el prompt A | El repositorio auditado en solo lectura; el cierre (prompt B); el `hallazgos.json` de la ronda anterior | Todo lo que los agentes entregan en el chat |
+| **Escribe** | Commits en **su propia rama** de corrección, creada desde la revisión auditada, citando los ids de hallazgo | Solo crea la rama `audit/<run_id>` (con `.audit/<run_id>/` como único contenido) y, al aprobar, borra las ramas `audit/*` del ciclo | Nada en los repositorios; traslada prompts y decide |
+| **Revisa** | Cada hallazgo contra el código actual antes de cambiarlo; si no aplica, lo declara con motivo | Estructura, estándares y seguridad estática, con evidencia literal (`ruta:línea`) | Dictamen y observaciones que el auditor entrega |
+| **Modifica** | Su rama de corrección y el checklist en el cierre (`status`, `commits`, `files`, `verification`) | Nada del repositorio auditado. Nada de su propio repositorio con informes (regla 1 de `AGENTS.md`) | Decisiones: aceptar observaciones, pedir otra ronda, pedir el merge |
+| **No hace nunca** | Escribir en `audit/*` o en la rama auditada; incorporar `.audit/`; forzar el push; fusionar a la rama principal sin el prompt C | Ejecutar código, pruebas o servicios del objetivo; conectarse a servidores, bases de datos o APIs; juzgar si el repositorio funciona; fusionar | Ejecutar el merge por el agente sin el prompt C |
+
+### Checklist: quién marca qué
+
+- El informe trae una casilla por hallazgo. El integrador **no edita el informe**: marca el estado en su cierre.
+- `fixed` solo con commits y verificación que el auditor pueda repetir.
+- Cualquier otro estado (`not_applicable`, `not_fixed`, `partial`) exige una observación (`note`).
+- El auditor confirma cada marca contra el repositorio. Una marca sin evidencia se devuelve como no verificada en la siguiente ronda.
+
 ## Ciclo (2 mensajes por ronda)
 
 ```

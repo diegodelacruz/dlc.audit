@@ -14,6 +14,14 @@ Un auditor externo e independiente (dlc.audit) revisó `$repo_url`, rama `$ref`,
 
 $summary_table
 
+## Qué puedes leer, escribir y modificar
+
+- **Lees:** el repositorio de trabajo y la rama `$audit_branch` (solo para leer el detalle).
+- **Escribes:** commits en tu propia rama de corrección, creada desde `$revision`. Citas los ids de hallazgo en cada mensaje de commit.
+- **Modificas:** solo el código necesario para corregir hallazgos. Lo demás va en `out_of_scope_changes`.
+- **Nunca:** escribir en `audit/*` o en la rama auditada, incorporar `.audit/`, forzar el push, ni fusionar a `$ref` sin el prompt de merge.
+- **Revisas:** cada hallazgo contra el código actual antes de cambiarlo.
+
 ## Pasos
 
 1. Lee el detalle sin fusionar la rama del auditor:
