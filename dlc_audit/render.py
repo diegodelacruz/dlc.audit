@@ -332,6 +332,13 @@ def render_report(run: dict, out_dir: Path, index: list, baseline: dict | None =
             )
     if not blocks:
         blocks.append("Sin hallazgos.\n")
+    checklist = [
+        f"- [ ] `{f['id']}` · {SEV_ES[f['severity']]} · {f['title']} · `{f['evidence'][0]['path']}`"
+        for f in _sorted_findings(findings)
+    ]
+    checklist_section = ("\n".join(checklist) + "\n\nEl integrador marca cada hallazgo como `fixed` en su cierre; "
+                         "cualquier otro estado exige una observación (`note`).\n") if checklist \
+        else "Sin hallazgos: no hay casillas que marcar.\n"
 
     evaluated = sum(1 for r in run["rules"] if r["status"] == "evaluated")
     na = [r for r in run["rules"] if r["status"] == "not_applicable"]
@@ -361,7 +368,7 @@ def render_report(run: dict, out_dir: Path, index: list, baseline: dict | None =
         severity_table="\n".join(table), delta_section=_delta(run, baseline) if baseline else "",
         files_total=run["coverage"]["files_total"], domains=domains,
         rules_evaluated=evaluated, rules_na=len(na), rules_na_detail=na_detail,
-        findings_section="\n".join(blocks),
+        findings_section="\n".join(blocks), checklist_section=checklist_section,
         limitations="\n".join(f"- {normalize(l)}" for l in run["limitations"]) or "- Ninguna declarada.",
         prompts_index=prompts_index,
     )

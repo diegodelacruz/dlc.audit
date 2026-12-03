@@ -463,29 +463,69 @@ def d_skl_length(ctx: Ctx, rule: dict) -> list[dict]:
     return out
 
 
+_ENLACE_RE = re.compile(r"\]\(([^)\s#]+)(?:#[^)]*)?\)")
+
+
+def _enlaces_rotos(ctx: Ctx, rel: str, text: str) -> list[tuple[int, str, str]]:
+    """Enlaces relativos de un Markdown (fuera de bloques de código) que no resuelven a un archivo del repositorio."""
+    broken = []
+    in_fence = False
+    for i, line in enumerate(text.splitlines(), 1):
+        if line.strip().startswith("```"):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        for m in _ENLACE_RE.finditer(line):
+            ref = m.group(1)
+            if re.match(r"^[a-z][a-z0-9+.-]*:", ref) or ref.startswith(("/", "$")):
+                continue
+            dest = os.path.normpath(os.path.join(os.path.dirname(rel), ref)).replace(os.sep, "/")
+            if dest not in ctx.files and not any(f.startswith(dest + "/") for f in ctx.files):
+                broken.append((i, line, ref))
+    return broken
+
+
 def d_skl_links(ctx: Ctx, rule: dict) -> list[dict]:
     out = []
-    link = re.compile(r"\]\(([^)\s#]+)(?:#[^)]*)?\)")
     for rel, text, _ in _skill_like(ctx):
-        broken = []
-        in_fence = False
-        for i, line in enumerate(text.splitlines(), 1):
-            if line.strip().startswith("```"):
-                in_fence = not in_fence
-                continue
-            if in_fence:
-                continue
-            for m in link.finditer(line):
-                ref = m.group(1)
-                if re.match(r"^[a-z][a-z0-9+.-]*:", ref) or ref.startswith(("/", "$")):
-                    continue
-                dest = os.path.normpath(os.path.join(os.path.dirname(rel), ref)).replace(os.sep, "/")
-                if dest not in ctx.files and not any(f.startswith(dest + "/") for f in ctx.files):
-                    broken.append((i, line, ref))
+        broken = _enlaces_rotos(ctx, rel, text)
         if broken:
             ev = [file_ev(rel, i, i, line) for i, line, _ in broken[:MAX_EVIDENCE]]
             out.append(make_finding(rule, ev, f"{rel}: {len(broken)} enlace(s) rotos ({', '.join(r for *_, r in broken[:MAX_EVIDENCE])}).",
                                     group="referencias"))
+    return out
+
+
+def d_trn_links(ctx: Ctx, rule: dict) -> list[dict]:
+    """Enlaces rotos en documentación Markdown. Las skills y agentes los cubre SKL-010."""
+    out = []
+    for rel in ctx.files:
+        if Path(rel).suffix.lower() != ".md" or is_skill_file(rel) or is_agent_file(rel):
+            continue
+        text = ctx.read(rel)
+        if text is None:
+            continue
+        broken = _enlaces_rotos(ctx, rel, text)
+        if broken:
+            ev = [file_ev(rel, i, i, line) for i, line, _ in broken[:MAX_EVIDENCE]]
+            out.append(make_finding(rule, ev, f"{rel}: {len(broken)} enlace(s) rotos ({', '.join(r for *_, r in broken[:MAX_EVIDENCE])}).",
+                                    group="referencias"))
+    return out
+
+
+def d_skl_agents_md(ctx: Ctx, rule: dict) -> list[dict]:
+    """Con skills o agentes presentes, AGENTS.md debe existir en la raíz y CLAUDE.md (si existe) debe referenciarlo."""
+    out = []
+    if any(is_skill_file(rel) or is_agent_file(rel) for rel in ctx.files) and "AGENTS.md" not in ctx.files:
+        out.append(make_finding(rule, [absence_ev("AGENTS.md", "No existe AGENTS.md en la raíz.")],
+                                "Hay skills o agentes y no existe AGENTS.md en la raíz del repositorio.", group="agentes"))
+    if "CLAUDE.md" in ctx.files:
+        text = ctx.read("CLAUDE.md") or ""
+        if "AGENTS.md" not in text:
+            first = text.splitlines()[0] if text.splitlines() else ""
+            out.append(make_finding(rule, [file_ev("CLAUDE.md", 1, 1, first)],
+                                    "CLAUDE.md no referencia AGENTS.md; las instrucciones pueden divergir.", group="agentes"))
     return out
 
 
@@ -676,6 +716,7 @@ DETECTORS = {
     "skl_agent_tools": d_skl_agent_tools, "skl_permissions": d_skl_permissions, "skl_bypass": d_skl_bypass,
     "skl_reserved_names": d_skl_reserved_names, "skl_xml_tags": d_skl_xml_tags, "skl_unknown_fields": d_skl_unknown_fields,
     "skl_length": d_skl_length, "skl_links": d_skl_links,
+    "skl_agents_md": d_skl_agents_md, "trn_links": d_trn_links,
     "sql_indent": d_sql_indent, "sql_case": d_sql_case, "sql_commas": d_sql_commas,
     "sql_where": d_sql_where, "sql_dynamic": d_sql_dynamic, "sql_when_others": d_sql_when_others,
     "sql_select_star": d_sql_select_star,

@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Reglas para agentes que modifiquen u operen este repositorio. Versión 1.6.
+Reglas para agentes que modifiquen u operen este repositorio. Versión 1.7.
 
 ## 1. Propósito
 
@@ -22,6 +22,7 @@ Reglas para agentes que modifiquen u operen este repositorio. Versión 1.6.
 8. **No inventar reglas.** Solo se aplican reglas vigentes de `rules/` en el perfil. Un criterio nuevo se propone como cambio al catálogo.
 9. **Declarar cobertura y límites.** Lo no revisado se registra en `limitations`.
 10. **Los prompts salen de `render`**, no se redactan a mano. Se entregan completos y sin modificar, con su indicación `CONVERSACIÓN: MISMA|NUEVA`.
+11. **Solo validación estructural, de estándares y de seguridad estática.** No se evalúa si el repositorio funciona: no se ejecuta su código ni sus pruebas, y no se conecta a servidores, bases de datos ni APIs. Un hallazgo solo se registra si se ve en el código, nunca porque no se pudo probar. El tamaño de un archivo no es un hallazgo por sí mismo. Si `publish --push` no puede escribir en el repositorio auditado, se entregan `informe.md` y `prompt-integrador.md` como archivos descargables (decisión `20261203-validacion-estructural-checklist-y-entrega-md.md`).
 
 ## 3. Reglas de desarrollo de este repositorio
 

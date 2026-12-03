@@ -156,8 +156,12 @@ def publish(run_path: Path, push: bool = False, remote_url: str | None = None) -
 
         result = {"branch": branch, "base_revision": revision, "files": changed, "pushed": False, "url": sanitize_url(url)}
         if push:
-            _run([*NO_HOOKS, "push", "-q", url, f"{branch}:refs/heads/{branch}"], cwd=clone)
-            result["pushed"] = True
+            try:
+                _run([*NO_HOOKS, "push", "-q", url, f"{branch}:refs/heads/{branch}"], cwd=clone)
+                result["pushed"] = True
+            except GitError as exc:
+                # Sin permiso de escritura (o error de red) no se pierde la auditoría: se entrega el informe .md.
+                result["push_error"] = str(exc)[:300]
         return result
     finally:
         shutil.rmtree(work, ignore_errors=True)

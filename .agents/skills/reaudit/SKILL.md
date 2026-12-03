@@ -53,7 +53,7 @@ Entrada: el prompt de cierre que el usuario pega en el mensaje, con la URL, la r
    python -m dlc_audit publish <nuevo-hallazgos.json> --push
    ```
 
-   Publica la rama `audit/<nuevo_run_id>` solo si hay hallazgos. Con dictamen `APROBADO`, no publiques rama y pasa al **Cierre del ciclo**.
+   Publica la rama `audit/<nuevo_run_id>` solo si hay hallazgos. Si la salida muestra `No publicada:`, entrega `informe.md` como archivo descargable (con SendUserFile) y el nuevo `prompt-integrador.md`. Con dictamen `APROBADO`, no publiques rama y pasa al **Cierre del ciclo**.
 
 ## Interpretar el delta
 

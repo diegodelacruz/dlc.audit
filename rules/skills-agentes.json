@@ -369,6 +369,26 @@
         "A-20"
       ],
       "source": "docs/cumplimiento/ (A-18, A-19, A-20)"
+    },
+    {
+      "id": "SKL-017",
+      "version": "1.0.0",
+      "domain": "skills-agentes",
+      "applies_to": [
+        "skills-agentes"
+      ],
+      "title": "Falta AGENTS.md o CLAUDE.md no lo referencia",
+      "description": "El repositorio tiene skills o agentes y no existe AGENTS.md en la raíz, o existe CLAUDE.md sin referencia a AGENTS.md. Los agentes de distintas plataformas pueden recibir instrucciones divergentes.",
+      "severity": "medium",
+      "effort": "S",
+      "method": "deterministic",
+      "detector": "skl_agents_md",
+      "remediation": "Crear AGENTS.md en la raíz con las reglas comunes; en CLAUDE.md, referenciar AGENTS.md en lugar de duplicarlo.",
+      "acceptance": "Existe AGENTS.md en la raíz cuando hay skills o agentes, y CLAUDE.md, si existe, lo referencia.",
+      "valid_from": "2026-12-03",
+      "valid_to": null,
+      "source": "convencion-interna",
+      "source_verified": true
     }
   ]
 }

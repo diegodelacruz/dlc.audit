@@ -16,6 +16,7 @@ from dlc_audit.validate import validate_run
 from test_protocol import finish
 
 FIXES = {
+    "AGENTS.md": "# Reglas para agentes\n\nReglas comunes para Claude y Codex.\n",
     "README.md": "# Demo\n\nRepositorio de demostración para probar el ciclo de auditoría. Contiene una skill, un agente, "
                  "un procedimiento SQL y un módulo Python.\n\n## Requisitos\n\nPython 3.11 o superior.\n\n## Uso\n\n"
                  "Se instalan las dependencias con pip y se prueba con unittest.\n\n## Estructura\n\n"

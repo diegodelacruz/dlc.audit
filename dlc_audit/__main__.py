@@ -86,7 +86,11 @@ def cmd_publish(args: argparse.Namespace) -> int:
         return 1
     print(f"Rama: {res['branch']} (base {res['base_revision'][:12]})")
     print(f"Archivos ({len(res['files'])}): " + ", ".join(res["files"][:5]) + (" ..." if len(res["files"]) > 5 else ""))
-    print("Publicada." if res["pushed"] else "Simulación: no se empujó nada (use --push).")
+    if res.get("push_error"):
+        print(f"No publicada: {res['push_error']}")
+        print("Entregue al usuario informe.md y prompt-integrador.md del directorio de trabajo (descargables).")
+    else:
+        print("Publicada." if res["pushed"] else "Simulación: no se empujó nada (use --push).")
     return 0
 
 

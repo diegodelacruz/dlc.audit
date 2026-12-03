@@ -178,6 +178,26 @@
       "remediation": "Eliminar el dato o sustituirlo por un valor ficticio y revisar el historial si el repositorio es compartido.",
       "acceptance": "El dato personal ya no figura en el árbol de trabajo o su presencia está justificada por escrito.",
       "source": "criterio C9 de octubre (docs/criterios.md)"
+    },
+    {
+      "id": "TRN-010",
+      "version": "1.0.0",
+      "domain": "transversal",
+      "applies_to": [
+        "*"
+      ],
+      "title": "Enlace roto en documentación",
+      "description": "Un enlace relativo de un documento Markdown (que no sea una skill ni un agente) apunta a un archivo que no existe en el repositorio. El lector o el agente no puede seguirlo.",
+      "severity": "medium",
+      "effort": "S",
+      "method": "deterministic",
+      "detector": "trn_links",
+      "remediation": "Crear el archivo referenciado o corregir la ruta del enlace.",
+      "acceptance": "Todos los enlaces relativos de los documentos Markdown resuelven a archivos existentes.",
+      "valid_from": "2026-12-03",
+      "valid_to": null,
+      "source": "convencion-interna",
+      "source_verified": true
     }
   ]
 }

@@ -81,7 +81,7 @@ class SkillDetectorTests(unittest.TestCase):
             self.assertIn("SKL-013", rule_ids(self.scan({f".claude/skills/{name}/SKILL.md": skill})), name)
 
     def test_a_clean_skill_has_no_skill_findings(self):
-        run = self.scan({".claude/skills/buena-skill/SKILL.md": GOOD_SKILL})
+        run = self.scan({"AGENTS.md": "# Reglas\n", ".claude/skills/buena-skill/SKILL.md": GOOD_SKILL})
         self.assertEqual({r for r in rule_ids(run) if r.startswith("SKL")}, set())
 
     def test_agents_may_use_their_own_fields(self):

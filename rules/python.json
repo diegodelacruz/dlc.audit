@@ -63,6 +63,25 @@
       "remediation": "Reemplazar por alternativas seguras (ast.literal_eval, subprocess con lista de argumentos y shell=False) y validar las entradas.",
       "acceptance": "No hay llamadas a eval, exec, os.system ni subprocess con shell=True con datos no controlados.",
       "valid_from": "2026-11-26", "valid_to": null, "source": "Bandit / buenas practicas de seguridad", "source_verified": false
+    },
+    {
+      "id": "PYT-008",
+      "version": "1.0.0",
+      "domain": "python",
+      "applies_to": [
+        "python"
+      ],
+      "title": "Módulo que mezcla responsabilidades",
+      "description": "Un mismo módulo combina lógica de cálculo o de negocio con acceso a datos, red, archivos o interfaz de línea de comandos. El tamaño en líneas no es un criterio: un módulo largo y cohesionado cumple. Lo que se evalúa es la separación de responsabilidades, que afecta a pruebas, seguridad y cambios.",
+      "severity": "medium",
+      "effort": "M",
+      "method": "judgment",
+      "remediation": "Separar la lógica de cálculo (funciones puras, sin E/S) del acceso a datos, la red, los archivos y la interfaz de línea de comandos, en módulos distintos.",
+      "acceptance": "La lógica de cálculo puede importarse y probarse sin base de datos, red, archivos ni CLI, y ningún módulo mezcla ambas responsabilidades sin justificación documentada.",
+      "valid_from": "2026-12-03",
+      "valid_to": null,
+      "source": "convencion-interna",
+      "source_verified": true
     }
   ]
 }

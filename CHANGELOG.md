@@ -4,6 +4,18 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Unreleased]
 
+### Añadido
+
+- Reglas `TRN-010` (enlace roto en documentación Markdown, determinista), `SKL-017` (AGENTS.md ausente o CLAUDE.md sin referencia a él, determinista) y `PYT-008` (módulo que mezcla responsabilidades, juicio). Decisión `docs/decisiones/20261203-validacion-estructural-checklist-y-entrega-md.md`.
+- Sección "Checklist para el integrador" en `informe.md`: una casilla por hallazgo.
+- `publish --push` sin permiso de escritura no falla: devuelve `push_error` y el informe se entrega en `.md`.
+
+### Cambiado
+
+- Alcance: validación estructural, de estándares y de seguridad estática. El auditor no evalúa funcionamiento (regla 11 de `AGENTS.md`, versión 1.7).
+- La plantilla del integrador explica cómo se marca el checklist en el cierre.
+- El demo y las pruebas de skills incluyen `AGENTS.md` donde aplica; el README declara 47 reglas.
+
 ### Corregido
 
 - `scan`: `mask_sql` vaciaba las cadenas con espacios, de modo que una cadena al inicio o al final de línea producía falsos positivos de `SQL-001` (sangría con espacios) y `SQL-003` (coma al final). Ahora el contenido de las cadenas se sustituye por guiones bajos y se conservan sus comillas, para que una cadena pegada a una palabra (`immediate'...'`) no funda ambos tokens ni oculte la detección de `SQL-006`. Prueba `MaskedLiteralsTests`.
