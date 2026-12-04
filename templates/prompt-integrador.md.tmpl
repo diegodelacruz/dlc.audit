@@ -29,24 +29,26 @@ $step_read
 3. Antes de cambiar cada hallazgo, verifícalo contra el código actual. Si no aplica o discrepas, no lo cambies: marca `not_applicable` o `not_fixed` con el motivo. La decisión la toma el auditor, no tú.
 4. Si necesitas tocar archivos que ningún hallazgo cubre, declara cada uno en `out_of_scope_changes` con el motivo.
 5. Haz push de tu rama y confirma que `head_revision` es el commit empujado.
-6. Responde **únicamente** con el prompt de cierre siguiente, completado, dentro de un único bloque de código. Sustituye todos los `<...>`; no dejes ninguno.
+6. Genera el prompt de cierre para el auditor siguiendo la sección "Prompt de cierre para el auditor". Sustituye todos los `<...>` y responde **únicamente** con ese prompt completado, dentro de un único bloque de código. Indica además al usuario que lo pegue en el auditor con `CONVERSACIÓN: $conv_a` ($why_a).
 
-## Prompt de cierre (plantilla a completar)
+## Prompt de cierre para el auditor (plantilla a completar)
+
+Reglas para rellenarla:
+
+- Checklist: cada hallazgo del informe es una casilla. `fixed` la marca; `not_applicable`, `not_fixed` y `partial` la dejan abierta y exigen `note`. El cierre debe incluir todos los ids del informe, sin omitir ninguno.
+- `status` es `fixed`, `not_applicable`, `not_fixed` o `partial`. `fixed` exige `commits`, `files` y `verification` (qué comprobaste y cómo). Los demás estados exigen `note` con el motivo.
+- Cada elemento de `out_of_scope_changes` tiene exactamente la forma `{"path": "<ruta relativa>", "reason": "<motivo>"}` (opcionalmente `commit`); usa `path`, no `file`. Si no hay cambios fuera de alcance, deja la lista vacía y elimina el elemento de ejemplo.
+- Un control de seguridad ausente o un stub es un hallazgo: no lo marques `fixed` (si lo declaras, `control_state` debe ser `implemented`) ni lo presentes como limitación.
+- Solo se acepta una limitación de funcionalidad, con `"limitation": {"kind": "functionality", "approved_by": "<quién>", "approved_at": "AAAA-MM-DDThh:mm:ssZ"}` en un hallazgo `not_fixed` o `partial`, aprobada antes de iniciar la ronda (fecha y hora en UTC, con la hora exacta).
 
 ````
 # Cierre de ronda $round: solicitud de re-auditoría
 
 **CONVERSACIÓN: $conv_a**
 
-$why_a
-
-Rol: eres el AUDITOR externo y trabajas en el repositorio dlc.audit. No confíes en este cierre: verifícalo contra el repositorio.
-Ejecuta la skill `reaudit` con estos datos:
-
 - Repositorio: $repo_url
 - Rama a re-auditar: <rama del integrador> (commit <head_revision>)
 - Baseline: $baseline_line (ronda $round, revisión $revision)
-- Pasos: guarda el JSON de abajo como `cierre.json`; ejecuta `python -m dlc_audit closure` contra el repositorio; re-audita la nueva revisión; compara con el baseline; publica la nueva rama de auditoría y entrega el dictamen. Si el dictamen es NO APROBADO, entrega el informe y, solo si el usuario lo pide, el nuevo prompt para el integrador.
 
 ## Resumen del integrador
 
@@ -58,7 +60,3 @@ Ejecuta la skill `reaudit` con estos datos:
 $closure_json
 ```
 ````
-
-Checklist: cada hallazgo del informe es una casilla. `fixed` la marca; `not_applicable`, `not_fixed` y `partial` la dejan abierta y exigen `note`. El cierre debe incluir todos los ids del informe, sin omitir ninguno.
-
-Reglas del cierre: `status` es `fixed`, `not_applicable`, `not_fixed` o `partial`. `fixed` exige `commits`, `files` y `verification` (qué comprobaste y cómo). Los demás estados exigen `note` con el motivo. Cada elemento de `out_of_scope_changes` tiene exactamente la forma `{"path": "<ruta relativa>", "reason": "<motivo>"}` (opcionalmente `commit`); usa `path`, no `file`. Un control de seguridad ausente o un stub es un hallazgo: no lo marques `fixed` (si lo declaras, `control_state` debe ser `implemented`) ni lo presentes como limitación. Solo se acepta una limitación de funcionalidad, con `"limitation": {"kind": "functionality", "approved_by": "<quién>", "approved_at": "AAAA-MM-DDThh:mm:ssZ"}` en un hallazgo `not_fixed` o `partial`, aprobada antes de iniciar la ronda (fecha y hora en UTC, con la hora exacta). Si no hay cambios fuera de alcance, deja la lista vacía y elimina el elemento de ejemplo.
