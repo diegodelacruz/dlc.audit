@@ -65,7 +65,7 @@ Entrada: el usuario indica la URL del repositorio y, opcionalmente, una rama o u
 
    El comando solo añade archivos bajo `.audit/<run_id>/` en una rama nueva, partiendo de la revisión auditada. Nunca escribas en la rama auditada ni fuerces el push.
 
-   Si la salida muestra `No publicada:`, no reintentes ni pidas permisos por tu cuenta: entrega al usuario `informe.md` como archivo descargable (con la herramienta de tu plataforma para enviar archivos) y, solo si lo pide, `prompt-integrador.md` completo. El informe incluye el checklist que el integrador marca.
+   Si la salida muestra `No publicada:`, no reintentes ni pidas permisos por tu cuenta. `publish` ya regeneró `prompt-integrador.md` en su variante sin rama (remite a `informe.md`, no a `audit/<run_id>`; equivale a `render --sin-rama`). Entrega al usuario `informe.md` como archivo descargable (con la herramienta de tu plataforma para enviar archivos) y, solo si lo pide, `prompt-integrador.md` completo. El informe incluye el checklist que el integrador marca.
 
 ## Rama que va a integrarse a main
 

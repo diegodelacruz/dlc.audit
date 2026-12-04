@@ -1,6 +1,8 @@
 """Validación estructural: enlaces rotos, AGENTS.md, mezcla de responsabilidades, checklist y entrega sin permisos."""
 from __future__ import annotations
 
+import contextlib
+import io
 import subprocess
 import tempfile
 import unittest
@@ -8,7 +10,8 @@ from pathlib import Path
 
 from dlc_audit.common import load_catalog, load_profile, save_json
 from dlc_audit.gitops import publish
-from dlc_audit.render import render_report
+from dlc_audit.__main__ import main
+from dlc_audit.render import render_integrator_prompt, render_report
 from dlc_audit.scan import run_scan
 from dlc_audit.validate import validate_run
 from test_protocol import finish
@@ -132,6 +135,30 @@ class ChecklistAndFallbackTests(unittest.TestCase):
         self.assertFalse(res["pushed"])
         self.assertIn("push_error", res)
         self.assertTrue(res["files"])
+
+    def test_prompt_without_branch_points_to_the_delivered_report(self):
+        run, _, _ = self.audited_run()
+        normal = render_integrator_prompt(run, self.base / "con").read_text(encoding="utf-8")
+        sin = render_integrator_prompt(run, self.base / "sin", sin_rama=True).read_text(encoding="utf-8")
+        self.assertIn("git worktree add", normal)
+        self.assertIn(f"audit/{run['run_id']}", normal)
+        self.assertNotIn("git worktree add", sin)
+        self.assertNotIn(f"rama `audit/{run['run_id']}`", sin)
+        self.assertIn("informe.md", sin)
+        self.assertNotIn("$", sin.replace("$ ", ""))  # sin variables de plantilla sin sustituir
+
+    def test_cli_publish_failure_regenerates_the_prompt_without_branch(self):
+        run, run_path, _ = self.audited_run()
+        render_integrator_prompt(run, run_path.parent)
+        not_a_remote = self.base / "no-es-un-remoto"
+        not_a_remote.mkdir()
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            code = main(["publish", str(run_path), "--push", "--remote-url", str(not_a_remote)])
+        self.assertEqual(code, 0)
+        self.assertIn("regenerado sin rama", buf.getvalue())
+        text = (run_path.parent / "prompt-integrador.md").read_text(encoding="utf-8")
+        self.assertNotIn("git worktree add", text)
 
 
 if __name__ == "__main__":

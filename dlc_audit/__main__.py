@@ -66,7 +66,7 @@ def cmd_render(args: argparse.Namespace) -> int:
     baseline = load_json(Path(args.baseline)) if args.baseline else None
     closure = load_json(Path(args.closure)) if args.closure else None
     index = render_prompts(run, out_dir)
-    integrator = render_integrator_prompt(run, out_dir)
+    integrator = render_integrator_prompt(run, out_dir, sin_rama=args.sin_rama)
     report = render_report(run, out_dir, index, baseline, closure=closure, has_integrator_prompt=integrator is not None)
     print(f"Informe: {report}")
     print(f"Prompts: {len(index)} en {out_dir / 'prompts'}")
@@ -94,7 +94,11 @@ def cmd_publish(args: argparse.Namespace) -> int:
     print(f"Archivos ({len(res['files'])}): " + ", ".join(res["files"][:5]) + (" ..." if len(res["files"]) > 5 else ""))
     if res.get("push_error"):
         print(f"No publicada: {res['push_error']}")
-        print("Entregue al usuario informe.md y prompt-integrador.md del directorio de trabajo (descargables).")
+        run_path = Path(args.run)
+        prompt = render_integrator_prompt(load_json(run_path), run_path.parent, sin_rama=True)
+        if prompt:
+            print(f"Prompt del integrador regenerado sin rama (remite a informe.md): {prompt}")
+        print("Entregue al usuario informe.md como archivo descargable; prompt-integrador.md, solo si lo pide.")
     else:
         print("Publicada." if res["pushed"] else "Simulación: no se empujó nada (use --push).")
     return 0
@@ -319,6 +323,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--baseline", help="hallazgos.json de una auditoría anterior.")
     p.add_argument("--closure", help="closure-check.json generado por el comando closure.")
     p.add_argument("--force", action="store_true", help="Renderiza aunque falle la validación (borradores).")
+    p.add_argument("--sin-rama", action="store_true",
+                   help="La rama de auditoría no se publicó: el prompt remite a informe.md entregado como archivo.")
     p.set_defaults(func=cmd_render)
 
     p = sub.add_parser("fetch", help="Clona por enlace y deja el árbol en la rama o commit indicado.")

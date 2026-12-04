@@ -133,8 +133,42 @@ def _conversation(profile: dict, role: str) -> tuple[str, str]:
     return cfg["conversation"], cfg["reason"][0].upper() + cfg["reason"][1:] + "."
 
 
-def render_integrator_prompt(run: dict, out_dir: Path, root: Path = ROOT) -> Path | None:
-    """Prompt único para el integrador, con plantilla de cierre prellenada. None si no hay hallazgos."""
+def _detail_texts(run: dict, sin_rama: bool) -> dict:
+    """Dónde lee el integrador el detalle: la rama de auditoría o, si no se publicó, el informe entregado."""
+    branch, run_id = f"audit/{run['run_id']}", run["run_id"]
+    if sin_rama:
+        return {
+            "detail_location": "el detalle y la evidencia están en `informe.md`, que el usuario te entrega como archivo",
+            "read_line": "el repositorio de trabajo, este prompt e `informe.md` (entregado como archivo; la rama de "
+                         "auditoría no se pudo publicar).",
+            "step_read": ("1. Lee `informe.md`, que el usuario te entrega junto con este prompt. La rama de auditoría no "
+                          "existe: el auditor no tuvo permiso de escritura. Cada hallazgo del informe trae evidencia "
+                          "(`ruta:línea` y extracto), recomendación y criterio de aceptación, y la sección "
+                          "\"Checklist para el integrador\" lista los ids que debes cerrar."),
+            "baseline_line": (f"run `{run_id}` sin rama publicada; usa `hallazgos.json` de ese run en el directorio "
+                              "de trabajo del auditor (`python -m dlc_audit workdir`)"),
+        }
+    short = run_id.split("-")[0]
+    return {
+        "detail_location": "el detalle y la evidencia están en la rama del auditor",
+        "read_line": (f"el repositorio de trabajo, este prompt y la rama `{branch}` (solo para leer el detalle: "
+                      "`informe.md`, `hallazgos.json` y `prompts/`)."),
+        "step_read": ("1. Lee el detalle sin fusionar la rama del auditor:\n\n"
+                      "   ```\n"
+                      f"   git fetch origin {branch}\n"
+                      f"   git worktree add --detach ../audit-{short} FETCH_HEAD\n"
+                      "   ```\n\n"
+                      f"   También puedes leer los archivos de `.audit/{run_id}/` en la rama `{branch}` con las "
+                      f"herramientas de GitHub. Empieza por `.audit/{run_id}/prompts/INDEX.md` y ejecuta los prompts en "
+                      "el orden indicado: cada uno trae evidencia, qué hacer y criterios de aceptación."),
+        "baseline_line": f"rama `{branch}`, archivo `.audit/{run_id}/hallazgos.json`",
+    }
+
+
+def render_integrator_prompt(run: dict, out_dir: Path, root: Path = ROOT, sin_rama: bool = False) -> Path | None:
+    """Prompt único para el integrador, con plantilla de cierre prellenada. None si no hay hallazgos.
+
+    Con sin_rama, el prompt remite a `informe.md` entregado como archivo (la rama de auditoría no se publicó)."""
     findings = _sorted_findings(corregibles(run["findings"]))
     if not findings:
         return None
@@ -168,9 +202,8 @@ def render_integrator_prompt(run: dict, out_dir: Path, root: Path = ROOT) -> Pat
         ref=run["target"].get("ref", "main"), revision=run["target"]["revision"],
         verdict=verdict(run["findings"], profile), n_total=len(findings),
         n_blocking=sum(1 for f in findings if is_blocking(f, profile)),
-        summary_table="\n".join(rows), audit_branch=f"audit/{run['run_id']}", run_id=run["run_id"],
-        short_run=run["run_id"].split("-")[0], closure_json=closure_json,
-        conv_i=conv_i, why_i=why_i, conv_a=conv_a, why_a=why_a,
+        summary_table="\n".join(rows), closure_json=closure_json,
+        conv_i=conv_i, why_i=why_i, conv_a=conv_a, why_a=why_a, **_detail_texts(run, sin_rama),
     )
     path = out_dir / "prompt-integrador.md"
     path.write_text(text, encoding="utf-8", newline="\n")

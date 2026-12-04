@@ -10,13 +10,13 @@ $why_i
 
 Un auditor externo e independiente (dlc.audit) revisó `$repo_url`, rama `$ref`, commit `$revision`. Dictamen: **$verdict**. Hallazgos: $n_total ($n_blocking bloqueantes). Tu tarea es corregirlos y devolver un cierre verificable. El auditor volverá a auditar y no dará por cierto lo que declares: lo comprobará en el repositorio.
 
-## Hallazgos (resumen; el detalle y la evidencia están en la rama del auditor)
+## Hallazgos (resumen; $detail_location)
 
 $summary_table
 
 ## Qué puedes leer, escribir y modificar
 
-- **Lees:** el repositorio de trabajo, este prompt y la rama `$audit_branch` (solo para leer el detalle: `informe.md`, `hallazgos.json` y `prompts/`).
+- **Lees:** $read_line
 - **Escribes:** commits directamente sobre `$ref` (autorizado por el usuario) o, si el usuario te indica otra rama, sobre esa rama creada desde `$revision`. Citas los ids de hallazgo en cada mensaje de commit.
 - **Modificas:** solo el código necesario para corregir hallazgos, y solo cuando la rama no está en auditoría. Lo demás va en `out_of_scope_changes`.
 - **Nunca:** escribir en `audit/*`, modificar la rama mientras se audita, incorporar `.audit/`, forzar el push, ni fusionar a la rama principal sin el prompt de merge.
@@ -24,14 +24,7 @@ $summary_table
 
 ## Pasos
 
-1. Lee el detalle sin fusionar la rama del auditor:
-
-   ```
-   git fetch origin $audit_branch
-   git worktree add --detach ../audit-$short_run FETCH_HEAD
-   ```
-
-   También puedes leer los archivos de `.audit/$run_id/` en la rama `$audit_branch` con las herramientas de GitHub. Empieza por `.audit/$run_id/prompts/INDEX.md` y ejecuta los prompts en el orden indicado: cada uno trae evidencia, qué hacer y criterios de aceptación.
+$step_read
 2. Trabaja sobre `$ref`, salvo que el usuario te indique otra rama (créala desde `$revision`). Indica la rama en `branch` del cierre. Un commit por grupo de cambio, citando los ids de hallazgo. No incorpores `.audit/` ni `audit/*` a tu rama.
 3. Antes de cambiar cada hallazgo, verifícalo contra el código actual. Si no aplica o discrepas, no lo cambies: marca `not_applicable` o `not_fixed` con el motivo. La decisión la toma el auditor, no tú.
 4. Si necesitas tocar archivos que ningún hallazgo cubre, declara cada uno en `out_of_scope_changes` con el motivo.
@@ -52,7 +45,7 @@ Ejecuta la skill `reaudit` con estos datos:
 
 - Repositorio: $repo_url
 - Rama a re-auditar: <rama del integrador> (commit <head_revision>)
-- Baseline: rama `$audit_branch`, archivo `.audit/$run_id/hallazgos.json` (ronda $round, revisión $revision)
+- Baseline: $baseline_line (ronda $round, revisión $revision)
 - Pasos: guarda el JSON de abajo como `cierre.json`; ejecuta `python -m dlc_audit closure` contra el repositorio; re-audita la nueva revisión; compara con el baseline; publica la nueva rama de auditoría y entrega el dictamen. Si el dictamen es NO APROBADO, entrega el informe y, solo si el usuario lo pide, el nuevo prompt para el integrador.
 
 ## Resumen del integrador

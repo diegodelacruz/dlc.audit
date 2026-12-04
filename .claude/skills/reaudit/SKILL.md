@@ -19,7 +19,7 @@ Entrada: el prompt de cierre que el usuario pega en el mensaje, con la URL, la r
    ```
 
    Comprueba que la `Revisión` impresa coincide con `head_revision` del cierre. Si no, el integrador no empujó el último commit: repórtalo y detente.
-3. **Obtener el baseline** desde la rama del auditor, sin cambiar el árbol:
+3. **Obtener el baseline** desde la rama del auditor, sin cambiar el árbol. Si la ronda anterior no se publicó (el cierre dice "sin rama publicada"), usa el `hallazgos.json` de ese run en el directorio temporal (`python -m dlc_audit workdir`, subcarpeta `runs/<repo>/<run_id>/`); si ya no existe, detente e informa al usuario:
 
    ```
    git -C <Ruta> show origin/audit/<run_id>:.audit/<run_id>/hallazgos.json > <workdir>/runs/<repo>/baseline.json
@@ -53,7 +53,7 @@ Entrada: el prompt de cierre que el usuario pega en el mensaje, con la URL, la r
    python -m dlc_audit publish <nuevo-hallazgos.json> --push
    ```
 
-   Publica la rama `audit/<nuevo_run_id>` solo si hay hallazgos. Si la salida muestra `No publicada:`, entrega `informe.md` como archivo descargable (con la herramienta de tu plataforma para enviar archivos) y, solo si el usuario lo pide, el nuevo `prompt-integrador.md`. Con dictamen `APROBADO`, no publiques rama y pasa al **Cierre del ciclo**.
+   Publica la rama `audit/<nuevo_run_id>` solo si hay hallazgos. Si la salida muestra `No publicada:`, `publish` ya regeneró el prompt en su variante sin rama; entrega `informe.md` como archivo descargable (con la herramienta de tu plataforma para enviar archivos) y, solo si el usuario lo pide, el nuevo `prompt-integrador.md`. Con dictamen `APROBADO`, no publiques rama y pasa al **Cierre del ciclo**.
 
 ## Interpretar el delta
 

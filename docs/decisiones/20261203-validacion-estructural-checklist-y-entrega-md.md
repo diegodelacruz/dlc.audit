@@ -25,4 +25,5 @@ Reduce las rondas de ida y vuelta al separar lo que el auditor puede comprobar (
 
 - Los hallazgos de NOD-001 de rondas anteriores, que pedían comprobar que la protección era alcanzable de extremo a extremo, quedan fuera de alcance.
 - `SKL-017` y `TRN-010` pueden añadir hallazgos a repositorios que hoy aprueban. Es el efecto esperado de la regla.
+- Actualización (2026-12-04): sin rama publicada, `publish` regenera `prompt-integrador.md` en su variante sin rama (`render --sin-rama`), que remite a `informe.md`. El informe incluye el criterio de aceptación de cada hallazgo para ser suficiente por sí solo.
 - La regla `PYT-008` es de juicio: su resultado depende de la evaluación del auditor y se marca con su certeza.
