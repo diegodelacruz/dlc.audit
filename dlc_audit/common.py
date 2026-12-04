@@ -45,6 +45,26 @@ def ensure_outside_repo(path: Path) -> Path:
     )
 
 
+def purge_root_is_safe(base: Path) -> None:
+    """Barrera para purge: el directorio de trabajo no puede ser la raíz, el directorio personal,
+    un ancestro del home o del repositorio (borrarlo eliminaría archivos ajenos)."""
+    resolved = Path(base).expanduser().resolve()
+    home = Path.home().resolve()
+    root = ROOT.resolve()
+    unsafe = (
+        resolved == Path(resolved.anchor)
+        or resolved == home
+        or resolved in home.parents
+        or resolved in root.parents
+        or resolved == root
+    )
+    if unsafe:
+        raise PolicyError(
+            f"{resolved} no es un directorio de trabajo válido: purge se niega a borrarlo. "
+            "Fije DLC_AUDIT_WORKDIR en una carpeta dedicada."
+        )
+
+
 def workdir() -> Path:
     """Directorio de trabajo temporal, fuera del repositorio. Se puede fijar con DLC_AUDIT_WORKDIR."""
     base = os.environ.get("DLC_AUDIT_WORKDIR")

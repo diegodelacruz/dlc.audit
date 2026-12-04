@@ -40,6 +40,10 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Cambiado
 
+- Referencias personales sustituidas por "responsable del proyecto" en `docs/decisiones/` y en `tests/test_limitaciones.py`. Las decisiones no se borran: solo cambia la atribución.
+- `docs/decisiones/20261019-bootstrap-main.md`: se retira el nombre del repositorio de origen y se usa una descripción genérica.
+- `README.md`: la plantilla `templates/prompt-cambio.md.tmpl` se describe como "cambio" (antes "detalle"); la sección Estructura incluye `requisitos.py` y `docs/cobertura.md`.
+- `AGENTS.md`: nueva sección "Code Review Rules" con los criterios de revisión de pull requests.
 - Decisión `20261202-deteccion-controles-stub.md`: estado `reemplazada por 20261202-deteccion-controles-stub-aceptada.md` (archivo e índice).
 - Integración de la línea `claude/auditorias-js-frontend-backend` (JavaScript, reglas STB, `max_rondas`, limitaciones, cobertura) con la línea de `main` (validación estructural, exclusión mutua, `origen`, TRN-011). Catálogo de 69 reglas; C5 de `docs/criterios.md`: 46 de 69 contrastadas; filas de cobertura para `TRN-010`, `TRN-011`, `SKL-017` y `PYT-008`; el índice de decisiones ya no dice "sin implementar" en las decisiones STB. Secciones de `[Unreleased]` unificadas sin cambiar su contenido.
 - Decisión `20261203-exclusion-mutua-y-simulacion.md`: las consecuencias reflejan que la clasificación por `origen` está implementada y anotan el paso de TRN-010, SKL-017 y PYT-008 a `low` (1.1.0).
@@ -57,8 +61,14 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 - `docs/contrato-salida.md`: documenta `file_size`, `size_bytes` y la forma de `out_of_scope_changes[]`.
 - Decisión `docs/decisiones/20261127-evidencia-file-size-y-forma-out-of-scope.md`.
 
+### Eliminado
+
+- Perfil `default` 1.7.0: se retiran las excepciones `EXC-001`, `EXC-002` y `EXC-003`. Apuntaban a rutas que no existen en este repositorio. La decisión `20261126-excepciones-aceptadas-en-el-perfil.md` se anota; el mecanismo sigue vigente.
+
 ### Corregido
 
+- `purge --all` solo borra sus subcarpetas (`runs`, `clones`, `demo`, `simulations`, `packages`) y se niega si el directorio de trabajo es la raíz, el directorio personal, un ancestro de ellos o el propio repositorio (`purge_root_is_safe`).
+- `publish` valida `run_id` con `RUN_ID_RE` antes de usarlo en rutas; un identificador no válido se rechaza sin llamar a git.
 - Señales `STB` (decisión `docs/decisiones/20261202-correccion-ids-y-nombres-stb.md`): las funciones de control idénticas en un archivo se agrupan en un hallazgo (antes producían ids duplicados que `validate` rechazaba); el prefijo de nombre respeta el límite de palabra (`author` o `checkpoint` ya no cuentan); `while True` ya no se marca como condición constante. `STB-001` a `STB-004` pasan a 1.0.1. Pruebas en `tests/test_stub_controls.py`.
 - Comparación entre rondas (decisión `docs/decisiones/20261201-vinculo-de-hallazgos-entre-rondas.md`): `render._delta` y `closure.cross_check` vinculaban por `id`, que depende del texto citado, y un mismo hallazgo con otra cita aparecía como nuevo y como resuelto. Ahora se vinculan por id y, si no coincide, por regla, tipo de evidencia y ruta (`common.match_findings`). Un `partial` del cierre se muestra como persistente. `cross_check` acepta el baseline (opcional) y `closure-check.json` incluye `statuses`. Pruebas en `tests/test_comparacion.py`.
 - `TRN-006` (pruebas y CI) no se aplicaba a repositorios JavaScript, así que un proyecto sin pruebas no recibía el hallazgo. Ahora aplica también a `javascript` (versión 1.1.0) y reconoce pruebas `*.test.js`, `*.spec.ts` y `__tests__/`. Pruebas en `tests/test_javascript.py`.

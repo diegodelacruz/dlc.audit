@@ -26,4 +26,4 @@ El cierre del integrador permite `not_fixed` y `partial` con una nota. Sin un cr
 
 ## Actualización (2026-12-02)
 
-Precisada por `20261202-fecha-aprobacion-limitacion.md`: `approved_at` pasa a `AAAA-MM-DDThh:mm:ssZ` (UTC) y el ancla es el `started_at` de la ronda que evalúa el cierre. Lo decide Diego.
+Precisada por `20261202-fecha-aprobacion-limitacion.md`: `approved_at` pasa a `AAAA-MM-DDThh:mm:ssZ` (UTC) y el ancla es el `started_at` de la ronda que evalúa el cierre. Lo decide el responsable del proyecto.

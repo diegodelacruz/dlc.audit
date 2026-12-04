@@ -1,6 +1,6 @@
 # 2026-12-02 STB-003 se acepta como límite conocido
 
-Estado: aceptada (Diego, 2026-12-04)
+Estado: aceptada (responsable del proyecto, 2026-12-04)
 
 ## Contexto
 

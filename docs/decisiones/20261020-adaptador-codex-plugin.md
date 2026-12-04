@@ -6,7 +6,7 @@ Origen: rama `claude/gallant-babbage-2srymf` (octubre de 2026), portada el 2026-
 
 ## Contexto
 
-Diego pidió que Codex sea la prioridad entre las plataformas (respuesta 4). Codex carga skills desde un plugin con `.codex-plugin/plugin.json` y una carpeta `skills/` al lado (ver `docs/cumplimiento/openai.md`, O-02).
+El responsable del proyecto pidió que Codex sea la prioridad entre las plataformas (respuesta 4). Codex carga skills desde un plugin con `.codex-plugin/plugin.json` y una carpeta `skills/` al lado (ver `docs/cumplimiento/openai.md`, O-02).
 
 La fuente verificada es el ejemplo `plugins/figma/.codex-plugin/plugin.json` del repositorio `openai/plugins`, leído el 2026-10-20. La guía oficial de build (`developers.openai.com/codex/plugins/build`) no fue accesible desde el entorno.
 

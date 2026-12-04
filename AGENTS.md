@@ -70,3 +70,16 @@ Cierre del ciclo (dictamen `APROBADO`, skill `reaudit`):
 - Informe entregado y (si hay hallazgos) rama `audit/<run_id>` publicada. El prompt del integrador se genera siempre con `render`, pero se entrega solo si el usuario lo pide.
 - Al aprobar: ramas del ciclo eliminadas, pregunta del merge formulada y archivos de trabajo purgados. No queda ningún informe en este repositorio.
 - Dictamen explícito en el informe y en el reporte al usuario.
+
+## Code Review Rules
+
+Criterios para revisar pull requests de este repositorio (Codex, `@codex review`, y cualquier revisor humano o automático).
+
+1. **No ejecutar código del repositorio auditado** ni sus pruebas, y no conectarse a servidores, bases de datos ni APIs. Un cambio que añada ejecución de ese tipo en el auditor es un hallazgo bloqueante.
+2. **No guardar informes de auditoría** en el repositorio, ni en ramas, ni en archivos de ejemplo (`tests/test_no_reports.py`). Las fixtures usan datos inventados.
+3. **Sin secretos ni datos personales** en código, pruebas, documentación ni perfiles. Las referencias a personas o proyectos concretos no se añaden.
+4. **Toda regla vigente** cambia con una nueva `version` en `rules/*.json`; el perfil se versiona en `profiles/*.json`.
+5. **Las skills se editan solo en `skills/`.** Las copias de `.claude/skills/` y `.agents/skills/` deben coincidir con la fuente (`python -m dlc_audit skills check`).
+6. **Pruebas:** `python -m unittest discover -s tests` debe pasar antes de aprobar.
+7. **Cambios relevantes** se registran en `CHANGELOG.md`. Una decisión reemplazada se anota, no se borra (`docs/decisiones/`).
+8. **Prioridad de hallazgos:** bloquean los de severidad P0 y P1. Un estilo o un nombre no bloquea salvo que incumpla una regla de este archivo.

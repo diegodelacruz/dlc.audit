@@ -8,7 +8,7 @@ Origen: rama `claude/gallant-babbage-2srymf` (octubre de 2026), portada el 2026-
 
 La revisión de Codex en el PR #1 (hilo P1 sobre `skills/auditor/SKILL.md`) señaló que una instalación con solo `SKILL.md` no puede ejecutar el procedimiento: lo necesita leer `CRITERIOS.md`, `TAXONOMIA.md` y el formato del informe, que vivían en `docs/` de `dlc.audit`.
 
-Diego eligió empaquetar esos recursos dentro de la skill.
+El responsable del proyecto eligió empaquetar esos recursos dentro de la skill.
 
 ## Decisión
 

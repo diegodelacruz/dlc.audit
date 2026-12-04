@@ -17,7 +17,7 @@ La regla 12 de `AGENTS.md` decía "solo se audita lo commiteado", pero `scan` le
 3. La comprobación usa las referencias remotas del clon, sin red (`git branch -r --contains HEAD`).
 4. `simulate --scan` no pasa por esta comprobación: audita un commit de integración simulado que, por definición, no está en el remoto, construido a partir de ramas que sí lo están.
 
-Decide Diego el 2026-12-04.
+Decide el responsable del proyecto el 2026-12-04.
 
 ## Motivo
 

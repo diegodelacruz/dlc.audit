@@ -165,13 +165,13 @@ Requisito: permiso de **escritura** en el repositorio auditado, solo para crear 
 AGENTS.md                reglas para agentes
 CHANGELOG.md             historial de cambios
 .gitignore               exclusiones; incluye las carpetas de informes, que nunca se versionan
-docs/                    protocolo, alcance, multiplataforma, contrato de salida, metodología, criterios y guion de prueba
+docs/                    protocolo, alcance, multiplataforma, contrato de salida, metodología, criterios, cobertura y guion de prueba
 docs/cumplimiento/       requisitos oficiales de cada plataforma, con citas literales y fuente
 docs/decisiones/         registro de decisiones de diseño, con índice
 rules/                   catálogos de reglas (JSON, versionados)
 profiles/                perfiles: catálogos, severidades, convenciones de prompts
-templates/               plantillas de informe y de prompts (integrador, detalle y merge)
-dlc_audit/               CLI: scan, validate, render, fetch, publish, closure, cleanup, merge-prompt, purge, workdir, skills, demo (Python, solo biblioteca estándar)
+templates/               plantillas de informe y de prompts (integrador, cambio y merge)
+dlc_audit/               CLI: scan, validate, render, fetch, publish, closure, cleanup, merge-prompt, purge, workdir, skills, demo; `requisitos.py` carga los requisitos oficiales (Python, solo biblioteca estándar)
 skills/                  fuente única de las skills portables (audit-repo, reaudit)
 .claude/skills/          copia generada para Claude Code (no editar)
 .agents/skills/          copia generada para Codex y Antigravity (no editar)
