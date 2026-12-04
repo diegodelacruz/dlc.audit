@@ -8,7 +8,8 @@ from string import Template
 
 from .requisitos import load_requirements
 from .common import (
-    CONFIDENCE_LABEL, ROOT, SEVERITIES, ensure_outside_repo, is_blocking, load_catalog, load_profile, normalize,
+    CONFIDENCE_LABEL, ROOT, SEVERITIES, corregibles, ensure_outside_repo, es_heredado, is_blocking, load_catalog,
+    load_profile, normalize,
     verdict,
 )
 
@@ -78,7 +79,7 @@ def render_prompts(run: dict, out_dir: Path, root: Path = ROOT) -> list[tuple[st
         old.unlink()
 
     index = []
-    for n, (group, items) in enumerate(_groups(run["findings"]), 1):
+    for n, (group, items) in enumerate(_groups(corregibles(run["findings"])), 1):
         number = f"{n:02d}"
         domains = {catalog[f["rule_id"]]["domain"] for f in items if f["rule_id"] in catalog}
         conv = list(conventions_cfg.get("*", []))
@@ -134,7 +135,7 @@ def _conversation(profile: dict, role: str) -> tuple[str, str]:
 
 def render_integrator_prompt(run: dict, out_dir: Path, root: Path = ROOT) -> Path | None:
     """Prompt único para el integrador, con plantilla de cierre prellenada. None si no hay hallazgos."""
-    findings = _sorted_findings(run["findings"])
+    findings = _sorted_findings(corregibles(run["findings"]))
     if not findings:
         return None
     out_dir = ensure_outside_repo(out_dir)
@@ -315,26 +316,40 @@ def render_report(run: dict, out_dir: Path, index: list, baseline: dict | None =
     table = ["| Severidad | Hallazgos |", "|---|---|"] + [f"| {SEV_ES[s]} | {counts[s]} |" for s in SEVERITIES]
     table.append(f"| **Total** | **{len(findings)}** |")
 
+    def bloques(items: list[dict], h: int) -> list[str]:
+        out = []
+        for sev in SEVERITIES:
+            group = [f for f in _sorted_findings(items) if f["severity"] == sev]
+            if not group:
+                continue
+            out.append(f"{'#' * h} {SEV_ES[sev]}\n")
+            for f in group:
+                out.append(
+                    f"{'#' * (h + 1)} {f['id']}: {f['title']}\n\n"
+                    f"- Regla: `{f['rule_id']}` v{f['rule_version']}. Certeza: {CONFIDENCE_LABEL[f['confidence']]}. "
+                    f"Esfuerzo: {EFFORT_ES[f['effort']]}. Detectado por: {f['detected_by']}. Grupo de cambio: `{f['change_group']}`.\n"
+                    f"- Descripción: {f['description']}\n"
+                    f"- Recomendación: {f['recommendation']}\n\n"
+                    f"Evidencia:\n\n{_evidence_md(f)}\n"
+                )
+        return out
+
     blocks = []
-    for sev in SEVERITIES:
-        group = [f for f in _sorted_findings(findings) if f["severity"] == sev]
-        if not group:
-            continue
-        blocks.append(f"### {SEV_ES[sev]}\n")
-        for f in group:
-            blocks.append(
-                f"#### {f['id']}: {f['title']}\n\n"
-                f"- Regla: `{f['rule_id']}` v{f['rule_version']}. Certeza: {CONFIDENCE_LABEL[f['confidence']]}. "
-                f"Esfuerzo: {EFFORT_ES[f['effort']]}. Detectado por: {f['detected_by']}. Grupo de cambio: `{f['change_group']}`.\n"
-                f"- Descripción: {f['description']}\n"
-                f"- Recomendación: {f['recommendation']}\n\n"
-                f"Evidencia:\n\n{_evidence_md(f)}\n"
-            )
+    if any("origen" in f for f in findings):
+        propios = corregibles(findings)
+        heredados = [f for f in findings if es_heredado(f)]
+        blocks.append("### Hallazgos de la rama auditada\n")
+        blocks += bloques(propios, 4) or ["Sin hallazgos propios de la rama.\n"]
+        if heredados:
+            blocks.append("### Heredados de la base (informativos: no bloquean la rama ni se corrigen en ella)\n")
+            blocks += bloques(heredados, 4)
+    else:
+        blocks = bloques(findings, 3)
     if not blocks:
         blocks.append("Sin hallazgos.\n")
     checklist = [
         f"- [ ] `{f['id']}` · {SEV_ES[f['severity']]} · {f['title']} · `{f['evidence'][0]['path']}`"
-        for f in _sorted_findings(findings)
+        for f in _sorted_findings(corregibles(findings))
     ]
     checklist_section = ("\n".join(checklist) + "\n\nEl integrador marca cada hallazgo como `fixed` en su cierre; "
                          "cualquier otro estado exige una observación (`note`).\n") if checklist \

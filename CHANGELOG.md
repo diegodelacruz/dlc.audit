@@ -6,6 +6,8 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- Simulación de integración: cada hallazgo indica su `origen` (`rama` o `base`). El informe separa los hallazgos de la rama de los heredados de la base.
+
 - `simulate --scan`: audita el árbol combinado `main + rama` y genera el run de la rama (la revisión registrada es la de la rama). Una rama atrasada produce un run informativo que `publish` rechaza. Pruebas `test_integracion_arbol`.
 - Comando `simulate`: integra una rama en otra en un directorio temporal, detecta ramas atrasadas y conflictos, y nunca escribe en el origen. Decisión `docs/decisiones/20261203-exclusion-mutua-y-simulacion.md`.
 - `closure` comprueba que la rama del integrador sigue en la punta declarada (exclusión mutua) y rechaza cierres que declaren una rama de auditoría.

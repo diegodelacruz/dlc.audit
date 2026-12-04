@@ -131,8 +131,20 @@ def current_ref(path: Path) -> str:
     return _git(path, "rev-parse", "--abbrev-ref", "HEAD") or "no-git"
 
 
+def es_heredado(finding: dict) -> bool:
+    """Hallazgo en un archivo que la rama no toca (viene de la base). Es informativo para la rama."""
+    return finding.get("origen") == "base"
+
+
+def corregibles(findings: list[dict]) -> list[dict]:
+    """Hallazgos que el integrador debe corregir en la rama: se excluyen los heredados de la base."""
+    return [f for f in findings if not es_heredado(f)]
+
+
 def is_blocking(finding: dict, profile: dict) -> bool:
     cfg = profile.get("approval", {})
+    if es_heredado(finding):
+        return False
     if finding["confidence"] == "unverified" and not cfg.get("unverified_blocks", False):
         return False
     return finding["severity"] in cfg.get("block_on", ["critical", "high", "medium"])

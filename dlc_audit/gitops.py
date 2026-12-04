@@ -318,6 +318,8 @@ def simulate_integration(source: str, base: str, branch: str, allow_behind: bool
         result.update(ok=True, reason="Integración limpia." if merged == branch_sha else "Integración con cambios de base.",
                       merged=merged,
                       files=_run(["diff", "--name-only", base_sha, merged], cwd=clone).stdout.split())
+        # Archivos que aporta la rama: sirven para separar hallazgos de la rama y heredados de la base.
+        result["branch_files"] = _run(["diff", "--name-only", f"{base_sha}...{branch_sha}"], cwd=clone).stdout.split()
         if on_merged is not None:
             # El análisis se hace dentro del directorio temporal, antes de borrarlo.
             result["run"] = on_merged(clone)

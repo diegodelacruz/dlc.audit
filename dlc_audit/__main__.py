@@ -134,6 +134,14 @@ def _integration_run(run: dict, res: dict, source: str, base: str, branch: str) 
         run["limitations"].append(
             f"Auditoría del árbol combinado {res['merged'][:12]} ({base} + {branch}); la revisión registrada es "
             f"'{branch}' ({res['branch_revision'][:12]}), la que se corrige y se publica.")
+    ramas = set(res.get("branch_files", []))
+    for f in run["findings"]:
+        f["origen"] = "rama" if any(e["path"] in ramas for e in f["evidence"]) else "base"
+    heredados = sum(1 for f in run["findings"] if f["origen"] == "base")
+    if heredados:
+        run["limitations"].append(
+            f"{heredados} hallazgo(s) heredado(s) de '{base}' en archivos que '{branch}' no modifica: "
+            "son informativos, no bloquean la rama y no se incluyen en los prompts de corrección.")
     if res["behind"]:
         run["limitations"].append(
             f"'{branch}' está atrasada {res['behind']} commit(s) respecto a '{base}': resultado informativo. "

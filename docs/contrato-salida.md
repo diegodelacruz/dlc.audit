@@ -64,6 +64,7 @@ En `--final` no puede quedar ninguna regla en `pending`.
 | `effort` | enum | `S` (< 1 h), `M` (< 1 día), `L` (> 1 día) |
 | `change_group` | string | Agrupa hallazgos en un mismo prompt de cambio |
 | `detected_by` | enum | `scan` o `agent` |
+| `origen` | enum | Solo en simulaciones de integración: `rama` (archivo que modifica la rama) o `base` (heredado de la base; informativo, no bloquea ni se corrige en la rama) |
 | `status` | enum | `open` en Fase 1 |
 
 ### `evidence[]`
