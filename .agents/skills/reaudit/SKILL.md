@@ -38,7 +38,7 @@ Entrada: el prompt de cierre que el usuario pega en el mensaje, con la URL, la r
    python -m dlc_audit scan <Ruta> --ref <rama-del-cierre> --baseline <baseline.json>
    ```
 
-   Después evalúa las reglas de juicio con el procedimiento de la skill audit-repo (archivo `references/evaluacion-juicio.md` de esa skill; en Claude Code puedes delegar en el subagente opcional `dlc-auditor`), y ejecuta `validate --assign-ids` y `validate --final`, como en audit-repo. Audita **todo** de nuevo, no solo lo declarado: los cambios del integrador pueden haber introducido regresiones.
+   Después evalúa las reglas de juicio con el procedimiento de la skill audit-repo (archivo `references/evaluacion-juicio.md` de esa skill; delega en un subagente independiente, en Claude Code `dlc-auditor`; quien prepara el cierre no evalúa sus propios juicios), y ejecuta `validate --assign-ids` y `validate --final`, como en audit-repo. Audita **todo** de nuevo, no solo lo declarado: los cambios del integrador pueden haber introducido regresiones.
 6. **Contrastar declaraciones con resultados**
 
    ```

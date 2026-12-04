@@ -87,9 +87,11 @@ En `--final` no puede quedar ninguna regla en `pending`.
 | `head_revision` | Último commit empujado; debe existir y descender de `base_revision` |
 | `branch` | Rama que se re-auditará |
 | `findings[]` | Un elemento por hallazgo del baseline: `id`, `status` (`fixed`, `not_applicable`, `not_fixed`, `partial`), `commits`, `files`, `verification`, `note` |
+| `findings[].control_state` | Opcional en `fixed`: `implemented`, `stub` o `absent`. `stub` y `absent` se rechazan |
+| `findings[].limitation` | Opcional en `not_fixed` o `partial`: `{kind: "functionality", approved_by, approved_at}`. Ver `protocolo.md` |
 | `out_of_scope_changes[]` | Objetos `{"path": "<ruta relativa>", "reason": "<motivo>"}` de archivos cambiados que ningún hallazgo cubre; `commit` es opcional. `file` se acepta como alias de `path` con un aviso informativo; una entrada sin ruta o sin `reason` genera aviso, no error |
 
-`closure` genera `closure-check.json`: `errors`, `warnings` (deriva, archivos declarados que no cambiaron, commits fuera de rango), `changed_files`, `claims` y `contradicted` (declarados `fixed` que la nueva auditoría sigue detectando).
+`closure` genera `closure-check.json`: `errors`, `warnings` (deriva, archivos declarados que no cambiaron, commits fuera de rango), `changed_files`, `claims`, `statuses` (estado declarado por hallazgo) y `contradicted` (declarados `fixed` que la nueva auditoría sigue detectando). Entre rondas los hallazgos se vinculan por id y, si no coincide, por regla, tipo de evidencia y ruta; un `partial` se muestra como persistente.
 
 ## Cierre del ciclo
 
@@ -129,7 +131,7 @@ Dos hallazgos de la misma regla con el mismo archivo y extracto colisionan; `val
 |---|---|
 | `id`, `version` | `DOM-NNN`, SemVer |
 | `title`, `description` | Qué se verifica y por qué |
-| `domain` | `transversal`, `skills-agentes`, `sql-plsql`, `python` |
+| `domain` | `transversal`, `skills-agentes`, `sql-plsql`, `python`, `javascript`, `node`, `react`, `vue`, `angular`, `nextjs` |
 | `applies_to` | `["*"]` o lista de dominios que deben estar presentes en el objetivo |
 | `severity`, `effort` | Valores por defecto (el perfil puede sobrescribir severidad) |
 | `method`, `detector` | `deterministic` + función de `scan`, o `judgment` |

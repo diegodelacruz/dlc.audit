@@ -1,0 +1,114 @@
+{
+  "catalog": "frontend",
+  "rules": [
+    {
+      "id": "REA-001",
+      "version": "1.0.0",
+      "domain": "react",
+      "applies_to": [
+        "react"
+      ],
+      "title": "React: dangerouslySetInnerHTML sin saneamiento",
+      "description": "dangerouslySetInnerHTML inserta HTML sin escapar. Si el contenido viene de datos de usuario y no pasa por un saneador, introduce XSS.",
+      "severity": "high",
+      "effort": "S",
+      "method": "deterministic",
+      "detector": "react_dangerous_html",
+      "remediation": "Sanear el HTML con una biblioteca probada (por ejemplo DOMPurify) antes de pasarlo, o renderizar texto con JSX.",
+      "acceptance": "Cada uso de dangerouslySetInnerHTML recibe contenido confiable o saneado, y el saneamiento es visible en el código.",
+      "valid_from": "2026-12-01",
+      "valid_to": null,
+      "source": "docs/cumplimiento/javascript.md (R-01, R-02)",
+      "source_verified": true,
+      "requirements": [
+        "R-01",
+        "R-02"
+      ]
+    },
+    {
+      "id": "REA-002",
+      "version": "1.0.0",
+      "domain": "react",
+      "applies_to": [
+        "react"
+      ],
+      "title": "React: tokens o sesiones guardados en almacenamiento del navegador",
+      "description": "Guardar tokens de acceso, de actualización o identificadores de sesión en localStorage o sessionStorage los deja accesibles para cualquier script que se ejecute en la página, incluido código inyectado por XSS.",
+      "severity": "medium",
+      "effort": "M",
+      "method": "judgment",
+      "remediation": "Usar cookies HttpOnly con los atributos Secure y SameSite, y mantener los tokens fuera del código del navegador cuando sea posible.",
+      "acceptance": "Ningún token de sesión ni de acceso se guarda en localStorage ni sessionStorage.",
+      "valid_from": "2026-12-01",
+      "valid_to": null,
+      "source": "Buenas practicas de almacenamiento en navegador [No verificado]",
+      "source_verified": false
+    },
+    {
+      "id": "VUE-001",
+      "version": "1.0.0",
+      "domain": "vue",
+      "applies_to": [
+        "vue"
+      ],
+      "title": "Vue: v-html sin saneamiento",
+      "description": "La directiva v-html renderiza HTML sin escapar. Con contenido de usuario y sin saneamiento, introduce XSS.",
+      "severity": "high",
+      "effort": "S",
+      "method": "deterministic",
+      "detector": "vue_v_html",
+      "remediation": "Sustituir v-html por interpolación de texto o sanear el contenido antes de asignarlo.",
+      "acceptance": "v-html solo recibe contenido confiable o saneado.",
+      "valid_from": "2026-12-01",
+      "valid_to": null,
+      "source": "docs/cumplimiento/javascript.md (V-01)",
+      "source_verified": true,
+      "requirements": [
+        "V-01"
+      ]
+    },
+    {
+      "id": "NG-001",
+      "version": "1.0.0",
+      "domain": "angular",
+      "applies_to": [
+        "angular"
+      ],
+      "title": "Angular: valores marcados como confiables con DomSanitizer",
+      "description": "bypassSecurityTrustHtml, Script, Style, Url o ResourceUrl desactivan el saneamiento de Angular para ese valor. Son válidos solo si el valor es constante o se construyó con datos confiables.",
+      "severity": "medium",
+      "effort": "S",
+      "method": "deterministic",
+      "detector": "angular_bypass",
+      "remediation": "Justificar cada uso en un comentario con el origen del valor, reducir el alcance a valores constantes y evitar construirlos con entrada del usuario.",
+      "acceptance": "Cada llamada a bypassSecurityTrust* tiene un valor constante o de origen confiable, documentado en el código.",
+      "valid_from": "2026-12-01",
+      "valid_to": null,
+      "source": "docs/cumplimiento/javascript.md (U-01, U-02)",
+      "source_verified": true,
+      "requirements": [
+        "U-01",
+        "U-02"
+      ]
+    },
+    {
+      "id": "NXT-001",
+      "version": "1.0.0",
+      "domain": "nextjs",
+      "applies_to": [
+        "nextjs"
+      ],
+      "title": "Next.js: rutas de servidor sin verificación de sesión",
+      "description": "Los route handlers (app/**/route.ts) y las rutas de API (pages/api/**) y las server actions que leen o modifican datos sin verificar la sesión del usuario quedan expuestos a cualquier cliente.",
+      "severity": "high",
+      "effort": "M",
+      "method": "judgment",
+      "remediation": "Verificar la sesión y los permisos dentro de cada route handler o server action, no solo en el middleware de la interfaz.",
+      "acceptance": "Cada ruta o acción de servidor que no es pública comprueba la sesión y el permiso del recurso.",
+      "valid_from": "2026-12-01",
+      "valid_to": null,
+      "source": "Buenas practicas de Next.js para rutas de servidor [No verificado]",
+      "source_verified": false
+    }
+  ]
+}

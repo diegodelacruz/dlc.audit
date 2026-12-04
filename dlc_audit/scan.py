@@ -11,7 +11,7 @@ from pathlib import Path
 from . import __version__
 from .common import (
     SCHEMA_VERSION, ROOT, _git, current_ref, finding_id, git_info, load_catalog, load_profile,
-    sanitize_url, utc_now,
+    normalize, sanitize_url, utc_now,
 )
 
 MAX_TEXT_BYTES = 1_000_000
@@ -19,6 +19,13 @@ SQL_EXT = {".sql", ".pks", ".pkb", ".pls", ".plb", ".prc", ".fnc", ".trg", ".vw"
 BINARY_EXT = {".png", ".jpg", ".jpeg", ".gif", ".pdf", ".zip", ".gz", ".tar", ".whl", ".exe",
               ".dll", ".so", ".xlsx", ".xls", ".docx", ".pptx", ".ico", ".woff", ".woff2", ".pyc"}
 MAX_EVIDENCE = 3
+JS_EXT = {".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".vue"}
+# Dependencias de package.json que activan un dominio de framework.
+FRAMEWORK_DEPS = {
+    "react": "react", "vue": "vue", "@angular/core": "angular", "next": "nextjs",
+    "express": "node", "@nestjs/core": "node", "fastify": "node", "koa": "node",
+}
+LOCKFILES = ("package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml")
 
 
 # ---------------------------------------------------------------- contexto
@@ -67,7 +74,34 @@ def domains_of(rel: str) -> set[str]:
         domains.add("sql-plsql")
     if suffix == ".py":
         domains.add("python")
+    if suffix in JS_EXT:
+        domains.add("javascript")
+    if suffix == ".vue":
+        domains.add("vue")
     return domains
+
+
+def package_domains(ctx: Ctx) -> dict[str, set[str]]:
+    """{ruta del package.json: dominios de framework} según sus dependencias."""
+    out: dict[str, set[str]] = {}
+    for rel in ctx.files:
+        if Path(rel).name != "package.json":
+            continue
+        try:
+            data = json.loads(ctx.read(rel) or "{}")
+        except json.JSONDecodeError:
+            ctx.limitations.append(f"{rel} no es JSON válido; sus dependencias no se analizan.")
+            continue
+        if not isinstance(data, dict):
+            continue
+        doms: set[str] = set()
+        for section in ("dependencies", "devDependencies"):
+            deps = data.get(section)
+            if isinstance(deps, dict):
+                doms |= {FRAMEWORK_DEPS[n] for n in deps if n in FRAMEWORK_DEPS}
+        if doms:
+            out[rel] = doms
+    return out
 
 
 def walk(target: Path, exclude_globs: list[str]) -> tuple[list[str], dict[str, int], list[str]]:
@@ -259,7 +293,8 @@ def d_gitignore(ctx: Ctx, rule: dict) -> list[dict]:
 
 
 def d_tests_ci(ctx: Ctx, rule: dict) -> list[dict]:
-    has_tests = any(re.search(r"(^|/)(tests?|spec)/|(^|/)test_[^/]+\.py$|_test\.py$|(^|/)utplsql", f, re.I) for f in ctx.files)
+    has_tests = any(TEST_PATH_RE.search(f)
+                    for f in ctx.files)
     has_ci = any(f.startswith(".github/workflows/") or f in (".gitlab-ci.yml", "Jenkinsfile", "azure-pipelines.yml")
                  for f in ctx.files)
     if has_tests or has_ci:
@@ -769,6 +804,483 @@ def d_py_dangerous_calls(ctx: Ctx, rule: dict) -> list[dict]:
     return out
 
 
+def _js_files(ctx: Ctx, exts: set[str] = JS_EXT):
+    for rel in ctx.files:
+        if Path(rel).suffix.lower() in exts:
+            text = ctx.read(rel)
+            if text is not None:
+                yield rel, text
+
+
+def _js_code_lines(text: str):
+    """(número, línea) de las líneas que no son solo comentario."""
+    for i, line in enumerate(text.splitlines(), 1):
+        s = line.strip()
+        if s and not s.startswith(("//", "/*", "*")):
+            yield i, line
+
+
+def _js_finding(rule: dict, rel: str, hits: list[tuple[int, str]], desc: str,
+                confidence: str = "inferential", group: str | None = None) -> dict:
+    return make_finding(rule, [file_ev(rel, i, i, l.strip()) for i, l in hits[:MAX_EVIDENCE]],
+                        f"{rel}: {len(hits)} línea(s). {desc}", confidence=confidence, group=group)
+
+
+JS_DYNAMIC = re.compile(r"""\beval\s*\(|\bnew\s+Function\s*\(|\bset(?:Timeout|Interval)\s*\(\s*['"`]""")
+JS_EXEC = re.compile(r"""\bexec(?:Sync)?\s*\(\s*(?:`|[A-Za-z_$][\w$.]*\s*[,)]|['"][^'"]*['"]\s*\+)|\bshell\s*:\s*true\b""")
+LOOSE_SPEC = re.compile(r"^\s*(\^|~|\*|latest|[<>]|x\b)")
+RANDOM_CALL = re.compile(r"Math\.random\s*\(")
+SECURITY_WORD = re.compile(r"(?i)token|secret|passw|session|nonce|\botp\b|salt|api.?key|clave|csrf")
+PUBLIC_SECRET = re.compile(r"\b(?:NEXT_PUBLIC_|VITE_|REACT_APP_|VUE_APP_|NG_APP_)[A-Z0-9_]*"
+                           r"(?:SECRET|PASSWORD|PRIVATE_KEY|API_KEY|TOKEN)[A-Z0-9_]*\b")
+CORS_WILDCARD = re.compile(r"""origin\s*:\s*(?:['"]\*['"]|true\b)""")
+CORS_CREDENTIALS = re.compile(r"credentials\s*:\s*true\b")
+SANITIZER = re.compile(r"DOMPurify|sanitize|\bxss\(", re.I)
+VUE_HTML = re.compile(r"v-html\s*=")
+BYPASS = re.compile(r"\bbypassSecurityTrust(?:Html|Script|Style|Url|ResourceUrl)\s*\(")
+
+
+def d_js_dynamic_exec(ctx: Ctx, rule: dict) -> list[dict]:
+    out = []
+    for rel, text in _js_files(ctx):
+        hits = [(i, l) for i, l in _js_code_lines(text) if JS_DYNAMIC.search(l)]
+        if hits:
+            out.append(_js_finding(rule, rel, hits, "Ejecución dinámica de código con cadenas.", group="seguridad-js"))
+    return out
+
+
+def d_js_shell_injection(ctx: Ctx, rule: dict) -> list[dict]:
+    out = []
+    for rel, text in _js_files(ctx):
+        if "child_process" not in text:
+            continue
+        hits = [(i, l) for i, l in _js_code_lines(text) if JS_EXEC.search(l)]
+        if hits:
+            out.append(_js_finding(rule, rel, hits, "Comando del sistema con entrada variable o con shell activo.",
+                                   group="seguridad-js"))
+    return out
+
+
+def d_js_deps(ctx: Ctx, rule: dict) -> list[dict]:
+    out = []
+    for rel in ctx.files:
+        if Path(rel).name != "package.json":
+            continue
+        text = ctx.read(rel) or ""
+        try:
+            data = json.loads(text)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(data, dict):
+            continue
+        lines = text.splitlines()
+        loose: list[dict] = []
+        for section in ("dependencies", "devDependencies"):
+            deps = data.get(section)
+            if not isinstance(deps, dict):
+                continue
+            for name, spec in deps.items():
+                if isinstance(spec, str) and LOOSE_SPEC.match(spec):
+                    idx = next((i for i, l in enumerate(lines, 1) if f'"{name}"' in l), None)
+                    if idx:
+                        loose.append(file_ev(rel, idx, idx, lines[idx - 1].strip()))
+        folder = Path(rel).parent.as_posix()
+        locks = [f"{folder}/{lf}" if folder != "." else lf for lf in LOCKFILES]
+        missing = not any(lock in ctx.files for lock in locks)
+        if not loose and not missing:
+            continue
+        # La ausencia se verifica contra el archivo de bloqueo esperado; los alternativos se listan en la nota.
+        ev = ([absence_ev(locks[0], f"No hay archivo de bloqueo junto a {rel} (alternativas: "
+                                    f"{', '.join(LOCKFILES[1:])}).")]
+              if missing else []) + loose
+        note = " Sin archivo de bloqueo." if missing else ""
+        out.append(make_finding(rule, ev[:MAX_EVIDENCE],
+                                f"{rel}: {len(loose)} dependencia(s) con rango de versión.{note}",
+                                group="dependencias-js"))
+    return out
+
+
+def d_js_weak_random(ctx: Ctx, rule: dict) -> list[dict]:
+    out = []
+    for rel, text in _js_files(ctx):
+        hits = [(i, l) for i, l in _js_code_lines(text) if RANDOM_CALL.search(l) and SECURITY_WORD.search(l)]
+        if hits:
+            out.append(_js_finding(rule, rel, hits, "Math.random junto a un valor de seguridad.",
+                                   group="criptografia-js"))
+    return out
+
+
+def d_js_public_env_secret(ctx: Ctx, rule: dict) -> list[dict]:
+    out = []
+    for rel in ctx.files:
+        suffix = Path(rel).suffix.lower()
+        if not (Path(rel).name.startswith(".env") or suffix in JS_EXT or suffix in {".html", ".json"}):
+            continue
+        text = ctx.read(rel)
+        if text is None:
+            continue
+        hits = []
+        for i, line in enumerate(text.splitlines(), 1):
+            m = PUBLIC_SECRET.search(line)
+            if m:
+                # El valor nunca se copia al informe: solo el nombre de la variable.
+                hits.append((i, f"{m.group(0)}=[REDACTED]" if "=" in line else m.group(0)))
+        if hits:
+            ev = [file_ev(rel, i, i, excerpt, redacted=True) for i, excerpt in hits[:MAX_EVIDENCE]]
+            out.append(make_finding(rule, ev, f"{rel}: {len(hits)} variable(s) de secreto con prefijo público.",
+                                    confidence="inferential", group="secretos-publicos"))
+    return out
+
+
+def d_node_cors(ctx: Ctx, rule: dict) -> list[dict]:
+    out = []
+    for rel, text in _js_files(ctx):
+        if not CORS_CREDENTIALS.search(text):
+            continue
+        hits = [(i, l) for i, l in _js_code_lines(text) if CORS_WILDCARD.search(l)]
+        if hits:
+            out.append(_js_finding(rule, rel, hits, "Origen comodín o reflejado con credenciales habilitadas.",
+                                   group="cors-node"))
+    return out
+
+
+def d_react_dangerous_html(ctx: Ctx, rule: dict) -> list[dict]:
+    out = []
+    for rel, text in _js_files(ctx, {".jsx", ".tsx", ".js", ".ts"}):
+        if "dangerouslySetInnerHTML" not in text or SANITIZER.search(text):
+            continue
+        hits = [(i, l) for i, l in _js_code_lines(text) if "dangerouslySetInnerHTML" in l]
+        if hits:
+            out.append(_js_finding(rule, rel, hits, "dangerouslySetInnerHTML sin saneamiento visible en el archivo.",
+                                   group="seguridad-react"))
+    return out
+
+
+def d_vue_v_html(ctx: Ctx, rule: dict) -> list[dict]:
+    out = []
+    for rel, text in _js_files(ctx, {".vue", ".html"}):
+        if SANITIZER.search(text):
+            continue
+        hits = [(i, l) for i, l in enumerate(text.splitlines(), 1) if VUE_HTML.search(l)]
+        if hits:
+            out.append(_js_finding(rule, rel, hits, "v-html sin saneamiento visible en el archivo.",
+                                   group="seguridad-vue"))
+    return out
+
+
+def d_angular_bypass(ctx: Ctx, rule: dict) -> list[dict]:
+    out = []
+    for rel, text in _js_files(ctx):
+        hits = [(i, l) for i, l in _js_code_lines(text) if BYPASS.search(l)]
+        if hits:
+            out.append(_js_finding(rule, rel, hits, "Valor marcado como confiable con DomSanitizer.",
+                                   group="seguridad-angular"))
+    return out
+
+
+# ---------------------------------------------------------------- detectores de controles stub (STB)
+# Señales deterministas candidatas (decisión 20261202-deteccion-controles-stub-aceptada.md).
+# Todas son inferenciales: dependen del nombre o de la forma del código. Severidad low hasta que el juicio las confirme.
+
+TEST_PATH_RE = re.compile(r"(^|/)(tests?|spec|__tests__)/|(^|/)test_[^/]+\.py$|_test\.py$|\.(test|spec)\.[cm]?[jt]sx?$|(^|/)utplsql", re.I)
+STB_PY_PREFIXES = ("validate", "verify", "check", "authenticate", "authorize", "authorise", "auth", "permission",
+                   "sanitize", "is_allowed", "require")
+STB_JS_PREFIXES = ("validate", "verify", "check", "authenticate", "authorize", "auth", "permission", "sanitize",
+                   "isallowed", "isauthorized", "require")
+STB_SQL_PREFIXES = ("validar", "validate", "verify", "verificar", "check", "autorizar", "autorizacion", "authorize",
+                    "permiso", "permisos")
+
+
+def _control_name(name: str, prefixes: tuple[str, ...]) -> bool:
+    """Nombre de control: prefijo seguido del fin del nombre, `_`, un dígito o una mayúscula (camelCase).
+
+    Evita `author`, `authority` o `checkpoint`, que solo comparten letras con el prefijo.
+    """
+    low = name.lower()
+    for prefix in prefixes:
+        if low.startswith(prefix):
+            rest = name[len(prefix):]
+            if not rest or rest[0] == "_" or rest[0].isdigit() or rest[0].isupper():
+                return True
+    return False
+
+
+def STB_PY_NAME(name: str) -> bool:
+    return _control_name(name, STB_PY_PREFIXES)
+
+
+def STB_JS_NAME(name: str) -> bool:
+    return _control_name(name, STB_JS_PREFIXES)
+
+
+def STB_SQL_NAME(name: str) -> bool:
+    return _control_name(name, STB_SQL_PREFIXES)
+
+
+STB_JS_EXT = {".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx"}
+STB_SQL_CODE_EXT = {".sql", ".pkb", ".pks", ".prc", ".fnc"}
+JS_KEYWORDS = {"if", "for", "while", "switch", "catch", "with", "function", "return"}
+JS_HEAD = re.compile(
+    r"(?:(?:function\s+|(?:const|let|var)\s+)(?P<fname>\w+)\s*=?\s*(?:async\s+)?(?:function\s*)?\s*\((?P<fparams>[^)]*)\)\s*(?:=>\s*)?\{"
+    r"|^[ \t]*(?:(?:async|static|public|private|protected)\s+)*(?P<mname>\w+)\s*\((?P<mparams>[^)]*)\)\s*(?::\s*[^{;]+)?\{)",
+    re.M)
+JS_EXPR_ARROW = re.compile(
+    r"(?:const|let|var)\s+(?P<aname>\w+)\s*=\s*(?:async\s+)?\((?P<aparams>[^)]*)\)\s*=>\s*(?P<abody>true|next\(\))\s*;?")
+SQL_CREATE = re.compile(r"(?i)\bcreate\s+(?:or\s+replace\s+)?(?:procedure|function)\s+(?P<name>[a-z_][\w$#]*)")
+SQL_NULL_BODY = re.compile(r"(?is)\bbegin\s+null\s*;\s*end\b")
+
+
+def _own_nodes(fn: ast.AST):
+    """Nodos de la función sin entrar en funciones, lambdas ni clases anidadas."""
+    stack = list(fn.body)
+    while stack:
+        node = stack.pop()
+        yield node
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)):
+            continue
+        stack.extend(ast.iter_child_nodes(node))
+
+
+def _py_empty_body(fn: ast.AST) -> bool:
+    body = fn.body
+    if body and isinstance(body[0], ast.Expr) and isinstance(getattr(body[0], "value", None), ast.Constant) \
+            and isinstance(body[0].value.value, str):
+        body = body[1:]
+    for st in body:
+        if isinstance(st, ast.Pass):
+            continue
+        if isinstance(st, ast.Expr) and isinstance(st.value, ast.Constant) and st.value.value is Ellipsis:
+            continue
+        if isinstance(st, ast.Return) and (st.value is None or (isinstance(st.value, ast.Constant) and st.value.value is None)):
+            continue
+        if isinstance(st, ast.Raise) and st.exc is not None:
+            exc = st.exc.func if isinstance(st.exc, ast.Call) else st.exc
+            if isinstance(exc, ast.Name) and exc.id == "NotImplementedError":
+                continue
+        return False
+    return True
+
+
+def _protocol_methods(tree: ast.AST) -> set[int]:
+    """Métodos de clases Protocol (typing): sus cuerpos son contratos, no stubs."""
+    out: set[int] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ClassDef) and any(re.search(r"(^|\.)Protocol$", ast.unparse(b)) for b in node.bases):
+            for item in node.body:
+                if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    out.add(id(item))
+    return out
+
+
+def _is_abstract(fn: ast.AST) -> bool:
+    """Métodos abstractos o de sobrecarga: su cuerpo vacío es un contrato, no un stub."""
+    for dec in getattr(fn, "decorator_list", []):
+        if re.search(r"abstractmethod|overload", ast.unparse(dec)):
+            return True
+    return False
+
+
+def _is_true_const(node: ast.AST | None) -> bool:
+    return isinstance(node, ast.Constant) and (node.value is True or (type(node.value) is int and node.value == 1))
+
+
+def _const_true_test(test: ast.AST) -> bool:
+    if _is_true_const(test):
+        return True
+    if isinstance(test, ast.Compare) and len(test.ops) == 1 and isinstance(test.ops[0], ast.Eq):
+        left, right = test.left, test.comparators[0]
+        return (isinstance(left, ast.Constant) and isinstance(right, ast.Constant)
+                and type(left.value) in (int, bool) and left.value == right.value)
+    return False
+
+
+def _py_control_defs(ctx: Ctx):
+    """(rel, texto, nodo) de funciones Python cuyo nombre es de control, fuera de rutas de prueba."""
+    for rel, text, tree in _py_trees(ctx):
+        if TEST_PATH_RE.search(rel):
+            continue
+        protocol = _protocol_methods(tree)
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and STB_PY_NAME(node.name) \
+                    and not _is_abstract(node) and id(node) not in protocol:
+                yield rel, text, node
+
+
+def _blank(text: str, patterns: list[str]) -> str:
+    """Sustituye comentarios por espacios conservando saltos de línea y posiciones."""
+    for pat in patterns:
+        text = re.sub(pat, lambda m: re.sub(r"[^\n]", " ", m.group(0)), text, flags=re.S)
+    return text
+
+
+def _js_block_end(text: str, open_pos: int) -> int:
+    """Posición de la llave que cierra la de apertura. Sin análisis de cadenas (aproximación declarada)."""
+    depth = 0
+    for i in range(open_pos, min(len(text), open_pos + 20000)):
+        if text[i] == "{":
+            depth += 1
+        elif text[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return i
+    return -1
+
+
+def _js_controls(text: str):
+    """(nombre, parámetros, cuerpo normalizado, inicio, fin) de funciones JS con nombre de control."""
+    clean = _blank(text, [r"//[^\n]*", r"/\*.*?\*/"])
+    for m in JS_HEAD.finditer(clean):
+        name = m.group("fname") or m.group("mname")
+        if not name or name in JS_KEYWORDS:
+            continue
+        params = m.group("fparams") if m.group("fname") else (m.group("mparams") or "")
+        end = _js_block_end(clean, m.end() - 1)
+        if end < 0:
+            continue
+        norm = re.sub(r"\s+|;", "", clean[m.end():end])
+        yield name, params, norm, m.start(), end
+    for m in JS_EXPR_ARROW.finditer(clean):
+        body = "returntrue" if m.group("abody") == "true" else "next()"
+        yield m.group("aname"), m.group("aparams"), body, m.start(), m.end()
+
+
+def _lines_ev(rel: str, text: str, first: int, last: int) -> dict:
+    """Evidencia con líneas [first, last] (1-indexadas), acotada a cinco líneas."""
+    last = min(last, first + 4)
+    return file_ev(rel, first, last, "\n".join(text.splitlines()[first - 1:last]))
+
+
+def _js_ev(rel: str, text: str, start: int, end: int) -> dict:
+    return _lines_ev(rel, text, line_of(text, start), line_of(text, end))
+
+
+def _sql_controls(text: str):
+    """(nombre, inicio, fin) de procedimientos o funciones PL/SQL cuyo único cuerpo es `begin null; end`."""
+    clean = _blank(text, [r"--[^\n]*", r"/\*.*?\*/"])
+    creates = list(SQL_CREATE.finditer(clean))
+    for i, m in enumerate(creates):
+        if not STB_SQL_NAME(m.group("name")):
+            continue
+        limit = creates[i + 1].start() if i + 1 < len(creates) else len(clean)
+        segment = clean[m.end():limit]
+        first_begin = re.search(r"(?i)\bbegin\b", segment)
+        null_body = SQL_NULL_BODY.search(segment)
+        if first_begin and null_body and first_begin.start() == null_body.start():
+            yield m.group("name"), m.start(), m.end() + null_body.end()
+
+
+def _stb_findings(rule: dict, found: list[tuple[str, dict, str]], reason: str) -> list[dict]:
+    """Hallazgos inferenciales a partir de (archivo, evidencia, nombre) de cada señal.
+
+    Las señales con el mismo archivo y el mismo extracto (p. ej. dos clases con `validate` vacío) se agrupan en un
+    solo hallazgo con varias evidencias: el id depende del extracto y dos hallazgos iguales lo duplicarían.
+    """
+    groups: dict[tuple[str, str], list[tuple[dict, str]]] = {}
+    for rel, ev, name in found:
+        groups.setdefault((rel, normalize(ev.get("excerpt", ""))), []).append((ev, name))
+    out = []
+    for (rel, _), items in groups.items():
+        name = items[0][1]
+        extra = f" ({len(items)} apariciones)" if len(items) > 1 else ""
+        out.append(make_finding(
+            rule, [ev for ev, _ in items[:MAX_EVIDENCE]],
+            f"{rel}: la función de control `{name}` está {reason}{extra}. Señal candidata: requiere confirmación de juicio.",
+            confidence="inferential"))
+    return out
+
+
+def d_stb_empty_control(ctx: Ctx, rule: dict) -> list[dict]:
+    """S1 (Python sin cuerpo útil), S5 (JS con cuerpo vacío) y S7 (PL/SQL cuyo cuerpo es `begin null; end`)."""
+    found = []
+    for rel, text, fn in _py_control_defs(ctx):
+        if _py_empty_body(fn):
+            found.append((rel, _lines_ev(rel, text, fn.lineno, fn.end_lineno), fn.name))
+    for rel in ctx.files:
+        ext = Path(rel).suffix.lower()
+        if TEST_PATH_RE.search(rel):
+            continue
+        text = ctx.read(rel) if ext in STB_JS_EXT | STB_SQL_CODE_EXT else None
+        if not text:
+            continue
+        if ext in STB_JS_EXT:
+            for name, _p, norm, start, end in _js_controls(text):
+                if STB_JS_NAME(name) and norm == "":
+                    found.append((rel, _js_ev(rel, text, start, end), name))
+        else:
+            for name, start, end in _sql_controls(text):
+                found.append((rel, _js_ev(rel, text, start, end), name))
+    return _stb_findings(rule, found, "sin cuerpo útil")
+
+
+def d_stb_always_true(ctx: Ctx, rule: dict) -> list[dict]:
+    """S2 (Python: todos los retornos son True), S4 (condición constante) y S5 (JS: `return true`)."""
+    found = []
+    for rel, text, fn in _py_control_defs(ctx):
+        if _py_empty_body(fn):
+            continue
+        own = list(_own_nodes(fn))
+        returns = [n for n in own if isinstance(n, ast.Return)]
+        raises = any(isinstance(n, ast.Raise) for n in own)
+        always_true = bool(returns) and not raises and all(_is_true_const(r.value) for r in returns)
+        const_cond = any(isinstance(n, ast.If) and _const_true_test(n.test) for n in own)
+        if always_true or const_cond:
+            found.append((rel, _lines_ev(rel, text, fn.lineno, fn.end_lineno), fn.name))
+    for rel in ctx.files:
+        if Path(rel).suffix.lower() not in STB_JS_EXT or TEST_PATH_RE.search(rel):
+            continue
+        text = ctx.read(rel)
+        if not text:
+            continue
+        for name, _p, norm, start, end in _js_controls(text):
+            if STB_JS_NAME(name) and norm == "returntrue":
+                found.append((rel, _js_ev(rel, text, start, end), name))
+    return _stb_findings(rule, found, "fijo en verdadero o con una condición constante")
+
+
+def d_stb_discarded_result(ctx: Ctx, rule: dict) -> list[dict]:
+    """S3: llamada como sentencia a un control del repositorio que devuelve un veredicto y no lanza excepciones."""
+    found = []
+    for rel, text, tree in _py_trees(ctx):
+        if TEST_PATH_RE.search(rel):
+            continue
+        # Solo se resuelven llamadas a funciones definidas en el mismo archivo: el nombre no basta entre módulos.
+        verdict_fns: set[str] = set()
+        for node in ast.walk(tree):
+            if not (isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and STB_PY_NAME(node.name)
+                    and not _is_abstract(node)):
+                continue
+            own = list(_own_nodes(node))
+            returns = [n for n in own if isinstance(n, ast.Return) and n.value is not None
+                       and not (isinstance(n.value, ast.Constant) and n.value.value is None)]
+            if returns and not any(isinstance(n, ast.Raise) for n in own):
+                verdict_fns.add(node.name)
+        if not verdict_fns:
+            continue
+        for node in ast.walk(tree):
+            if not (isinstance(node, ast.Expr) and isinstance(node.value, ast.Call)):
+                continue
+            callee = node.value.func
+            name = callee.id if isinstance(callee, ast.Name) else callee.attr if isinstance(callee, ast.Attribute) else None
+            if name in verdict_fns:
+                found.append((rel, _lines_ev(rel, text, node.lineno, node.end_lineno), name))
+    return _stb_findings(rule, found, "llamada como sentencia y su veredicto se descarta")
+
+
+def d_stb_passthrough_middleware(ctx: Ctx, rule: dict) -> list[dict]:
+    """S6: middleware de autorización que solo llama a next() y no consulta la petición ni el usuario."""
+    found = []
+    for rel in ctx.files:
+        if Path(rel).suffix.lower() not in STB_JS_EXT or TEST_PATH_RE.search(rel):
+            continue
+        text = ctx.read(rel)
+        if not text:
+            continue
+        for name, params, norm, start, end in _js_controls(text):
+            if STB_JS_NAME(name) and "next" in params and norm in ("next()", "returnnext()"):
+                found.append((rel, _js_ev(rel, text, start, end), name))
+    return _stb_findings(rule, found, "un middleware que solo llama a next()")
+
+
 DETECTORS = {
     "secrets": d_secrets, "readme": d_readme, "changelog": d_changelog, "gitignore": d_gitignore,
     "tests_ci": d_tests_ci, "large_files": d_large_files,
@@ -783,6 +1295,12 @@ DETECTORS = {
     "py_requirements": d_py_requirements, "py_except": d_py_except,
     "py_sql_interpolation": d_py_sql_interpolation, "py_s3_hardcode": d_py_s3_hardcode,
     "py_dangerous_calls": d_py_dangerous_calls,
+    "js_dynamic_exec": d_js_dynamic_exec, "js_shell_injection": d_js_shell_injection, "js_deps": d_js_deps,
+    "js_weak_random": d_js_weak_random, "js_public_env_secret": d_js_public_env_secret,
+    "node_cors": d_node_cors, "react_dangerous_html": d_react_dangerous_html,
+    "vue_v_html": d_vue_v_html, "angular_bypass": d_angular_bypass,
+    "stb_empty_control": d_stb_empty_control, "stb_always_true": d_stb_always_true,
+    "stb_discarded_result": d_stb_discarded_result, "stb_passthrough_middleware": d_stb_passthrough_middleware,
 }
 
 
@@ -840,6 +1358,9 @@ def run_scan(target: Path, profile_name: str = "default", root: Path = ROOT,
     by_domain: dict[str, int] = {}
     for rel in files:
         for d in domains_of(rel):
+            by_domain[d] = by_domain.get(d, 0) + 1
+    for doms in package_domains(ctx).values():
+        for d in doms:
             by_domain[d] = by_domain.get(d, 0) + 1
     present = set(by_domain)
 

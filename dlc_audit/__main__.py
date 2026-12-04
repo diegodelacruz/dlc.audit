@@ -10,7 +10,8 @@ from pathlib import Path
 
 from .closure import check_closure, cross_check
 from .demo import build_demo
-from .common import PolicyError, ensure_outside_repo, remote_errors, load_json, save_json, utc_now, workdir
+from .common import (PolicyError, ensure_outside_repo, load_json, max_rondas_of, remote_errors, round_warning,
+                     save_json, utc_now, workdir)
 from .gitops import GitError, _run, cleanup, default_branch, fetch, publish, simulate_integration
 from .render import render_integrator_prompt, render_merge_prompt, render_prompts, render_report
 from .scan import run_scan
@@ -71,6 +72,9 @@ def cmd_render(args: argparse.Namespace) -> int:
     print(f"Informe: {report}")
     print(f"Prompts: {len(index)} en {out_dir / 'prompts'}")
     print(f"Prompt del integrador: {integrator or 'no aplica (sin hallazgos)'}")
+    aviso = round_warning(run, max_rondas_of(run))
+    if aviso:
+        print(f"AVISO: {aviso}")
     return 0
 
 
@@ -110,7 +114,11 @@ def cmd_closure(args: argparse.Namespace) -> int:
     remote = args.remote or _git_output(Path(args.repo), "remote", "get-url", "origin") or None
     check = check_closure(baseline, cierre, Path(args.repo), remote=remote)
     if args.new_run:
-        cross_check(check, cierre, load_json(Path(args.new_run)))
+        new_run = load_json(Path(args.new_run))
+        cross_check(check, cierre, new_run, baseline)
+        aviso = round_warning(new_run, max_rondas_of(new_run))
+        if aviso:
+            check["warnings"].append(aviso)
     out = Path(args.out) if args.out else Path(args.cierre).with_name("closure-check.json")
     save_json(out, check)
     for e in check["errors"]:

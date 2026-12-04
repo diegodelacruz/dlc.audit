@@ -67,6 +67,28 @@ Por defecto, el auditor entrega solo el informe (dictamen, resumen y hallazgos).
 
 Cada ronda se repite cuando el usuario lo decide: ni el auditor ni el integrador inician una ronda por su cuenta. El ciclo termina con el dictamen `APROBADO`. Cada ronda cuesta exactamente dos pegados: A al integrador y B al auditor.
 
+## Límite de rondas
+
+Parámetro del protocolo: **`max_rondas`**, número máximo de rondas por ciclo (una ronda = una auditoría completa con su dictamen).
+
+| Parámetro | Valor | Estado |
+|---|---|---|
+| `max_rondas` | **3** | Decisión `decisiones/20261201-maximo-de-rondas.md`. Clave `max_rondas` de `profiles/default.json`; `render` y `closure --new-run` emiten `AVISO` cuando la ronda supera el máximo (decisión `decisiones/20261202-aviso-max-rondas-por-codigo.md`). El aviso no bloquea el flujo |
+
+Al llegar a `max_rondas` sin dictamen `APROBADO`, el auditor no abre otra ronda por su cuenta: informa al usuario el estado y las opciones (cerrar aceptando limitaciones o ampliar el límite con una decisión escrita).
+
+### Criterios de cierre cuando se aceptan limitaciones
+
+Un ciclo puede cerrarse con hallazgos remanentes solo si se cumplen **todos**:
+
+1. Cada hallazgo remanente tiene `limitation` aceptada según [Limitación o incumplimiento](#limitación-o-incumplimiento): `kind: functionality`, `approved_by` y `approved_at` anterior al inicio de la ronda (instante UTC, decisión `decisiones/20261202-fecha-aprobacion-limitacion.md`), y `closure` no reporta errores.
+2. Ningún remanente es un control de seguridad ausente o un stub.
+3. Ningún remanente es `critical` o `high`. Un `medium` aceptado como limitación requiere además la confirmación explícita del usuario en la conversación.
+4. La auditoría completa de la última ronda no encontró hallazgos nuevos ni contradicciones (`contradicted` vacío) y `validate --final` pasa.
+5. El informe final declara cada limitación aceptada (qué, quién y cuándo) en `limitations` y el dictamen es `APROBADO CON OBSERVACIONES`; nunca `APROBADO`.
+
+Los criterios 3 y 5 son una propuesta derivada del dictamen vigente (`approval`) y de la decisión de limitaciones **[Inferencial]**; el usuario puede ajustarlos.
+
 ## Cierre del ciclo
 
 Con dictamen `APROBADO`:
@@ -117,6 +139,16 @@ Requisito para el auditor en conversación nueva: abrir la sesión en el reposit
 | No se declara lo no hecho | Un `fixed` cuyo hallazgo sigue detectándose se reporta como **contradicho** |
 | El auditor no confía solo en el delta | Cada ronda es una auditoría completa, no solo de lo declarado |
 | El integrador no puede contaminar el árbol auditado | La presencia de `.audit/` en su rama se reporta; `.audit/` se excluye del escaneo |
+
+## Limitación o incumplimiento
+
+Decisión: `decisiones/20261201-limite-limitacion-incumplimiento.md`.
+
+- Una **limitación** solo es aceptable si es de **funcionalidad** y **no afecta a un control de seguridad** que el código debería tener.
+- Un control de seguridad **ausente** o un **stub** (existe el símbolo pero no protege) es un **hallazgo**: no se cierra como `fixed` ni se acepta como limitación.
+- La aceptación se registra en el cierre, en `limitation` del hallazgo (`not_fixed` o `partial`): `kind` (`functionality`), `approved_by` (quién la aprobó) y `approved_at` (`AAAA-MM-DDThh:mm:ssZ`, en UTC y **estrictamente antes de `started_at`** de la ronda que evalúa el cierre; no importa en qué ronda se originó el hallazgo ni en cuál se aprobó).
+- En un `fixed` sobre un control de seguridad, `control_state` es `implemented`; `stub` o `absent` se rechazan.
+- `closure` rechaza la forma inválida y `cross_check` rechaza una aprobación posterior al inicio de la ronda. Un stub que el integrador no declara solo lo detecta la auditoría completa de la ronda **[Inferencial]**.
 
 ## Dictamen
 

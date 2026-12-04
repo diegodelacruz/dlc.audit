@@ -30,7 +30,7 @@ En una conversación nueva sobre `dlc.audit`, con acceso de escritura al reposit
 
 ## El integrador
 
-Abre el repositorio de demostración con otro agente (o en otra conversación) y pega el **prompt A** que te entregó el auditor. Pídele que trabaje en una rama `correccion` en lugar de `main`: así se ejercita también el prompt de merge. Para llegar a `APROBADO` hay que corregir los 23 hallazgos; con solo los de severidad baja pendientes el dictamen sería `APROBADO CON OBSERVACIONES`.
+Abre el repositorio de demostración con otro agente (o en otra conversación) y pide al auditor el **prompt A** (por defecto solo entrega el informe) y pégalo. Pídele que trabaje en una rama `correccion` en lugar de `main`: así se ejercita también el prompt de merge. Para llegar a `APROBADO` hay que corregir los 23 hallazgos; con solo los de severidad baja pendientes el dictamen sería `APROBADO CON OBSERVACIONES`.
 
 Cuando termine, el integrador te responde con el **prompt B** (cierre).
 

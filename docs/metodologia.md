@@ -64,7 +64,7 @@ Parte del cierre del integrador (prompt B). Primero se verifica lo declarado (`c
 
 ## Limitaciones conocidas
 
-- Los detectores heurísticos (`inferential`) pueden dar falsos positivos, en especial `SQL-002`, `SQL-003`, `SQL-004`, `SQL-006`, `PYT-004`.
+- Los detectores heurísticos (`inferential`) pueden dar falsos positivos, en especial `SQL-002`, `SQL-003`, `SQL-004`, `SQL-006`, `PYT-004`, y en los catálogos JavaScript las reglas `JSS-001`, `JSS-002`, `JSS-004`, `JSS-005`, `NOD-003`, `REA-001`, `VUE-001` y `NG-001`.
 - `scan` no resuelve SQL dinámico ni análisis de flujo de datos.
 - Los criterios con `source_verified: false` están pendientes de contrastar con su fuente oficial.
 - No hay mecanismo de supresión de falsos positivos en Fase 1.

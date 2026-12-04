@@ -72,6 +72,23 @@ def load_profile(name: str = "default", root: Path = ROOT) -> dict:
     return load_json(path)
 
 
+def round_warning(run: dict, max_rondas: int | None) -> str | None:
+    """Aviso si la ronda del run supera el máximo del ciclo. Nunca bloquea el flujo."""
+    if not max_rondas:
+        return None
+    n = run.get("round", 1)
+    if n <= max_rondas:
+        return None
+    return (f"la ronda {n} supera el máximo de {max_rondas} por ciclo "
+            "(docs/decisiones/20261201-maximo-de-rondas.md). Decide con el usuario: "
+            "cerrar aceptando limitaciones o ampliar el límite con una decisión escrita.")
+
+
+def max_rondas_of(run: dict, root: Path = ROOT) -> int | None:
+    """Máximo de rondas del perfil con el que se generó el run."""
+    return load_profile(run["profile"]["name"], root).get("max_rondas")
+
+
 def load_catalog(profile: dict, root: Path = ROOT, as_of: dt.date | None = None) -> dict:
     """Devuelve {rule_id: rule} con reglas vigentes y habilitadas en el perfil."""
     as_of = as_of or dt.date.today()
@@ -102,6 +119,50 @@ def finding_id(rule_id: str, evidence: list[dict]) -> str:
     first = evidence[0]
     raw = "|".join([rule_id, first["type"], first["path"], normalize(first.get("excerpt", ""))])
     return f"{rule_id}-{hashlib.sha1(raw.encode('utf-8')).hexdigest()[:10]}"
+
+
+def finding_key(finding: dict) -> tuple[str, str, str]:
+    """Clave lógica de un hallazgo: regla + tipo de evidencia + ruta (sin texto citado ni línea)."""
+    first = finding["evidence"][0]
+    return finding["rule_id"], first.get("type", ""), first.get("path", "")
+
+
+def _line_order(finding: dict) -> tuple[int, str]:
+    first = finding["evidence"][0]
+    return first.get("line_start", 0), finding["id"]
+
+
+def match_findings(baseline: list[dict], current: list[dict]) -> dict:
+    """Vincula hallazgos de dos rondas: primero por id y luego por clave lógica.
+
+    Devuelve {"pairs": [(anterior, actual)], "new": [...], "resolved": [...]}.
+    """
+    by_id = {f["id"]: f for f in current}
+    pairs: list[tuple[dict, dict]] = []
+    left_old: list[dict] = []
+    used: set[str] = set()
+    for old in baseline:
+        cur = by_id.get(old["id"])
+        if cur is not None and cur["id"] not in used:
+            used.add(cur["id"])
+            pairs.append((old, cur))
+        else:
+            left_old.append(old)
+    left_new = [f for f in current if f["id"] not in used]
+    groups: dict[tuple, list[dict]] = {}
+    for f in left_new:
+        groups.setdefault(finding_key(f), []).append(f)
+    for g in groups.values():
+        g.sort(key=_line_order)
+    resolved: list[dict] = []
+    for old in sorted(left_old, key=_line_order):
+        candidates = groups.get(finding_key(old))
+        if candidates:
+            pairs.append((old, candidates.pop(0)))
+        else:
+            resolved.append(old)
+    new = [f for g in groups.values() for f in g]
+    return {"pairs": pairs, "new": new, "resolved": resolved}
 
 
 def _git(path: Path, *args: str) -> str | None:

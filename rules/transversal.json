@@ -102,11 +102,12 @@
     },
     {
       "id": "TRN-006",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "domain": "transversal",
       "applies_to": [
         "python",
-        "sql-plsql"
+        "sql-plsql",
+        "javascript"
       ],
       "title": "Sin pruebas ni integración continua",
       "description": "El repositorio tiene código pero no se detectaron pruebas automatizadas ni un pipeline de CI.",
@@ -422,6 +423,144 @@
           }
         ]
       }
+    },
+    {
+      "id": "STB-001",
+      "version": "1.0.1",
+      "domain": "transversal",
+      "applies_to": [
+        "*"
+      ],
+      "title": "Control de validación o autorización sin cuerpo útil",
+      "description": "Una función cuyo nombre anuncia una validación, autorización o saneamiento no tiene cuerpo útil: está vacía, solo contiene pass, puntos suspensivos, return None, raise NotImplementedError o, en PL/SQL, begin null; end. Es un stub: existe pero no protege. Es una señal candidata de certeza inferencial.",
+      "severity": "low",
+      "effort": "S",
+      "method": "deterministic",
+      "detector": "stb_empty_control",
+      "remediation": "Implementar la comprobación que el nombre anuncia o retirar el control y sus llamadas. No dejar un control vacío que aparente protección.",
+      "acceptance": "La función realiza la comprobación que su nombre anuncia y tiene pruebas, o el control se ha retirado y sus llamadas también.",
+      "valid_from": "2026-12-02",
+      "valid_to": null,
+      "source": "convencion-interna",
+      "source_verified": false
+    },
+    {
+      "id": "STB-002",
+      "version": "1.0.1",
+      "domain": "transversal",
+      "applies_to": [
+        "*"
+      ],
+      "title": "Control de validación o autorización que siempre aprueba",
+      "description": "Una función cuyo nombre anuncia una validación o autorización devuelve siempre verdadero (return True en todos sus retornos, return true en JavaScript) o contiene una condición constante verdadera (if True, while True sin salida, 1 == 1). Su resultado no depende de la entrada. Es una señal candidata de certeza inferencial.",
+      "severity": "low",
+      "effort": "S",
+      "method": "deterministic",
+      "detector": "stb_always_true",
+      "remediation": "Hacer que el control evalúe la entrada y devuelva un veredicto que dependa de ella, con pruebas de caso permitido y caso denegado.",
+      "acceptance": "El resultado del control depende de la entrada y hay pruebas de un caso permitido y de uno denegado.",
+      "valid_from": "2026-12-02",
+      "valid_to": null,
+      "source": "convencion-interna",
+      "source_verified": false
+    },
+    {
+      "id": "STB-003",
+      "version": "1.0.1",
+      "domain": "transversal",
+      "applies_to": [
+        "*"
+      ],
+      "title": "Resultado de control de validación o autorización descartado",
+      "description": "Una función del repositorio cuyo nombre anuncia una validación o autorización devuelve un veredicto y no lanza excepciones, pero el código la llama como sentencia y descarta ese veredicto. La comprobación no tiene efecto. Es una señal candidata de certeza inferencial.",
+      "severity": "low",
+      "effort": "S",
+      "method": "deterministic",
+      "detector": "stb_discarded_result",
+      "remediation": "Usar el veredicto en el flujo (condicionar la operación) o convertir el control en una función que lance excepción cuando la comprobación falla.",
+      "acceptance": "Cada llamada al control usa su veredicto o el control lanza una excepción cuando la comprobación falla.",
+      "valid_from": "2026-12-02",
+      "valid_to": null,
+      "source": "convencion-interna",
+      "source_verified": false
+    },
+    {
+      "id": "STB-004",
+      "version": "1.0.1",
+      "domain": "transversal",
+      "applies_to": [
+        "javascript",
+        "node"
+      ],
+      "title": "Middleware de autorización que solo llama a next()",
+      "description": "Un middleware cuyo nombre anuncia autorización o autenticación recibe next y solo lo llama: no consulta la petición, el token, el usuario ni los roles. Deja pasar todas las peticiones. Es una señal candidata de certeza inferencial.",
+      "severity": "low",
+      "effort": "S",
+      "method": "deterministic",
+      "detector": "stb_passthrough_middleware",
+      "remediation": "Verificar la identidad o el permiso en el middleware y responder con un error cuando no se cumplen, antes de llamar a next().",
+      "acceptance": "El middleware consulta la petición o el usuario, responde con un error ante una petición no autorizada y tiene pruebas de ambos casos.",
+      "valid_from": "2026-12-02",
+      "valid_to": null,
+      "source": "convencion-interna",
+      "source_verified": false
+    },
+    {
+      "id": "STB-005",
+      "version": "1.0.0",
+      "domain": "transversal",
+      "applies_to": [
+        "*"
+      ],
+      "title": "Control declarado pero no conectado a la ruta",
+      "description": "Existe un control de validación o autorización, pero el flujo desde la ruta o el punto de entrada hasta ese control no pasa por él: la ruta no lo invoca, o lo invoca en una rama que no se ejecuta. Requiere seguir el flujo de datos; no es determinista.",
+      "severity": "high",
+      "effort": "M",
+      "method": "judgment",
+      "remediation": "Invocar el control desde la ruta o el punto de entrada que debe protegerse, antes de cualquier acción sensible, y cubrirlo con una prueba.",
+      "acceptance": "Desde cada punto de entrada sensible hay un camino de ejecución que pasa por el control y una prueba que lo demuestra.",
+      "valid_from": "2026-12-02",
+      "valid_to": null,
+      "source": "convencion-interna",
+      "source_verified": false
+    },
+    {
+      "id": "STB-006",
+      "version": "1.0.0",
+      "domain": "transversal",
+      "applies_to": [
+        "*"
+      ],
+      "title": "Control que se evalúa pero no bloquea",
+      "description": "El control se invoca y produce un resultado, pero ese resultado no impide la operación: solo se registra, se ignora o no altera el flujo. Requiere leer el código alrededor de la llamada; no es determinista.",
+      "severity": "high",
+      "effort": "M",
+      "method": "judgment",
+      "remediation": "Hacer que un resultado negativo detenga la operación: devolver un error o lanzar una excepción antes de ejecutar la acción protegida.",
+      "acceptance": "Un resultado negativo del control impide la acción protegida y existe una prueba de ese caso.",
+      "valid_from": "2026-12-02",
+      "valid_to": null,
+      "source": "convencion-interna",
+      "source_verified": false
+    },
+    {
+      "id": "STB-007",
+      "version": "1.0.0",
+      "domain": "transversal",
+      "applies_to": [
+        "*"
+      ],
+      "title": "Control de seguridad stub confirmado por juicio",
+      "description": "El juicio confirma que un control de validación o autorización existe pero no protege: su cuerpo está vacío, es trivial o devuelve siempre verdadero, o su veredicto no afecta a la operación. Confirma un candidato determinista (STB-001 a STB-004) o un caso que el detector no alcanza. Cita el candidato y su ruta:línea.",
+      "severity": "high",
+      "effort": "M",
+      "method": "judgment",
+      "remediation": "Implementar la comprobación que el control anuncia, con pruebas de caso permitido y denegado, o retirar el control y sus llamadas.",
+      "acceptance": "El control evalúa la entrada, su resultado bloquea la operación protegida y hay pruebas de ambos casos.",
+      "valid_from": "2026-12-02",
+      "valid_to": null,
+      "source": "convencion-interna",
+      "source_verified": false
     }
   ]
 }

@@ -21,6 +21,17 @@ Una decisión de diseño por archivo, con nombre `AAAAMMDD-slug.md`, un `Estado:
 | [20261203-exclusion-mutua-y-simulacion.md](20261203-exclusion-mutua-y-simulacion.md) | Exclusión mutua, simulación de integración y punta de la rama en el cierre | aceptada | 2026-12-03 |
 | [20261203-validacion-estructural-checklist-y-entrega-md.md](20261203-validacion-estructural-checklist-y-entrega-md.md) | Validación estructural, checklist del informe y entrega en .md | aceptada | 2026-12-03 |
 | [20261127-evidencia-file-size-y-forma-out-of-scope.md](20261127-evidencia-file-size-y-forma-out-of-scope.md) | Evidencia `file_size` para TRN-007 y forma de `out_of_scope_changes` | aceptada | 2026-11-27 |
+| [20261201-dominios-javascript-node-frontend.md](20261201-dominios-javascript-node-frontend.md) | Dominios JavaScript, TypeScript, Node.js y frameworks de front-end | aceptada | 2026-12-01 |
+| [20261201-limite-limitacion-incumplimiento.md](20261201-limite-limitacion-incumplimiento.md) | Límite entre limitación e incumplimiento | aceptada | 2026-12-01 |
+| [20261201-maximo-de-rondas.md](20261201-maximo-de-rondas.md) | Máximo de rondas por ciclo | aceptada | 2026-12-01 |
+| [20261201-vinculo-de-hallazgos-entre-rondas.md](20261201-vinculo-de-hallazgos-entre-rondas.md) | Vínculo de hallazgos entre rondas por regla y ubicación lógica | aceptada | 2026-12-01 |
+| [20261202-aviso-max-rondas-por-codigo.md](20261202-aviso-max-rondas-por-codigo.md) | Aplicar `max_rondas` por código como aviso | aceptada | 2026-12-02 |
+| [20261202-deteccion-controles-stub.md](20261202-deteccion-controles-stub.md) | Detección de controles stub en `scan` (propuesta, revisión 2; sustituida por el diseño aceptado) | propuesta | 2026-12-02 |
+| [20261202-politica-bloqueo-senales-stub.md](20261202-politica-bloqueo-senales-stub.md) | Política de bloqueo de las señales de control stub (opción b) | aceptada | 2026-12-02 |
+| [20261202-correccion-ids-y-nombres-stb.md](20261202-correccion-ids-y-nombres-stb.md) | Corrección de ids duplicados y nombres de control en las señales STB | aceptada | 2026-12-02 |
+| [20261202-deteccion-controles-stub-aceptada.md](20261202-deteccion-controles-stub-aceptada.md) | Detección de controles stub: diseño aceptado (sustituye a la propuesta; implementada en `STB-001` a `STB-007`) | aceptada | 2026-12-02 |
+| [20261202-confirmacion-juicio-stb-y-rutas-de-prueba.md](20261202-confirmacion-juicio-stb-y-rutas-de-prueba.md) | Confirmación por juicio de los candidatos STB (`STB-007`) y exclusión de rutas de prueba | aceptada | 2026-12-02 |
+| [20261202-fecha-aprobacion-limitacion.md](20261202-fecha-aprobacion-limitacion.md) | Fecha de aprobación de una limitación: ancla y precisión | aceptada (precisa `20261201-limite-limitacion-incumplimiento.md`) | 2026-12-02 |
 | [20261204-solo-lo-subido-al-remoto.md](20261204-solo-lo-subido-al-remoto.md) | Solo se audita lo commiteado y subido al remoto | aceptada | 2026-12-04 |
 | [20261204-lenguaje-no-declarado.md](20261204-lenguaje-no-declarado.md) | Regla TRN-011: lenguaje de programación no declarado | aceptada | 2026-12-04 |
 

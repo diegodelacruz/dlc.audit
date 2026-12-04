@@ -21,7 +21,7 @@ def table_rows(text: str) -> list[list[str]]:
 
 
 class ComplianceDocsTests(unittest.TestCase):
-    files = ("agent-skills", "anthropic", "openai", "google", "plataformas")
+    files = ("agent-skills", "anthropic", "openai", "google", "plataformas", "javascript")
 
     def test_every_file_declares_a_consultation_date(self):
         for name in self.files:
@@ -29,7 +29,7 @@ class ComplianceDocsTests(unittest.TestCase):
             self.assertRegex(text, r"Fecha de consulta: \*\*\d{4}-\d{2}-\d{2}\*\*", name)
 
     def test_requirements_have_unique_ids_and_a_state(self):
-        for name in ("agent-skills", "anthropic", "openai", "google"):
+        for name in ("agent-skills", "anthropic", "openai", "google", "javascript"):
             text = (DOCS / "cumplimiento" / f"{name}.md").read_text(encoding="utf-8")
             ids = []
             for row in table_rows(text):
@@ -42,7 +42,7 @@ class ComplianceDocsTests(unittest.TestCase):
             self.assertEqual(len(ids), len(set(ids)), f"{name}: IDs repetidos")
 
     def test_sources_are_https_urls_with_a_reading_note(self):
-        for name in ("agent-skills", "anthropic", "openai", "google"):
+        for name in ("agent-skills", "anthropic", "openai", "google", "javascript"):
             text = (DOCS / "cumplimiento" / f"{name}.md").read_text(encoding="utf-8")
             section = text.split("## Fuentes consultadas")[1].split("##")[0]
             rows = [r for r in table_rows(section) if r and r[0] != "Fuente"]
@@ -53,7 +53,7 @@ class ComplianceDocsTests(unittest.TestCase):
 
     def test_cross_references_to_requirement_ids_resolve(self):
         known = set()
-        for name in ("agent-skills", "anthropic", "openai", "google"):
+        for name in ("agent-skills", "anthropic", "openai", "google", "javascript"):
             known |= {r[0] for r in table_rows((DOCS / "cumplimiento" / f"{name}.md").read_text(encoding="utf-8"))
                       if re.fullmatch(r"[A-Z]-\d{2}", r[0])}
         for path in (DOCS / "multiplataforma.md", DOCS / "cumplimiento" / "plataformas.md", DOCS / "criterios.md"):

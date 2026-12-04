@@ -1,6 +1,6 @@
 ---
 name: audit-repo
-description: Primera ronda de auditoría independiente de un repositorio a partir de su enlace. Lo clona, lo audita sin modificar su código, publica una rama de auditoría con las observaciones y entrega el informe; el prompt para el agente integrador, solo si el usuario lo pide. Úsala cuando el usuario pida auditar, revisar o evaluar un repositorio (skills, agentes, SQL y PL/SQL, Python, FastAPI, AWS Glue) indicando una URL. Para verificar las correcciones del integrador usa la skill reaudit. Esta skill no corrige código.
+description: Primera ronda de auditoría independiente de un repositorio a partir de su enlace. Lo clona, lo audita sin modificar su código, publica una rama de auditoría con las observaciones y entrega el informe; el prompt para el agente integrador, solo si el usuario lo pide. Úsala cuando el usuario pida auditar, revisar o evaluar un repositorio (skills, agentes, SQL y PL/SQL, Python, FastAPI, AWS Glue, JavaScript, TypeScript, Node.js, Express, NestJS, React, Vue, Angular o Next.js) indicando una URL. Para verificar las correcciones del integrador usa la skill reaudit. Esta skill no corrige código.
 ---
 
 # Auditar un repositorio (ronda 1)
@@ -37,7 +37,7 @@ Entrada: el usuario indica la URL del repositorio y, opcionalmente, una rama o u
 
    Si `scan` termina con `ERROR:` y `No se generaron hallazgos.`, lo auditado no está commiteado o no está en el remoto. Detente e informa al usuario: debe hacer commit y push; después repite desde `fetch`.
 
-3. **Evaluar las reglas de juicio.** Sigue el procedimiento de [evaluacion-juicio.md](references/evaluacion-juicio.md). Si tu plataforma ofrece subagentes, puedes delegar en uno pasándole la ruta del `hallazgos.json` y la del clon, con esas mismas instrucciones (en Claude Code existe el subagente opcional `dlc-auditor`).
+3. **Evaluar las reglas de juicio.** Sigue el procedimiento de [evaluacion-juicio.md](references/evaluacion-juicio.md). Si tu plataforma ofrece subagentes, delega la evaluación en uno (en Claude Code, el subagente `dlc-auditor`) pasándole la ruta del `hallazgos.json` y la del clon, con esas mismas instrucciones. Quien prepara el cierre no evalúa sus propios juicios; si no hay subagentes, evalúa tú y decláralo en `limitations`.
 
 4. **Validar**
 

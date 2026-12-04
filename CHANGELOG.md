@@ -11,7 +11,6 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 - `scan` se detiene sin hallazgos si la carpeta no es git, hay cambios sin commit, no hay remoto o el commit no está en una rama remota (regla 12 de `AGENTS.md`). Decisión `docs/decisiones/20261204-solo-lo-subido-al-remoto.md`; pruebas `test_scan_remoto`; condiciones en el `README.md`.
 - Regla `TRN-011` (determinista, `low`): lenguaje de programación usado que ni el README de la raíz ni un manifiesto declaran. Certeza `verified` sin README e `inferential` con README que no lo nombra. Detector `trn_languages`, pruebas `test_lenguaje_no_declarado`, decisión `docs/decisiones/20261204-lenguaje-no-declarado.md`. El README declara 48 reglas; el demo espera 23; C5 de `docs/criterios.md`: 35 de 48 contrastadas.
 - Simulación de integración: cada hallazgo indica su `origen` (`rama` o `base`). El informe separa los hallazgos de la rama de los heredados de la base.
-
 - `simulate --scan`: audita el árbol combinado `main + rama` y genera el run de la rama (la revisión registrada es la de la rama). Una rama atrasada produce un run informativo que `publish` rechaza. Pruebas `test_integracion_arbol`.
 - Comando `simulate`: integra una rama en otra en un directorio temporal, detecta ramas atrasadas y conflictos, y nunca escribe en el origen. Decisión `docs/decisiones/20261203-exclusion-mutua-y-simulacion.md`.
 - `closure` comprueba que la rama del integrador sigue en la punta declarada (exclusión mutua) y rechaza cierres que declaren una rama de auditoría.
@@ -19,36 +18,51 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 - Reglas `TRN-010` (enlace roto en documentación Markdown, determinista), `SKL-017` (AGENTS.md ausente o CLAUDE.md sin referencia a él, determinista) y `PYT-008` (módulo que mezcla responsabilidades, juicio). Decisión `docs/decisiones/20261203-validacion-estructural-checklist-y-entrega-md.md`.
 - Sección "Checklist para el integrador" en `informe.md`: una casilla por hallazgo.
 - `publish --push` sin permiso de escritura no falla: devuelve `push_error` y el informe se entrega en `.md`.
+- `STB-007` (juicio, `high`): confirmación por juicio de un control stub. Los candidatos deterministas siguen en `low`. Las señales STB excluyen rutas de prueba (patrón común `TEST_PATH_RE`). Corrige falsos positivos: métodos abstractos y de `Protocol`, validadores que lanzan excepciones y llamadas resueltas entre módulos. Decisión `docs/decisiones/20261202-confirmacion-juicio-stb-y-rutas-de-prueba.md`.
+- Reglas `STB-001` a `STB-006` (versión 1.0.0, `rules/transversal.json`) para controles de validación o autorización stub. `STB-001` a `STB-004` son deterministas con severidad `low` y certeza inferencial: no bloquean. `STB-005` y `STB-006` son de juicio. Detectores `stb_*` en `scan`, pruebas en `tests/test_stub_controls.py`. El paso de `low` a `high` tras la confirmación del juicio aún no está implementado.
+- Diseño aceptado de la detección de controles stub (`docs/decisiones/20261202-deteccion-controles-stub-aceptada.md`): STB-005 y STB-006 solo como juicio, reglas en `rules/transversal.json`, una lista de nombres común. Sin implementar.
+- Política de bloqueo de las señales de control stub (opción b, `docs/decisiones/20261202-politica-bloqueo-senales-stub.md`): las señales sin confirmar quedan en `low`; `high` o `medium` solo con confirmación del juicio. Sin cambios en el código.
+- Revisión 2 de la propuesta de controles stub: corrige que un hallazgo `inferential` sí bloquea la aprobación según `is_blocking`, precisa las señales S4 y S5 y añade criterios de aceptación. Sigue sin reglas nuevas.
+- `closure`: la fecha de aprobación de una limitación pasa a fecha y hora UTC (`AAAA-MM-DDThh:mm:ssZ`). Se compara con `started_at` de la ronda que evalúa el cierre, sin importar en qué ronda se originó el hallazgo ni en cuál se aprobó. Una fecha sin hora se rechaza. Decisión `docs/decisiones/20261202-fecha-aprobacion-limitacion.md`. Pruebas en `tests/test_limitaciones.py`.
+- Propuesta de detección de controles stub (`docs/decisiones/20261202-deteccion-controles-stub.md`, estado `propuesta`): señales deterministas candidatas y reglas `STB-*` candidatas con su método. No añade reglas.
+- `max_rondas` aplicado por código (decisión `docs/decisiones/20261202-aviso-max-rondas-por-codigo.md`): `profiles/default.json` 1.6.0 declara `max_rondas` = 3. `render` y `closure --new-run` emiten `AVISO` cuando la ronda supera el máximo, sin bloquear. Pruebas en `tests/test_max_rondas.py`.
+- `docs/protocolo.md`: sección "Límite de rondas" con el parámetro `max_rondas` (valor 3, decisión `docs/decisiones/20261201-maximo-de-rondas.md`) y los criterios de cierre cuando se aceptan limitaciones; referenciada desde `docs/alcance.md`.
+- `docs/cobertura.md`: tabla de las 58 reglas con dominio, detector o método y pruebas que las cubren. `tests/test_cobertura.py` verifica que cada regla de `rules/*.json` aparece en la tabla con su dominio y método correctos, que las pruebas citadas existen, que las reglas de juicio quedan `pending` y cubre el detector de `SQL-011`, que no tenía prueba.
+- Límite entre limitación e incumplimiento (decisión `docs/decisiones/20261201-limite-limitacion-incumplimiento.md`, sección en `docs/protocolo.md`): `closure` rechaza un `fixed` con `control_state` `stub` o `absent`, y una `limitation` que no sea de funcionalidad, sin `approved_by` o sin `approved_at`; `cross_check` rechaza una aprobación no anterior al inicio de la ronda. Pruebas en `tests/test_limitaciones.py`.
+- Dominios JavaScript, TypeScript, Node.js y frameworks de front-end (decisión `docs/decisiones/20261201-dominios-javascript-node-frontend.md`):
+  - `rules/javascript.json` (`JSS-001` a `JSS-006`), `rules/node.json` (`NOD-001` a `NOD-003`) y `rules/frontend.json` (`REA-001`, `REA-002`, `VUE-001`, `NG-001`, `NXT-001`): 14 reglas, 9 deterministas y 5 de juicio.
+  - `scan`: detectores `js_*`, `node_cors`, `react_dangerous_html`, `vue_v_html` y `angular_bypass`; dominios de framework a partir de las dependencias de cada `package.json`.
+  - `docs/cumplimiento/javascript.md`: fuentes oficiales consultadas el 2026-12-01 (OWASP, Node.js, npm, MDN, React, Vue, Angular, Next.js) con citas literales. Lo no verificado se marca **[No verificado]**.
+  - Perfil `default` 1.5.0 con los tres catálogos y convenciones de prompt para JavaScript. Pruebas en `tests/test_javascript.py`.
+- Perfil `default` 1.4.0: excepciones aceptadas `EXC-002` (SKL-015, 31 rutas exactas de uso solo en Claude Code) y `EXC-003` (SQL-004, un script ya ejecutado), ambas por rutas exactas. Prueba `ProfileExceptionsTests` sobre la forma de las excepciones del perfil.
+- Perfil `default` 1.3.0: clave `accepted_exceptions` para declarar excepciones aceptadas por el usuario (regla, objetivo, globs, motivo, aprobador y vigencia). `scan` no informa esos hallazgos en rondas futuras y los declara en `limitations` y `coverage.accepted_exceptions`. Primera excepción: `EXC-001` (archivos zip de más de 1 MB, regla `TRN-007`, acotada por rutas de fixtures y upstreams vendorizados).
 
 ### Cambiado
 
+- Integración de la línea `claude/auditorias-js-frontend-backend` (JavaScript, reglas STB, `max_rondas`, limitaciones, cobertura) con la línea de `main` (validación estructural, exclusión mutua, `origen`, TRN-011). Catálogo de 69 reglas; C5 de `docs/criterios.md`: 46 de 69 contrastadas; filas de cobertura para `TRN-010`, `TRN-011`, `SKL-017` y `PYT-008`; el índice de decisiones ya no dice "sin implementar" en las decisiones STB. Secciones de `[Unreleased]` unificadas sin cambiar su contenido.
 - Decisión `20261203-exclusion-mutua-y-simulacion.md`: las consecuencias reflejan que la clasificación por `origen` está implementada y anotan el paso de TRN-010, SKL-017 y PYT-008 a `low` (1.1.0).
 - `docs/protocolo.md`: el auditor puede sugerir una copia o un fork de una rama con observaciones que deba conservarse; el usuario decide y el auditor nunca borra ramas por su cuenta.
 - Entrega por defecto: la auditoría entrega solo el informe; el prompt del integrador se entrega cuando el usuario lo pide (`AGENTS.md` 1.9, `docs/protocolo.md`, `README.md`, skills `audit-repo` y `reaudit`, indicación del prompt de cierre). `render` lo sigue generando. Las skills ya no nombran una herramienta propietaria para enviar archivos.
 - Alineación de decisiones (2026-12-04): el integrador trabaja sobre la rama auditada salvo que el usuario indique otra (`docs/protocolo.md`, plantilla del prompt del integrador, `AGENTS.md` regla 2); el ciclo se repite cuando el usuario lo decide; el criterio C2 refleja que el auditor no necesita credenciales para auditar; los riesgos del protocolo describen la entrega en `.md`; `simulate` con rama atrasada no genera ningún run (documentado).
 - `informe.md`: cada hallazgo incluye el criterio de aceptación de su regla, para que el informe baste aunque la rama de auditoría no se publique.
 - TRN-010, SKL-017 y PYT-008 pasan a severidad `low` (versión 1.1.0): son observaciones no bloqueantes hasta validarlas contra repositorios reales.
-
 - Alcance: validación estructural, de estándares y de seguridad estática. El auditor no evalúa funcionamiento (regla 11 de `AGENTS.md`, versión 1.7).
 - La plantilla del integrador explica cómo se marca el checklist en el cierre.
 - El demo y las pruebas de skills incluyen `AGENTS.md` donde aplica; el README declara 47 reglas.
-
-### Corregido
-
-- `scan`: `mask_sql` vaciaba las cadenas con espacios, de modo que una cadena al inicio o al final de línea producía falsos positivos de `SQL-001` (sangría con espacios) y `SQL-003` (coma al final). Ahora el contenido de las cadenas se sustituye por guiones bajos y se conservan sus comillas, para que una cadena pegada a una palabra (`immediate'...'`) no funda ambos tokens ni oculte la detección de `SQL-006`. Prueba `MaskedLiteralsTests`.
-- TRN-007: el detector `large_files` emitía evidencia `absence` sobre un archivo existente y el validador la rechazaba. Ahora emite el tipo `file_size` (`path`, `size_bytes`, `note`), que `validate` comprueba contra el tamaño real. Los ids de TRN-007 cambian respecto a versiones anteriores. La regla conserva su versión (solo cambia el formato de evidencia).
-- `closure`: acepta `file` como alias de `path` en `out_of_scope_changes` (aviso informativo) y avisa, sin fallar, de entradas mal formadas o sin `reason`. Se acabaron los avisos falsos de deriva.
-
-### Añadido
-
-- Perfil `default` 1.4.0: excepciones aceptadas `EXC-002` (SKL-015, 31 rutas exactas de uso solo en Claude Code) y `EXC-003` (SQL-004, un script ya ejecutado), ambas por rutas exactas. Prueba `ProfileExceptionsTests` sobre la forma de las excepciones del perfil.
-- Perfil `default` 1.3.0: clave `accepted_exceptions` para declarar excepciones aceptadas por el usuario (regla, objetivo, globs, motivo, aprobador y vigencia). `scan` no informa esos hallazgos en rondas futuras y los declara en `limitations` y `coverage.accepted_exceptions`. Primera excepción: `EXC-001` (archivos zip de más de 1 MB, regla `TRN-007`, acotada por rutas de fixtures y upstreams vendorizados).
-
-### Cambiado
-
+- `JSS-003` pasa a severidad `low` y versión 1.1.0 (reduce el ruido de los rangos de versión habituales en npm). Los hallazgos nuevos llevan `rule_version` 1.1.0. Casos positivos y negativos adicionales para los detectores `js_*`, `node_cors`, `react_dangerous_html`, `vue_v_html` y `angular_bypass` en `tests/test_javascript.py`.
+- Skills: las reglas de juicio se evalúan mediante el subagente independiente `dlc-auditor` cuando la plataforma lo ofrece, y quien prepara el cierre no evalúa sus propios juicios (`skills/audit-repo/references/evaluacion-juicio.md`, `audit-repo` y `reaudit`). Copias regeneradas con `skills sync`.
 - El prompt de cierre muestra la forma `{"path": ..., "reason": ...}` de `out_of_scope_changes` y la añade a las reglas del cierre.
 - `docs/contrato-salida.md`: documenta `file_size`, `size_bytes` y la forma de `out_of_scope_changes[]`.
 - Decisión `docs/decisiones/20261127-evidencia-file-size-y-forma-out-of-scope.md`.
+
+### Corregido
+
+- Señales `STB` (decisión `docs/decisiones/20261202-correccion-ids-y-nombres-stb.md`): las funciones de control idénticas en un archivo se agrupan en un hallazgo (antes producían ids duplicados que `validate` rechazaba); el prefijo de nombre respeta el límite de palabra (`author` o `checkpoint` ya no cuentan); `while True` ya no se marca como condición constante. `STB-001` a `STB-004` pasan a 1.0.1. Pruebas en `tests/test_stub_controls.py`.
+- Comparación entre rondas (decisión `docs/decisiones/20261201-vinculo-de-hallazgos-entre-rondas.md`): `render._delta` y `closure.cross_check` vinculaban por `id`, que depende del texto citado, y un mismo hallazgo con otra cita aparecía como nuevo y como resuelto. Ahora se vinculan por id y, si no coincide, por regla, tipo de evidencia y ruta (`common.match_findings`). Un `partial` del cierre se muestra como persistente. `cross_check` acepta el baseline (opcional) y `closure-check.json` incluye `statuses`. Pruebas en `tests/test_comparacion.py`.
+- `TRN-006` (pruebas y CI) no se aplicaba a repositorios JavaScript, así que un proyecto sin pruebas no recibía el hallazgo. Ahora aplica también a `javascript` (versión 1.1.0) y reconoce pruebas `*.test.js`, `*.spec.ts` y `__tests__/`. Pruebas en `tests/test_javascript.py`.
+- `scan`: `mask_sql` vaciaba las cadenas con espacios, de modo que una cadena al inicio o al final de línea producía falsos positivos de `SQL-001` (sangría con espacios) y `SQL-003` (coma al final). Ahora el contenido de las cadenas se sustituye por guiones bajos y se conservan sus comillas, para que una cadena pegada a una palabra (`immediate'...'`) no funda ambos tokens ni oculte la detección de `SQL-006`. Prueba `MaskedLiteralsTests`.
+- TRN-007: el detector `large_files` emitía evidencia `absence` sobre un archivo existente y el validador la rechazaba. Ahora emite el tipo `file_size` (`path`, `size_bytes`, `note`), que `validate` comprueba contra el tamaño real. Los ids de TRN-007 cambian respecto a versiones anteriores. La regla conserva su versión (solo cambia el formato de evidencia).
+- `closure`: acepta `file` como alias de `path` en `out_of_scope_changes` (aviso informativo) y avisa, sin fallar, de entradas mal formadas o sin `reason`. Se acabaron los avisos falsos de deriva.
 
 ## [0.8.2] - 2026-11-26
 

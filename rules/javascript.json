@@ -1,0 +1,139 @@
+{
+  "catalog": "javascript",
+  "rules": [
+    {
+      "id": "JSS-001",
+      "version": "1.0.0",
+      "domain": "javascript",
+      "applies_to": [
+        "javascript"
+      ],
+      "title": "Ejecución dinámica de código con cadenas",
+      "description": "eval, new Function o setTimeout/setInterval con una cadena ejecutan texto como código. Si parte de ese texto llega de un usuario o de otra fuente externa, permite ejecutar código arbitrario.",
+      "severity": "high",
+      "effort": "M",
+      "method": "deterministic",
+      "detector": "js_dynamic_exec",
+      "remediation": "Sustituir la ejecución dinámica por lógica explícita (tabla de acciones, JSON.parse para datos) y eliminar cualquier construcción que reciba texto de entrada.",
+      "acceptance": "El código no ejecuta cadenas con eval, new Function ni temporizadores con cadena.",
+      "valid_from": "2026-12-01",
+      "valid_to": null,
+      "source": "docs/cumplimiento/javascript.md (J-01)",
+      "source_verified": true,
+      "requirements": [
+        "J-01"
+      ]
+    },
+    {
+      "id": "JSS-002",
+      "version": "1.0.0",
+      "domain": "javascript",
+      "applies_to": [
+        "javascript"
+      ],
+      "title": "Comandos del shell construidos con entrada variable",
+      "description": "exec o execSync reciben una cadena armada con variables, plantillas o concatenación, o se usa shell: true. Cualquier metacarácter de shell en la entrada permite ejecutar comandos arbitrarios.",
+      "severity": "high",
+      "effort": "M",
+      "method": "deterministic",
+      "detector": "js_shell_injection",
+      "remediation": "Usar execFile o spawn sin shell y pasar los argumentos en un arreglo; validar cada argumento contra una lista permitida.",
+      "acceptance": "Ningún comando del sistema se construye con texto variable ni se ejecuta con shell: true.",
+      "valid_from": "2026-12-01",
+      "valid_to": null,
+      "source": "docs/cumplimiento/javascript.md (J-02)",
+      "source_verified": true,
+      "requirements": [
+        "J-02"
+      ]
+    },
+    {
+      "id": "JSS-003",
+      "version": "1.1.0",
+      "domain": "javascript",
+      "applies_to": [
+        "javascript"
+      ],
+      "title": "Dependencias con rango de versión o sin archivo de bloqueo",
+      "description": "Un package.json con rangos (^, ~, *, latest) o sin package-lock.json, yarn.lock, pnpm-lock.yaml o npm-shrinkwrap.json hace que cada instalación pueda resolver versiones distintas, con riesgo de reproducibilidad y de cambios no revisados.",
+      "severity": "low",
+      "effort": "S",
+      "method": "deterministic",
+      "detector": "js_deps",
+      "remediation": "Confirmar el archivo de bloqueo en el repositorio, instalar con npm ci en la integración y actualizar versiones de forma controlada.",
+      "acceptance": "Cada package.json tiene un archivo de bloqueo versionado y las dependencias directas se revisan al actualizarse.",
+      "valid_from": "2026-12-01",
+      "valid_to": null,
+      "source": "docs/cumplimiento/javascript.md (J-03)",
+      "source_verified": true,
+      "requirements": [
+        "J-03"
+      ]
+    },
+    {
+      "id": "JSS-004",
+      "version": "1.0.0",
+      "domain": "javascript",
+      "applies_to": [
+        "javascript"
+      ],
+      "title": "Math.random usado para tokens, claves o identificadores de sesión",
+      "description": "Math.random no es criptográficamente seguro. Si genera tokens, contraseñas temporales, nonce, sal o identificadores de sesión, un atacante puede predecir sus valores.",
+      "severity": "medium",
+      "effort": "S",
+      "method": "deterministic",
+      "detector": "js_weak_random",
+      "remediation": "Usar crypto.randomBytes o crypto.getRandomValues (Web Crypto API) para cualquier valor relacionado con seguridad.",
+      "acceptance": "Los valores de seguridad se generan con una fuente criptográfica; Math.random queda solo para usos no relacionados con seguridad.",
+      "valid_from": "2026-12-01",
+      "valid_to": null,
+      "source": "docs/cumplimiento/javascript.md (J-04)",
+      "source_verified": true,
+      "requirements": [
+        "J-04"
+      ]
+    },
+    {
+      "id": "JSS-005",
+      "version": "1.0.0",
+      "domain": "javascript",
+      "applies_to": [
+        "javascript"
+      ],
+      "title": "Secretos declarados con prefijo de variable pública",
+      "description": "Las variables con prefijo NEXT_PUBLIC_, VITE_, REACT_APP_, VUE_APP_ o NG_APP_ se incluyen en el código que descarga el navegador. Si su nombre indica un secreto (SECRET, PASSWORD, TOKEN, API_KEY, PRIVATE_KEY), el valor queda expuesto a cualquiera.",
+      "severity": "high",
+      "effort": "S",
+      "method": "deterministic",
+      "detector": "js_public_env_secret",
+      "remediation": "Quitar el prefijo público, mover el uso del secreto al servidor y rotar el valor si ya se publicó.",
+      "acceptance": "Ningún secreto se declara con un prefijo que lo incluya en el cliente.",
+      "valid_from": "2026-12-01",
+      "valid_to": null,
+      "source": "docs/cumplimiento/javascript.md (X-01)",
+      "source_verified": true,
+      "requirements": [
+        "X-01"
+      ]
+    },
+    {
+      "id": "JSS-006",
+      "version": "1.0.0",
+      "domain": "javascript",
+      "applies_to": [
+        "javascript"
+      ],
+      "title": "Errores capturados y silenciados",
+      "description": "Un catch vacío, una promesa sin manejo de error o un manejador que solo registra y continúa pueden ocultar fallos de autorización, de validación o de integridad de datos.",
+      "severity": "medium",
+      "effort": "M",
+      "method": "judgment",
+      "remediation": "Propagar el error, responder con un código de estado explícito o registrar el contexto y tratarlo como fallo.",
+      "acceptance": "Cada error capturado se propaga, se responde o se trata de forma explícita; ninguna excepción de seguridad se silencia.",
+      "valid_from": "2026-12-01",
+      "valid_to": null,
+      "source": "Buenas practicas de manejo de errores [No verificado]",
+      "source_verified": false
+    }
+  ]
+}
