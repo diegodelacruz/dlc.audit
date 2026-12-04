@@ -115,7 +115,7 @@ El auditor **no hace** el merge: no modifica nada del repositorio auditado.
 | Detalle completo | En la rama `audit/<run_id>` (evidencia, qué hacer, criterios de aceptación) | Se comprueba contra el repositorio |
 | Conversación | Indicada en la cabecera: `MISMA` o `NUEVA` | Indicada en la cabecera: `MISMA` o `NUEVA` |
 
-Ambos son **autosuficientes**: funcionan en la misma conversación o en una nueva. La cabecera `CONVERSACIÓN` indica cuál usar y por qué. El valor por defecto se define en `profiles/default.json`, clave `handoff`.
+Ambos son **autosuficientes**: funcionan en la misma conversación o en una nueva. Son **inmutables**: el usuario los copia y pega sin editarlos, así que no contienen marcadores que deba completar. El prompt de revisión completa (`python -m dlc_audit revision <baseline.json>`) se genera desde el baseline y falla si falta la URL o la rama. La cabecera `CONVERSACIÓN` indica cuál usar y por qué. El valor por defecto se define en `profiles/default.json`, clave `handoff`.
 
 Requisito para el auditor en conversación nueva: abrir la sesión en el repositorio `dlc.audit`, donde están las skills.
 

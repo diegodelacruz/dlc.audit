@@ -136,6 +136,7 @@ python -m dlc_audit scan <ruta-clon> --ref <rama> --baseline <baseline.json>
 python -m dlc_audit cleanup <final.json> --repo <ruta-clon>            # simulación
 python -m dlc_audit cleanup <final.json> --repo <ruta-clon> --delete   # borra audit/*; no guarda registros
 python -m dlc_audit merge-prompt <final.json> --repo <ruta-clon>       # solo si aceptas
+python -m dlc_audit revision <baseline.json>                           # prompt inmutable para una auditoría completa (sin huecos)
 python -m dlc_audit purge <nombre-repo>                                 # último paso: borra archivos de trabajo
 # skills
 python -m dlc_audit skills check                                        # portabilidad y sincronía
@@ -171,7 +172,7 @@ docs/decisiones/         registro de decisiones de diseño, con índice
 rules/                   catálogos de reglas (JSON, versionados)
 profiles/                perfiles: catálogos, severidades, convenciones de prompts
 templates/               plantillas de informe y de prompts (integrador, cambio y merge)
-dlc_audit/               CLI: scan, validate, render, fetch, publish, closure, cleanup, merge-prompt, purge, workdir, skills, demo; `requisitos.py` carga los requisitos oficiales (Python, solo biblioteca estándar)
+dlc_audit/               CLI: scan, validate, render, fetch, publish, closure, cleanup, merge-prompt, revision, purge, workdir, skills, demo; `requisitos.py` carga los requisitos oficiales (Python, solo biblioteca estándar)
 skills/                  fuente única de las skills portables (audit-repo, reaudit)
 .claude/skills/          copia generada para Claude Code (no editar)
 .agents/skills/          copia generada para Codex y Antigravity (no editar)

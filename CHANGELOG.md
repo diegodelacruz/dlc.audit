@@ -6,6 +6,8 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Cambiado
 
+- Los prompts que el usuario pega son inmutables (`AGENTS.md` regla 10, v1.10): sin marcadores ni datos por completar. Decisión `docs/decisiones/20261204-prompts-inmutables.md`.
+- Nuevo comando `revision`: genera el prompt de auditoría completa desde un baseline, con todos sus hallazgos. Falla si falta la URL o la rama. Plantilla `templates/prompt-revision.md.tmpl`; pruebas en `tests/test_roles_prompts.py`.
 - El prompt del integrador (`templates/prompt-integrador.md.tmpl`) ya no contiene instrucciones de auditor. La sección "Prompt de cierre para el auditor" solo trae datos y el JSON prellenado; el paso 6 pide al integrador generarlo. Decisión `docs/decisiones/20261204-prompt-cierre-sin-rol-auditor.md`; prueba `tests/test_roles_prompts.py`.
 
 ### Añadido

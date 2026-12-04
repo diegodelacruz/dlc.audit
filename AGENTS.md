@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Reglas para agentes que modifiquen u operen este repositorio. Versión 1.9.
+Reglas para agentes que modifiquen u operen este repositorio. Versión 1.10.
 
 ## 1. Propósito
 
@@ -23,7 +23,7 @@ Reglas para agentes que modifiquen u operen este repositorio. Versión 1.9.
 7. **El cierre del integrador es una declaración, no una prueba.** Se verifica con `closure` y con una auditoría completa nueva; nunca se acepta solo lo declarado.
 8. **No inventar reglas.** Solo se aplican reglas vigentes de `rules/` en el perfil. Un criterio nuevo se propone como cambio al catálogo.
 9. **Declarar cobertura y límites.** Lo no revisado se registra en `limitations`.
-10. **Los prompts salen de `render`**, no se redactan a mano. Se entregan completos y sin modificar, con su indicación `CONVERSACIÓN: MISMA|NUEVA`.
+10. **Los prompts salen de `render`**, no se redactan a mano. Se entregan completos y sin modificar, con su indicación `CONVERSACIÓN: MISMA|NUEVA`. Un prompt que el usuario copia y pega es **inmutable**: no contiene marcadores `<...>` ni datos que el usuario deba completar. Si falta un dato, el auditor lo pregunta antes de generarlo, y `render` y `revision` fallan en lugar de entregar un hueco. Solo la plantilla de cierre del prompt del integrador tiene huecos, y los rellena el integrador, no el usuario.
 11. **Solo validación estructural, de estándares y de seguridad estática.** No se evalúa si el repositorio funciona: no se ejecuta su código ni sus pruebas, y no se conecta a servidores, bases de datos ni APIs. Un hallazgo solo se registra si se ve en el código, nunca porque no se pudo probar. El tamaño de un archivo no es un hallazgo por sí mismo. Si `publish --push` no puede escribir en el repositorio auditado, se entrega `informe.md` como archivo descargable, y `prompt-integrador.md` también cuando el usuario lo pide (decisión `20261203-validacion-estructural-checklist-y-entrega-md.md`).
 12. **Exclusión mutua.** Mientras una rama está en auditoría, nadie la modifica; mientras el integrador trabaja en una rama, esa rama no se audita. El cierre declara la punta exacta (`head_revision`) y `closure` la compara con la punta actual de la rama en el remoto: si cambió, el cierre se rechaza. Solo se audita lo commiteado y presente en el remoto: `scan` se detiene sin hallazgos si hay cambios sin commit, si no hay remoto o si el commit no está en una rama remota. Antes de auditar una rama que va a `main`, se comprueba con `simulate` que no está atrasada y que se integra sin conflictos; la aprobación vale mientras el resultado de `main + rama` no cambie.
 

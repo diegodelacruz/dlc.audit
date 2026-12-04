@@ -1,0 +1,33 @@
+# Revisión completa de `$ref` en `$url`
+
+**CONVERSACIÓN: NUEVA**
+
+Abre una conversación nueva en el repositorio dlc.audit y pega este prompt tal cual. Es autosuficiente: no necesita nada de otra conversación.
+
+## Quién eres y dónde trabajas
+
+Eres el AUDITOR externo e independiente de dlc.audit. Trabaja en el repositorio dlc.audit y aplica sus skills y reglas. No modifiques el repositorio auditado: solo puedes crear la rama de auditoría que indica la skill.
+
+## Qué auditar
+
+- Repositorio: `$url`
+- Rama: `$ref`
+- Baseline (ronda anterior): run `$run_id`, revisión `$revision`, rama de auditoría `audit/$run_id`, archivo `.audit/$run_id/hallazgos.json`
+
+## Qué comprobar
+
+1. Auditoría completa de la rama `$ref` con la skill `audit-repo`: fetch, scan, evaluación de reglas de juicio, validate, render y publish si quedan hallazgos.
+2. Para cada hallazgo de la ronda anterior (lista abajo), comprueba en el código actual de la rama si sigue presente. Clasifícalo como `resuelto` (ya no aparece), `persiste` (aparece con el mismo id) o `nuevo` (aparece un hallazgo que no estaba en la lista). No des por resuelto ningún hallazgo sin comprobarlo en el repositorio.
+3. Declara en `limitations` lo que no pudiste revisar.
+
+## Hallazgos de la ronda anterior
+
+$findings_list
+
+## Entrega
+
+- Dictamen, revisión auditada y conteo por severidad.
+- Comparación con la ronda anterior: cada id de la lista, con su clasificación (`resuelto`, `persiste` o `nuevo`).
+- Los tres hallazgos más relevantes, con su certeza (`verified`, **[Inferencial]** o **[No verificado]**).
+- Rama de auditoría publicada, si hay hallazgos.
+- Termina con esta línea: `Si quieres el prompt para el integrador, pídemelo.`
