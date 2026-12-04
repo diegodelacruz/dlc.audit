@@ -31,6 +31,7 @@ Una decisión de diseño por archivo, con nombre `AAAAMMDD-slug.md`, un `Estado:
 | [20261202-correccion-ids-y-nombres-stb.md](20261202-correccion-ids-y-nombres-stb.md) | Corrección de ids duplicados y nombres de control en las señales STB | aceptada | 2026-12-02 |
 | [20261202-deteccion-controles-stub-aceptada.md](20261202-deteccion-controles-stub-aceptada.md) | Detección de controles stub: diseño aceptado (sustituye a la propuesta; implementada en `STB-001` a `STB-007`) | aceptada | 2026-12-02 |
 | [20261202-confirmacion-juicio-stb-y-rutas-de-prueba.md](20261202-confirmacion-juicio-stb-y-rutas-de-prueba.md) | Confirmación por juicio de los candidatos STB (`STB-007`) y exclusión de rutas de prueba | aceptada | 2026-12-02 |
+| [20261202-stb-003-aceptado-como-limite.md](20261202-stb-003-aceptado-como-limite.md) | STB-003 se acepta como límite conocido | aceptada | 2026-12-02 |
 | [20261202-fecha-aprobacion-limitacion.md](20261202-fecha-aprobacion-limitacion.md) | Fecha de aprobación de una limitación: ancla y precisión | aceptada (precisa `20261201-limite-limitacion-incumplimiento.md`) | 2026-12-02 |
 | [20261204-solo-lo-subido-al-remoto.md](20261204-solo-lo-subido-al-remoto.md) | Solo se audita lo commiteado y subido al remoto | aceptada | 2026-12-04 |
 | [20261204-lenguaje-no-declarado.md](20261204-lenguaje-no-declarado.md) | Regla TRN-011: lenguaje de programación no declarado | aceptada | 2026-12-04 |

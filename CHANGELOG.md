@@ -6,6 +6,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- Decisión `docs/decisiones/20261202-stb-003-aceptado-como-limite.md`: STB-003 se mantiene en `low`, inferencial, sin bloqueo ni análisis de flujo; se reevalúa tras la auditoría real pendiente.
 - `TRN-011` 1.1.0: la lista de lenguajes pasa del código al catálogo (`params.languages`), actualizable sin tocar `scan.py`. Campo `params` documentado en `docs/contrato-salida.md`; condiciones y tabla de lenguajes en el `README.md`, con prueba de coincidencia.
 - `render --sin-rama`: variante del prompt del integrador que remite a `informe.md` entregado como archivo cuando la rama de auditoría no se publicó. `publish --push` la genera automáticamente si el push falla. Skills `audit-repo` y `reaudit` (baseline desde el directorio temporal) y `docs/protocolo.md`.
 - `scan` se detiene sin hallazgos si la carpeta no es git, hay cambios sin commit, no hay remoto o el commit no está en una rama remota (regla 12 de `AGENTS.md`). Decisión `docs/decisiones/20261204-solo-lo-subido-al-remoto.md`; pruebas `test_scan_remoto`; condiciones en el `README.md`.
