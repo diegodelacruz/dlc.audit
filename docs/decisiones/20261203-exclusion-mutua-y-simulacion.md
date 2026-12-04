@@ -25,5 +25,6 @@ Las ramas cambian durante la auditoría. Sin exclusión mutua y sin comprobar la
 ## Consecuencias
 
 - `closure` consulta el remoto (`git ls-remote`). Sin remoto accesible, la comprobación de punta no se puede hacer y debe quedar como limitación del informe.
-- La simulación audita el resultado de la integración solo en su pre-chequeo. Auditar el árbol combinado completo, con clasificación de hallazgos por origen (B o main), queda pendiente.
-- Un hallazgo que solo exista en código de `main` no se puede corregir desde `B`; el informe debe distinguirlo cuando se implemente la clasificación.
+- Implementado: `simulate --scan` audita el árbol combinado `main + B` y cada hallazgo indica su `origen`: `rama` (archivo que `B` modifica) o `base` (heredado de `main`). Los de `base` son informativos: no bloquean el dictamen, no van a los prompts de corrección ni a la checklist, y el informe los muestra en una sección aparte (`dlc_audit/common.py`, `dlc_audit/__main__.py`, `dlc_audit/render.py`, `docs/contrato-salida.md`).
+- Un hallazgo que solo exista en código de `main` no se puede corregir desde `B`; por eso se clasifica como `base` y no se exige al integrador.
+- Nota (2026-12-03): las reglas nuevas `TRN-010`, `SKL-017` y `PYT-008` pasaron a severidad `low` (versión 1.1.0): son observaciones no bloqueantes hasta validarlas contra repositorios reales (`CHANGELOG.md`).
