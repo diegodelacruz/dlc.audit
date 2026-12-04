@@ -35,6 +35,7 @@ Una decisión de diseño por archivo, con nombre `AAAAMMDD-slug.md`, un `Estado:
 | [20261202-fecha-aprobacion-limitacion.md](20261202-fecha-aprobacion-limitacion.md) | Fecha de aprobación de una limitación: ancla y precisión | aceptada (precisa `20261201-limite-limitacion-incumplimiento.md`) | 2026-12-02 |
 | [20261204-solo-lo-subido-al-remoto.md](20261204-solo-lo-subido-al-remoto.md) | Solo se audita lo commiteado y subido al remoto | aceptada | 2026-12-04 |
 | [20261204-lenguaje-no-declarado.md](20261204-lenguaje-no-declarado.md) | Regla TRN-011: lenguaje de programación no declarado | aceptada | 2026-12-04 |
+| [20261204-prompt-cierre-sin-rol-auditor.md](20261204-prompt-cierre-sin-rol-auditor.md) | El prompt del integrador no contiene instrucciones de auditor | aceptada | 2026-12-04 |
 
 ## No portada
 

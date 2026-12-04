@@ -4,6 +4,10 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Unreleased]
 
+### Cambiado
+
+- El prompt del integrador (`templates/prompt-integrador.md.tmpl`) ya no contiene instrucciones de auditor. La sección "Prompt de cierre para el auditor" solo trae datos y el JSON prellenado; el paso 6 pide al integrador generarlo. Decisión `docs/decisiones/20261204-prompt-cierre-sin-rol-auditor.md`; prueba `tests/test_roles_prompts.py`.
+
 ### Añadido
 
 - Decisión `docs/decisiones/20261202-stb-003-aceptado-como-limite.md`: STB-003 se mantiene en `low`, inferencial, sin bloqueo ni análisis de flujo; se reevalúa tras la auditoría real pendiente.

@@ -111,7 +111,7 @@ El auditor **no hace** el merge: no modifica nada del repositorio auditado.
 | Generado por | `render` en el auditor | El propio integrador, a partir de la plantilla incluida en A |
 | Archivo | `.audit/<run_id>/prompt-integrador.md` | Se entrega en el chat |
 | Cuándo se entrega | Solo si el usuario lo solicita; por defecto se entrega el informe | Al terminar la corrección |
-| Contenido | Dictamen, tabla de hallazgos, pasos, plantilla de cierre prellenada con un id por hallazgo | Datos del repositorio y baseline, resumen, JSON de cierre (estado, commits, archivos, verificación por hallazgo) |
+| Contenido | Solo instrucciones del integrador: dictamen, tabla de hallazgos, pasos y plantilla de cierre prellenada con un id por hallazgo | Solo datos: repositorio, rama, baseline, resumen del integrador y JSON de cierre (estado, commits, archivos, verificación por hallazgo). Sin instrucciones de rol: las aplica la skill `reaudit` del auditor |
 | Detalle completo | En la rama `audit/<run_id>` (evidencia, qué hacer, criterios de aceptación) | Se comprueba contra el repositorio |
 | Conversación | Indicada en la cabecera: `MISMA` o `NUEVA` | Indicada en la cabecera: `MISMA` o `NUEVA` |
 
