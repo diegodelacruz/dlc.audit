@@ -121,6 +121,26 @@ def git_info(path: Path) -> dict:
     return {"revision": revision or "no-git", "dirty": bool(status)}
 
 
+def remote_errors(path: Path) -> list[str]:
+    """Regla 12: solo se audita lo commiteado y presente en el remoto. Lista vacía si se puede auditar.
+
+    La presencia en el remoto se comprueba con las referencias remotas del clon (sin red): el commit
+    debe estar contenido en alguna rama remota conocida. `fetch` deja esas referencias al día."""
+    if _git(path, "rev-parse", "--is-inside-work-tree") != "true":
+        return [f"{path} no es un repositorio git: el auditor solo audita lo que está en el remoto. "
+                "Use `fetch <url>` y audite el clon."]
+    errors = []
+    if _git(path, "status", "--porcelain"):
+        errors.append("Hay cambios sin commit. Haga commit y push al remoto; el auditor solo audita lo commiteado "
+                      "y subido.")
+    if not _git(path, "remote"):
+        errors.append("El repositorio no tiene remoto. Súbalo (por ejemplo a GitHub) y audítelo con `fetch <url>`.")
+    elif not _git(path, "branch", "-r", "--contains", "HEAD"):
+        errors.append("El commit actual no está en ninguna rama remota conocida. Haga push y vuelva a ejecutar "
+                      "`fetch <url>`.")
+    return errors
+
+
 def sanitize_url(url: str) -> str:
     """Quita credenciales incrustadas (https://usuario:token@host/...) antes de registrar una URL."""
     return re.sub(r"^([a-z][a-z0-9+.-]*://)[^/@\s]+@", r"\1", url.strip(), flags=re.I)

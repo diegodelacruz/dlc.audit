@@ -10,7 +10,7 @@ from pathlib import Path
 
 from .closure import check_closure, cross_check
 from .demo import build_demo
-from .common import PolicyError, ensure_outside_repo, load_json, save_json, utc_now, workdir
+from .common import PolicyError, ensure_outside_repo, remote_errors, load_json, save_json, utc_now, workdir
 from .gitops import GitError, _run, cleanup, default_branch, fetch, publish, simulate_integration
 from .render import render_integrator_prompt, render_merge_prompt, render_prompts, render_report
 from .scan import run_scan
@@ -19,6 +19,12 @@ from .validate import validate_run
 
 
 def cmd_scan(args: argparse.Namespace) -> int:
+    problems = remote_errors(Path(args.target))
+    if problems:
+        for p in problems:
+            print(f"ERROR: {p}")
+        print("No se generaron hallazgos.")
+        return 1
     baseline = load_json(Path(args.baseline)) if args.baseline else None
     run = run_scan(Path(args.target), args.profile, ref=args.ref, baseline=baseline)
     out = Path(args.out) if args.out else workdir() / "runs" / run["target"]["name"] / run["run_id"] / "hallazgos.json"

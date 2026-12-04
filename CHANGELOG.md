@@ -6,6 +6,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- `scan` se detiene sin hallazgos si la carpeta no es git, hay cambios sin commit, no hay remoto o el commit no está en una rama remota (regla 12 de `AGENTS.md`). Decisión `docs/decisiones/20261204-solo-lo-subido-al-remoto.md`; pruebas `test_scan_remoto`; condiciones en el `README.md`.
 - Regla `TRN-011` (determinista, `low`): lenguaje de programación usado que ni el README de la raíz ni un manifiesto declaran. Certeza `verified` sin README e `inferential` con README que no lo nombra. Detector `trn_languages`, pruebas `test_lenguaje_no_declarado`, decisión `docs/decisiones/20261204-lenguaje-no-declarado.md`. El README declara 48 reglas; el demo espera 23; C5 de `docs/criterios.md`: 35 de 48 contrastadas.
 - Simulación de integración: cada hallazgo indica su `origen` (`rama` o `base`). El informe separa los hallazgos de la rama de los heredados de la base.
 

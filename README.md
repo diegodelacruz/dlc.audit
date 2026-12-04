@@ -32,6 +32,16 @@ El catálogo completo está en `rules/*.json` (48 reglas). Qué queda fuera: `do
 - Git en el `PATH`.
 - Una plataforma de agentes con shell: Claude Code, Codex, Antigravity o ChatGPT con Skills. Ver [Plataformas](#plataformas).
 
+## Condiciones para auditar
+
+- **Solo se audita lo que está en el repositorio remoto** (por ejemplo, GitHub). El auditor no audita una máquina local. `scan` se detiene con error, sin generar hallazgos, si:
+  - la carpeta no es un repositorio git;
+  - hay cambios sin commit;
+  - el repositorio no tiene remoto;
+  - el commit actual no está en ninguna rama remota (falta el push).
+- Lo normal es auditar con `fetch <url>`, que clona desde el remoto: así las cuatro condiciones se cumplen.
+- La comprobación de "está en el remoto" usa las referencias remotas del clon, sin red. Tras un `fetch` están al día **[Inferencial]**: si alguien reescribe la rama remota después, la comprobación no lo detecta hasta el siguiente `fetch`.
+
 ## Plataformas
 
 Las skills siguen el estándar abierto *Agent Skills*. Se abre la plataforma **dentro de un clon de este repositorio** y descubre las skills sola.

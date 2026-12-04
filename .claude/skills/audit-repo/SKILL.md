@@ -35,6 +35,8 @@ Entrada: el usuario indica la URL del repositorio y, opcionalmente, una rama o u
    python -m dlc_audit scan <Ruta> --ref <Rama>
    ```
 
+   Si `scan` termina con `ERROR:` y `No se generaron hallazgos.`, lo auditado no está commiteado o no está en el remoto. Detente e informa al usuario: debe hacer commit y push; después repite desde `fetch`.
+
 3. **Evaluar las reglas de juicio.** Sigue el procedimiento de [evaluacion-juicio.md](references/evaluacion-juicio.md). Si tu plataforma ofrece subagentes, puedes delegar en uno pasándole la ruta del `hallazgos.json` y la del clon, con esas mismas instrucciones (en Claude Code existe el subagente opcional `dlc-auditor`).
 
 4. **Validar**

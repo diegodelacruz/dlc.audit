@@ -31,7 +31,7 @@ Esta tabla es la regla de trabajo de cada rol. Lo que no aparece en "puede" est�
 
 ## Exclusión mutua y simulación de integración
 
-Regla 12 de `AGENTS.md`. Pasos para auditar una rama que quiere integrarse a `main` (por ejemplo `B`):
+Regla 12 de `AGENTS.md`. Solo se audita lo commiteado y subido al remoto: `scan` se detiene con error y sin hallazgos si hay cambios sin commit, si no hay remoto o si el commit no está en ninguna rama remota (decisión `decisiones/20261204-solo-lo-subido-al-remoto.md`). Pasos para auditar una rama que quiere integrarse a `main` (por ejemplo `B`):
 
 1. **Pre-chequeo:** `python -m dlc_audit simulate <repositorio> --base main --branch B`.
    - Si `B` está atrasada respecto a `main`, `simulate` termina con código `2`, **no** analiza nada y no genera ningún run. El auditor informa al usuario (commits que faltan) y pide confirmación para continuar. Solo si el usuario confirma se repite con `--allow-behind`.
