@@ -315,6 +315,7 @@ def render_report(run: dict, out_dir: Path, index: list, baseline: dict | None =
     counts = {s: sum(1 for f in findings if f["severity"] == s) for s in SEVERITIES}
     table = ["| Severidad | Hallazgos |", "|---|---|"] + [f"| {SEV_ES[s]} | {counts[s]} |" for s in SEVERITIES]
     table.append(f"| **Total** | **{len(findings)}** |")
+    catalog = load_catalog(profile, root)
 
     def bloques(items: list[dict], h: int) -> list[str]:
         out = []
@@ -329,7 +330,8 @@ def render_report(run: dict, out_dir: Path, index: list, baseline: dict | None =
                     f"- Regla: `{f['rule_id']}` v{f['rule_version']}. Certeza: {CONFIDENCE_LABEL[f['confidence']]}. "
                     f"Esfuerzo: {EFFORT_ES[f['effort']]}. Detectado por: {f['detected_by']}. Grupo de cambio: `{f['change_group']}`.\n"
                     f"- Descripción: {f['description']}\n"
-                    f"- Recomendación: {f['recommendation']}\n\n"
+                    f"- Recomendación: {f['recommendation']}\n"
+                    f"- Criterio de aceptación: {catalog.get(f['rule_id'], {}).get('acceptance', 'La evidencia citada ya no existe.')}\n\n"
                     f"Evidencia:\n\n{_evidence_md(f)}\n"
                 )
         return out
@@ -377,7 +379,7 @@ def render_report(run: dict, out_dir: Path, index: list, baseline: dict | None =
         baseline_note=f" (baseline `{run['baseline_run_id']}`)" if run.get("baseline_run_id") else "",
         verdict=dictamen, verdict_detail=detail,
         closure_section=_closure_section(closure) if closure else "",
-        compliance_section=_compliance_section(run, load_catalog(profile, root), root),
+        compliance_section=_compliance_section(run, catalog, root),
         started_at=run["started_at"], finished_at=run.get("finished_at") or "-",
         executive_summary=run["executive_summary"].strip() or "(pendiente)",
         severity_table="\n".join(table), delta_section=_delta(run, baseline) if baseline else "",

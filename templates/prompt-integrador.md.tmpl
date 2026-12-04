@@ -16,10 +16,10 @@ $summary_table
 
 ## Qué puedes leer, escribir y modificar
 
-- **Lees:** el repositorio de trabajo y la rama `$audit_branch` (solo para leer el detalle).
-- **Escribes:** commits en tu propia rama de corrección, creada desde `$revision`. Citas los ids de hallazgo en cada mensaje de commit.
-- **Modificas:** solo el código necesario para corregir hallazgos. Lo demás va en `out_of_scope_changes`.
-- **Nunca:** escribir en `audit/*` o en la rama auditada, incorporar `.audit/`, forzar el push, ni fusionar a `$ref` sin el prompt de merge.
+- **Lees:** el repositorio de trabajo, este prompt y la rama `$audit_branch` (solo para leer el detalle: `informe.md`, `hallazgos.json` y `prompts/`).
+- **Escribes:** commits directamente sobre `$ref` (autorizado por el usuario) o, si el usuario te indica otra rama, sobre esa rama creada desde `$revision`. Citas los ids de hallazgo en cada mensaje de commit.
+- **Modificas:** solo el código necesario para corregir hallazgos, y solo cuando la rama no está en auditoría. Lo demás va en `out_of_scope_changes`.
+- **Nunca:** escribir en `audit/*`, modificar la rama mientras se audita, incorporar `.audit/`, forzar el push, ni fusionar a la rama principal sin el prompt de merge.
 - **Revisas:** cada hallazgo contra el código actual antes de cambiarlo.
 
 ## Pasos
@@ -32,7 +32,7 @@ $summary_table
    ```
 
    También puedes leer los archivos de `.audit/$run_id/` en la rama `$audit_branch` con las herramientas de GitHub. Empieza por `.audit/$run_id/prompts/INDEX.md` y ejecuta los prompts en el orden indicado: cada uno trae evidencia, qué hacer y criterios de aceptación.
-2. Trabaja sobre `$ref` (o una rama de corrección creada desde él; indícala en `branch` del cierre). Un commit por grupo de cambio, citando los ids de hallazgo. No incorpores `.audit/` ni `audit/*` a tu rama.
+2. Trabaja sobre `$ref`, salvo que el usuario te indique otra rama (créala desde `$revision`). Indica la rama en `branch` del cierre. Un commit por grupo de cambio, citando los ids de hallazgo. No incorpores `.audit/` ni `audit/*` a tu rama.
 3. Antes de cambiar cada hallazgo, verifícalo contra el código actual. Si no aplica o discrepas, no lo cambies: marca `not_applicable` o `not_fixed` con el motivo. La decisión la toma el auditor, no tú.
 4. Si necesitas tocar archivos que ningún hallazgo cubre, declara cada uno en `out_of_scope_changes` con el motivo.
 5. Haz push de tu rama y confirma que `head_revision` es el commit empujado.

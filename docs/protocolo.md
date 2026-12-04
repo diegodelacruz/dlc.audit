@@ -8,7 +8,7 @@
 | Auditor | Este repositorio (`dlc.audit`) | Audita por enlace, publica observaciones, verifica el cierre y dictamina | No modifica nada del repositorio auditado salvo crear y, al cerrar, borrar ramas `audit/*` |
 | Usuario | Tú | Traslada dos mensajes entre agentes | |
 
-El auditor es externo y aislado para que el repositorio modificado no sea juez y parte.
+Hay dos roles: auditor e integrador. El usuario no es un tercer rol: decide y traslada los mensajes entre ambos. El auditor es externo y aislado para que el repositorio modificado no sea juez y parte.
 
 ## Qué lee, escribe, revisa y modifica cada rol
 
@@ -17,10 +17,10 @@ Esta tabla es la regla de trabajo de cada rol. Lo que no aparece en "puede" est�
 | | Integrador | Auditor (dlc.audit) | Usuario |
 |---|---|---|---|
 | **Lee** | El repositorio de trabajo; la rama `audit/<run_id>` (`informe.md`, `hallazgos.json`, `prompts/`); el prompt A | El repositorio auditado en solo lectura; el cierre (prompt B); el `hallazgos.json` de la ronda anterior | Todo lo que los agentes entregan en el chat |
-| **Escribe** | Commits en **su propia rama** de corrección, creada desde la revisión auditada, citando los ids de hallazgo | Solo crea la rama `audit/<run_id>` (con `.audit/<run_id>/` como único contenido) y, al aprobar, borra las ramas `audit/*` del ciclo | Nada en los repositorios; traslada prompts y decide |
+| **Escribe** | Commits sobre la rama auditada (excepción autorizada de la regla 2 de `AGENTS.md`) o, si el usuario lo indica, en otra rama creada desde la revisión auditada; cada commit cita los ids de hallazgo | Solo crea la rama `audit/<run_id>` (con `.audit/<run_id>/` como único contenido) y, al aprobar, borra las ramas `audit/*` del ciclo | Nada en los repositorios; traslada prompts y decide |
 | **Revisa** | Cada hallazgo contra el código actual antes de cambiarlo; si no aplica, lo declara con motivo | Estructura, estándares y seguridad estática, con evidencia literal (`ruta:línea`) | Dictamen y observaciones que el auditor entrega |
-| **Modifica** | Su rama de corrección y el checklist en el cierre (`status`, `commits`, `files`, `verification`) | Nada del repositorio auditado. Nada de su propio repositorio con informes (regla 1 de `AGENTS.md`) | Decisiones: aceptar observaciones, pedir otra ronda, pedir el merge |
-| **No hace nunca** | Escribir en `audit/*` o en la rama auditada; incorporar `.audit/`; forzar el push; fusionar a la rama principal sin el prompt C | Ejecutar código, pruebas o servicios del objetivo; conectarse a servidores, bases de datos o APIs; juzgar si el repositorio funciona; fusionar | Ejecutar el merge por el agente sin el prompt C |
+| **Modifica** | La rama en la que trabaja, solo mientras no está en auditoría (regla 12), y el checklist en el cierre (`status`, `commits`, `files`, `verification`) | Nada del repositorio auditado. Nada de su propio repositorio con informes (regla 1 de `AGENTS.md`) | Decisiones: aceptar observaciones, pedir otra ronda, pedir el merge |
+| **No hace nunca** | Escribir en `audit/*`; modificar la rama mientras se audita; incorporar `.audit/`; forzar el push; fusionar a la rama principal sin el prompt C | Ejecutar código, pruebas o servicios del objetivo; conectarse a servidores, bases de datos o APIs; juzgar si el repositorio funciona; fusionar | Ejecutar el merge por el agente sin el prompt C |
 
 ### Checklist: quién marca qué
 
@@ -34,12 +34,12 @@ Esta tabla es la regla de trabajo de cada rol. Lo que no aparece en "puede" est�
 Regla 12 de `AGENTS.md`. Pasos para auditar una rama que quiere integrarse a `main` (por ejemplo `B`):
 
 1. **Pre-chequeo:** `python -m dlc_audit simulate <repositorio> --base main --branch B`.
-   - Si `B` está atrasada respecto a `main`, `simulate` termina con código `2` y **no** analiza nada. El auditor informa al usuario (commits que faltan) y pide confirmación para continuar. Solo si el usuario confirma se repite con `--allow-behind`.
+   - Si `B` está atrasada respecto a `main`, `simulate` termina con código `2`, **no** analiza nada y no genera ningún run. El auditor informa al usuario (commits que faltan) y pide confirmación para continuar. Solo si el usuario confirma se repite con `--allow-behind`.
    - Si hay conflictos de integración, el resultado es bloqueo y se listan los archivos en conflicto. No se audita hasta resolverlos.
    - Si la integración es limpia, se obtiene el commit simulado `main + B`.
    - Con `--scan`, el análisis se hace sobre el árbol combinado `main + B` (el dictamen describe lo que llegaría a `main`). Si `B` contiene todo `main`, el árbol combinado es el de `B`.
 2. **Auditoría:** se audita `B` y se registra el commit simulado. La aprobación vale mientras `main + B` no cambie. Un run de `B` atrasada es informativo: `publish` lo rechaza.
-3. **Corrección:** el integrador trabaja directamente sobre `B` (autorizado por el usuario). Mientras se audita `B`, nadie la modifica; mientras el integrador la corrige, no se audita.
+3. **Corrección:** el integrador trabaja directamente sobre `B` (autorizado por el usuario), salvo que el usuario indique otra rama. Mientras se audita `B`, nadie la modifica; mientras el integrador la corrige, no se audita.
 4. **Cierre:** el integrador declara la punta exacta de `B` en `head_revision`. `closure` comprueba que esa es la punta actual; si `B` cambió después, el cierre se rechaza.
 5. **Re-auditoría** de la nueva punta. Si `main` avanzó mientras tanto, se repite el pre-chequeo.
 6. **Merge:** solo con `APROBADO`, el integrador ejecuta el prompt de merge. Después, el usuario decide si borra `B`; el auditor no lo hace.
@@ -63,7 +63,7 @@ Regla 12 de `AGENTS.md`. Pasos para auditar una rama que quiere integrarse a `ma
     |<-------------------| nuevo PROMPT A                         |
 ```
 
-Termina con el dictamen `APROBADO`. Cada ronda cuesta exactamente dos pegados: A al integrador y B al auditor.
+Cada ronda se repite cuando el usuario lo decide: ni el auditor ni el integrador inician una ronda por su cuenta. El ciclo termina con el dictamen `APROBADO`. Cada ronda cuesta exactamente dos pegados: A al integrador y B al auditor.
 
 ## Cierre del ciclo
 
@@ -96,7 +96,7 @@ Requisito para el auditor en conversación nueva: abrir la sesión en el reposit
 
 - Nombre: `audit/<run_id>`. Se crea a partir de la revisión auditada.
 - Contenido: solo `.audit/<run_id>/` (`informe.md`, `hallazgos.json`, `prompt-integrador.md`, `prompts/`).
-- **Nunca se fusiona.** Es un canal de transporte. El integrador la lee con `git worktree` o con herramientas de GitHub y trabaja en su propia rama.
+- **Nunca se fusiona.** Es un canal de transporte. El integrador la lee con `git worktree` o con herramientas de GitHub y trabaja sobre la rama auditada o la que indique el usuario.
 - Una rama nueva por ronda; nunca se reutiliza ni se fuerza.
 - El campo `target.path` se anonimiza (`(local)`) antes de publicar.
 
@@ -136,7 +136,7 @@ La decisión sobre `not_applicable` y `not_fixed` es del auditor: si la evidenci
 
 ## Riesgos y límites [Inferencial]
 
-- **Permisos:** publicar la rama exige escritura en el repositorio auditado. Sin ella, el flujo se detiene antes de `publish` y el prompt A no es utilizable (el integrador no tendría el detalle). Alternativa no implementada, registrada en `alcance.md`: entregar el detalle completo en el prompt.
+- **Permisos:** publicar la rama exige escritura en el repositorio auditado. Sin ella, `publish --push` no crea la rama y devuelve `push_error`; el informe (`informe.md`) y el prompt del integrador se entregan como archivos descargables (regla 11 de `AGENTS.md`; decisión `20261203-validacion-estructural-checklist-y-entrega-md.md`). Siguen en el directorio temporal y no se guardan en dlc.audit.
 - **Ramas `audit/*`:** una por ronda; se eliminan al cerrar el ciclo. Si el ciclo se abandona sin `APROBADO`, quedan hasta que se cierre otro ciclo o se borren a mano.
 - **No hay registros tras el cierre.** Este repositorio no guarda informes: el informe de cada ronda vive en la rama `audit/*` del repositorio auditado mientras dura el ciclo, y el informe final solo en la conversación. Al cerrar, `purge` elimina los archivos de trabajo. La trazabilidad que perdura es la del repositorio auditado (los commits de corrección y el merge del integrador).
 - **Permiso de borrado:** eliminar ramas remotas exige escritura; si el remoto lo rechaza, `cleanup` falla y se informa sin reintentar por otra vía.

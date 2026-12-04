@@ -77,7 +77,6 @@ Actúa como **auditor externo** en un flujo integrador-auditor (ver `protocolo.m
 ## Pendientes de definición [No verificado]
 
 - Trabajo futuro del catálogo, sin fase asignada: contrastar con su fuente las 13 reglas restantes (criterio C5) y detección determinista de contradicciones y datos personales (criterios C7 y C9).
-- Entregar el detalle de los hallazgos dentro del prompt del integrador cuando no se pueda publicar la rama de auditoría: alternativa descrita en `protocolo.md`, no implementada.
 - Permiso de escritura en los repositorios auditados (publicar y borrar ramas `audit/*`).
 - Si el integrador debe eliminar su rama de corrección tras el merge (hoy: solo si la creó exclusivamente para la auditoría).
 - Cómo conservar, si se necesita, la trazabilidad de una auditoría sin guardar informes en este repositorio (hoy: ninguna; solo perdura lo que quede en el repositorio auditado).

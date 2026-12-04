@@ -15,7 +15,7 @@ Reglas para agentes que modifiquen u operen este repositorio. Versión 1.8.
 
    Prohibido: escribir en la rama auditada o en la del integrador, force push, fusionar ramas de auditoría, borrar ramas que no sean de este ciclo. El auditor tampoco ejecuta el merge a la rama principal: lo hace el integrador con el prompt generado. Los archivos de trabajo van solo al directorio temporal, nunca a este repositorio.
 
-   **Excepción autorizada por el usuario (2026-12-03):** el integrador puede trabajar directamente sobre la rama auditada. Se aplica la exclusión mutua de la regla 12.
+   **Excepción autorizada por el usuario (2026-12-03):** el integrador puede trabajar directamente sobre la rama auditada, salvo que el usuario indique otra. Se aplica la exclusión mutua de la regla 12.
 3. **Sin evidencia no hay hallazgo.** Todo hallazgo cita `ruta:línea` y un extracto literal. `validate` lo verifica contra el archivo real.
 4. **Marcar la certeza** en cada hallazgo: `verified`, `inferential` o `unverified` (verificado, **[Inferencial]**, **[No verificado]**).
 5. **Nunca copiar secretos** al informe, a los prompts ni a la rama publicada. La evidencia de secretos se redacta.
