@@ -80,6 +80,8 @@ Con `APROBADO CON OBSERVACIONES` se pregunta antes: cerrar aceptándolas u otra 
 
 El auditor **no hace** el merge: no modifica nada del repositorio auditado.
 
+**Conservar una rama con observaciones.** Si una rama con observaciones debe conservarse (por ejemplo, una rama `audit/<run_id>` antes de su limpieza o una rama de trabajo antes de borrarla tras el merge), el auditor puede sugerir al usuario que haga una copia de la rama o un fork del repositorio, siempre que quede accesible para quien deba consultarla. El auditor sugiere; el usuario decide y la ejecuta. El auditor nunca borra ramas por su cuenta: la única eliminación que realiza es `cleanup --delete` de las ramas `audit/*` del ciclo, como paso del cierre aprobado, y nunca la de una rama que el usuario decidió conservar.
+
 ## Los dos prompts
 
 | | Prompt A (auditor al integrador) | Prompt B (integrador al auditor, "cierre") |
