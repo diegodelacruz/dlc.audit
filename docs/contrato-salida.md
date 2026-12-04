@@ -136,6 +136,7 @@ Dos hallazgos de la misma regla con el mismo archivo y extracto colisionan; `val
 | `remediation`, `acceptance` | Qué cambiar y cuándo se considera corregido (alimenta los prompts) |
 | `valid_from`, `valid_to` | Vigencia; `valid_to: null` = abierta |
 | `source`, `source_verified` | Origen; `false` si el criterio no se ha contrastado con la fuente |
+| `params` | Opcional. Parámetros del detector, propios de cada regla; cambiarlos exige subir la `version` de la regla. Hoy solo `TRN-011`: `params.languages`, lista de objetos con `name`, `extensions` (lista), `manifests` (nombres o globs), `readme_pattern` (expresión regular), y opcionales `case_sensitive` (booleano) y `manifest_contains` (lista de `{"file", "text"}`) |
 | `requirements` | Opcional. IDs de requisitos oficiales de `docs/cumplimiento/` (por ejemplo `S-03`, `A-03`) que respalda la regla. Alimenta la sección de cumplimiento del informe |
 
 ## Sección de cumplimiento del informe

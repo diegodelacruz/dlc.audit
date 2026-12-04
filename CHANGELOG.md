@@ -6,6 +6,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Añadido
 
+- `TRN-011` 1.1.0: la lista de lenguajes pasa del código al catálogo (`params.languages`), actualizable sin tocar `scan.py`. Campo `params` documentado en `docs/contrato-salida.md`; condiciones y tabla de lenguajes en el `README.md`, con prueba de coincidencia.
 - `render --sin-rama`: variante del prompt del integrador que remite a `informe.md` entregado como archivo cuando la rama de auditoría no se publicó. `publish --push` la genera automáticamente si el push falla. Skills `audit-repo` y `reaudit` (baseline desde el directorio temporal) y `docs/protocolo.md`.
 - `scan` se detiene sin hallazgos si la carpeta no es git, hay cambios sin commit, no hay remoto o el commit no está en una rama remota (regla 12 de `AGENTS.md`). Decisión `docs/decisiones/20261204-solo-lo-subido-al-remoto.md`; pruebas `test_scan_remoto`; condiciones en el `README.md`.
 - Regla `TRN-011` (determinista, `low`): lenguaje de programación usado que ni el README de la raíz ni un manifiesto declaran. Certeza `verified` sin README e `inferential` con README que no lo nombra. Detector `trn_languages`, pruebas `test_lenguaje_no_declarado`, decisión `docs/decisiones/20261204-lenguaje-no-declarado.md`. El README declara 48 reglas; el demo espera 23; C5 de `docs/criterios.md`: 35 de 48 contrastadas.

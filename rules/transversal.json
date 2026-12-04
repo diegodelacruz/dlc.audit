@@ -201,13 +201,13 @@
     },
     {
       "id": "TRN-011",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "domain": "transversal",
       "applies_to": [
         "*"
       ],
       "title": "Lenguaje de programación no declarado",
-      "description": "El repositorio contiene archivos de un lenguaje de programación (reconocido por su extensión) que no declara ni el README de la raíz ni un manifiesto del lenguaje (pyproject.toml, package.json, go.mod, Cargo.toml, pom.xml o equivalente). Quien lee o integra el repositorio no sabe qué lenguajes y herramientas necesita. La certeza es verificada si no hay README en la raíz, e inferencial si hay README pero no nombra el lenguaje (puede declararlo con otras palabras).",
+      "description": "El repositorio contiene archivos de un lenguaje de programación (reconocido por su extensión según la lista `params.languages` de esta regla) que no declara ni el README de la raíz ni un manifiesto del lenguaje (pyproject.toml, package.json, go.mod, Cargo.toml, pom.xml o equivalente). Quien lee o integra el repositorio no sabe qué lenguajes y herramientas necesita. La certeza es verificada si no hay README en la raíz, e inferencial si hay README pero no nombra el lenguaje (puede declararlo con otras palabras).",
       "severity": "low",
       "effort": "S",
       "method": "deterministic",
@@ -217,7 +217,211 @@
       "valid_from": "2026-12-04",
       "valid_to": null,
       "source": "convencion-interna",
-      "source_verified": true
+      "source_verified": true,
+      "params": {
+        "languages": [
+          {
+            "name": "Python",
+            "extensions": [
+              ".py"
+            ],
+            "manifests": [
+              "pyproject.toml",
+              "setup.py",
+              "setup.cfg",
+              "requirements*.txt",
+              "Pipfile"
+            ],
+            "readme_pattern": "\\bpython\\b"
+          },
+          {
+            "name": "SQL / PL/SQL",
+            "extensions": [
+              ".fnc",
+              ".pck",
+              ".pkb",
+              ".pks",
+              ".plb",
+              ".pls",
+              ".prc",
+              ".sql",
+              ".trg",
+              ".vw"
+            ],
+            "manifests": [],
+            "readme_pattern": "\\bsql\\b|pl/sql|plsql"
+          },
+          {
+            "name": "JavaScript",
+            "extensions": [
+              ".cjs",
+              ".js",
+              ".jsx",
+              ".mjs"
+            ],
+            "manifests": [
+              "package.json"
+            ],
+            "readme_pattern": "javascript|node\\.?js|\\bjs\\b"
+          },
+          {
+            "name": "TypeScript",
+            "extensions": [
+              ".ts",
+              ".tsx"
+            ],
+            "manifests": [
+              "tsconfig.json"
+            ],
+            "readme_pattern": "typescript",
+            "manifest_contains": [
+              {
+                "file": "package.json",
+                "text": "\"typescript\""
+              }
+            ]
+          },
+          {
+            "name": "Java",
+            "extensions": [
+              ".java"
+            ],
+            "manifests": [
+              "pom.xml",
+              "build.gradle",
+              "build.gradle.kts"
+            ],
+            "readme_pattern": "\\bjava\\b"
+          },
+          {
+            "name": "Kotlin",
+            "extensions": [
+              ".kt",
+              ".kts"
+            ],
+            "manifests": [
+              "build.gradle.kts"
+            ],
+            "readme_pattern": "\\bkotlin\\b"
+          },
+          {
+            "name": "Go",
+            "extensions": [
+              ".go"
+            ],
+            "manifests": [
+              "go.mod"
+            ],
+            "readme_pattern": "\\bgolang\\b|\\bgo\\b"
+          },
+          {
+            "name": "Rust",
+            "extensions": [
+              ".rs"
+            ],
+            "manifests": [
+              "Cargo.toml"
+            ],
+            "readme_pattern": "\\brust\\b"
+          },
+          {
+            "name": "C#",
+            "extensions": [
+              ".cs"
+            ],
+            "manifests": [
+              "*.csproj",
+              "*.sln"
+            ],
+            "readme_pattern": "c#|csharp|\\.net\\b"
+          },
+          {
+            "name": "Ruby",
+            "extensions": [
+              ".rb"
+            ],
+            "manifests": [
+              "Gemfile",
+              "*.gemspec"
+            ],
+            "readme_pattern": "\\bruby\\b"
+          },
+          {
+            "name": "PHP",
+            "extensions": [
+              ".php"
+            ],
+            "manifests": [
+              "composer.json"
+            ],
+            "readme_pattern": "\\bphp\\b"
+          },
+          {
+            "name": "Shell",
+            "extensions": [
+              ".bash",
+              ".sh",
+              ".zsh"
+            ],
+            "manifests": [],
+            "readme_pattern": "\\bbash\\b|\\bshell\\b|\\bzsh\\b|\\bsh\\b"
+          },
+          {
+            "name": "PowerShell",
+            "extensions": [
+              ".ps1",
+              ".psm1"
+            ],
+            "manifests": [],
+            "readme_pattern": "powershell"
+          },
+          {
+            "name": "C++",
+            "extensions": [
+              ".cc",
+              ".cpp",
+              ".cxx",
+              ".hh",
+              ".hpp"
+            ],
+            "manifests": [
+              "CMakeLists.txt"
+            ],
+            "readme_pattern": "c\\+\\+|\\bcpp\\b"
+          },
+          {
+            "name": "C",
+            "extensions": [
+              ".c"
+            ],
+            "manifests": [
+              "CMakeLists.txt"
+            ],
+            "readme_pattern": "(?<![\\w#+/])C(?![\\w#+])",
+            "case_sensitive": true
+          },
+          {
+            "name": "Swift",
+            "extensions": [
+              ".swift"
+            ],
+            "manifests": [
+              "Package.swift"
+            ],
+            "readme_pattern": "\\bswift\\b"
+          },
+          {
+            "name": "Scala",
+            "extensions": [
+              ".scala"
+            ],
+            "manifests": [
+              "build.sbt"
+            ],
+            "readme_pattern": "\\bscala\\b"
+          }
+        ]
+      }
     }
   ]
 }

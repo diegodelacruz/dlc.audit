@@ -529,39 +529,14 @@ def d_skl_agents_md(ctx: Ctx, rule: dict) -> list[dict]:
     return out
 
 
-# Lenguajes de programación reconocibles por extensión, con los manifiestos que los declaran y el
-# patrón con que un README los nombra. Lo que no figura aquí no se evalúa (se declara en el hallazgo).
-LANGUAGES = [
-    # (nombre, extensiones, manifiestos (nombre de archivo o glob), patrón en README, sensible a mayúsculas)
-    ("Python", {".py"}, ("pyproject.toml", "setup.py", "setup.cfg", "requirements*.txt", "Pipfile"),
-     r"\bpython\b", False),
-    ("SQL / PL/SQL", SQL_EXT, (), r"\bsql\b|pl/sql|plsql", False),
-    ("JavaScript", {".js", ".mjs", ".cjs", ".jsx"}, ("package.json",), r"javascript|node\.?js|\bjs\b", False),
-    ("TypeScript", {".ts", ".tsx"}, ("tsconfig.json",), r"typescript", False),
-    ("Java", {".java"}, ("pom.xml", "build.gradle", "build.gradle.kts"), r"\bjava\b", False),
-    ("Kotlin", {".kt", ".kts"}, ("build.gradle.kts",), r"\bkotlin\b", False),
-    ("Go", {".go"}, ("go.mod",), r"\bgolang\b|\bgo\b", False),
-    ("Rust", {".rs"}, ("Cargo.toml",), r"\brust\b", False),
-    ("C#", {".cs"}, ("*.csproj", "*.sln"), r"c#|csharp|\.net\b", False),
-    ("Ruby", {".rb"}, ("Gemfile", "*.gemspec"), r"\bruby\b", False),
-    ("PHP", {".php"}, ("composer.json",), r"\bphp\b", False),
-    ("Shell", {".sh", ".bash", ".zsh"}, (), r"\bbash\b|\bshell\b|\bzsh\b|\bsh\b", False),
-    ("PowerShell", {".ps1", ".psm1"}, (), r"powershell", False),
-    ("C++", {".cpp", ".cc", ".cxx", ".hpp", ".hh"}, ("CMakeLists.txt",), r"c\+\+|\bcpp\b", False),
-    ("C", {".c"}, ("CMakeLists.txt",), r"(?<![\w#+/])C(?![\w#+])", True),
-    ("Swift", {".swift"}, ("Package.swift",), r"\bswift\b", False),
-    ("Scala", {".scala"}, ("build.sbt",), r"\bscala\b", False),
-]
-
-
-def _declared_by_manifest(ctx: Ctx, name: str, manifests: tuple[str, ...]) -> bool:
-    for rel in ctx.files:
-        base = Path(rel).name
-        if any(fnmatch.fnmatch(base, m) for m in manifests):
+def _declared_by_manifest(ctx: Ctx, lang: dict) -> bool:
+    """Un manifiesto del lenguaje (nombre o glob, en cualquier carpeta) o un texto dentro de un archivo."""
+    manifests = lang.get("manifests", [])
+    if any(fnmatch.fnmatch(Path(rel).name, m) for rel in ctx.files for m in manifests):
+        return True
+    for cond in lang.get("manifest_contains", []):
+        if any(Path(rel).name == cond["file"] and cond["text"] in (ctx.read(rel) or "") for rel in ctx.files):
             return True
-    # TypeScript se declara también como dependencia en package.json.
-    if name == "TypeScript":
-        return any(Path(rel).name == "package.json" and '"typescript"' in (ctx.read(rel) or "") for rel in ctx.files)
     return False
 
 
@@ -574,17 +549,23 @@ def _sample_line(text: str) -> tuple[int, str] | None:
 
 
 def d_trn_languages(ctx: Ctx, rule: dict) -> list[dict]:
-    """Lenguaje usado (por extensión) que ni el README de la raíz ni un manifiesto declaran."""
+    """Lenguaje usado (por extensión) que ni el README de la raíz ni un manifiesto declaran.
+
+    La lista de lenguajes, extensiones, manifiestos y patrones vive en `params.languages` de la regla."""
+    languages = (rule.get("params") or {}).get("languages", [])
+    if not languages:
+        ctx.limitations.append(f"{rule['id']}: la regla no define params.languages; no se evaluó.")
+        return []
     readmes = [f for f in ctx.root_files() if f.lower().startswith("readme")]
     readme_text = "\n".join(ctx.read(f) or "" for f in readmes)
     out = []
-    for name, exts, manifests, pattern, case in LANGUAGES:
+    for lang in languages:
+        name = lang["name"]
+        exts = {e.lower() for e in lang["extensions"]}
         used = [rel for rel in ctx.files if Path(rel).suffix.lower() in exts and ctx.read(rel) is not None]
-        if not used:
+        if not used or _declared_by_manifest(ctx, lang):
             continue
-        if _declared_by_manifest(ctx, name, manifests):
-            continue
-        if re.search(pattern, readme_text, 0 if case else re.I):
+        if re.search(lang["readme_pattern"], readme_text, 0 if lang.get("case_sensitive") else re.I):
             continue
         sample = next(((rel, s) for rel in used if (s := _sample_line(ctx.read(rel) or ""))), None)
         if sample is None:
@@ -598,6 +579,7 @@ def d_trn_languages(ctx: Ctx, rule: dict) -> list[dict]:
             confidence = "verified"
             where = "No hay README en la raíz"
             ev.append(absence_ev("README.md", "No existe README en la raíz que declare los lenguajes usados."))
+        manifests = lang.get("manifests", [])
         manif = f" ni existe un manifiesto que lo declare ({', '.join(manifests)})" if manifests else ""
         muestra = ", ".join(used[:MAX_EVIDENCE])
         out.append(make_finding(

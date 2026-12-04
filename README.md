@@ -42,6 +42,38 @@ El catálogo completo está en `rules/*.json` (48 reglas). Qué queda fuera: `do
 - Lo normal es auditar con `fetch <url>`, que clona desde el remoto: así las cuatro condiciones se cumplen.
 - La comprobación de "está en el remoto" usa las referencias remotas del clon, sin red. Tras un `fetch` están al día **[Inferencial]**: si alguien reescribe la rama remota después, la comprobación no lo detecta hasta el siguiente `fetch`.
 
+
+### Regla TRN-011: lenguaje no declarado
+
+El informe dice explícitamente cuándo el repositorio usa un lenguaje de programación que no declara.
+
+- **Cómo se reconoce un lenguaje:** por la extensión de sus archivos.
+- **Cuándo cuenta como declarado:** si existe en cualquier carpeta un manifiesto del lenguaje, o si el README de la raíz lo nombra (patrón `readme_pattern` del catálogo).
+- **Severidad por defecto:** `low` (no bloquea). Se cambia en `profiles/default.json`, clave `severity_overrides`.
+- **Certeza:** `verified` si no hay README en la raíz; `inferential` (**[Inferencial]**) si hay README pero no nombra el lenguaje, porque puede declararlo con otras palabras.
+- **Evidencia:** la primera línea no vacía de un archivo del lenguaje (se omiten las que parecen credenciales) y, si no hay README, su ausencia.
+- **Catálogo actualizable:** la lista vive en `rules/transversal.json`, regla `TRN-011`, campo `params.languages`. Para añadir o cambiar un lenguaje se edita ese JSON (`name`, `extensions`, `manifests`, `readme_pattern`, opcionales `case_sensitive` y `manifest_contains`), se sube la `version` de la regla y se actualiza esta tabla: una prueba falla si no coinciden. Un lenguaje que no figure en la lista no se evalúa.
+
+| Lenguaje | Extensiones | Manifiestos que lo declaran |
+|---|---|---|
+| Python | `.py` | `pyproject.toml`, `setup.py`, `setup.cfg`, `requirements*.txt`, `Pipfile` |
+| SQL / PL/SQL | `.fnc`, `.pck`, `.pkb`, `.pks`, `.plb`, `.pls`, `.prc`, `.sql`, `.trg`, `.vw` | ninguno (solo el README) |
+| JavaScript | `.cjs`, `.js`, `.jsx`, `.mjs` | `package.json` |
+| TypeScript | `.ts`, `.tsx` | `tsconfig.json`, `package.json` que contenga `"typescript"` |
+| Java | `.java` | `pom.xml`, `build.gradle`, `build.gradle.kts` |
+| Kotlin | `.kt`, `.kts` | `build.gradle.kts` |
+| Go | `.go` | `go.mod` |
+| Rust | `.rs` | `Cargo.toml` |
+| C# | `.cs` | `*.csproj`, `*.sln` |
+| Ruby | `.rb` | `Gemfile`, `*.gemspec` |
+| PHP | `.php` | `composer.json` |
+| Shell | `.bash`, `.sh`, `.zsh` | ninguno (solo el README) |
+| PowerShell | `.ps1`, `.psm1` | ninguno (solo el README) |
+| C++ | `.cc`, `.cpp`, `.cxx`, `.hh`, `.hpp` | `CMakeLists.txt` |
+| C | `.c` | `CMakeLists.txt` |
+| Swift | `.swift` | `Package.swift` |
+| Scala | `.scala` | `build.sbt` |
+
 ## Plataformas
 
 Las skills siguen el estándar abierto *Agent Skills*. Se abre la plataforma **dentro de un clon de este repositorio** y descubre las skills sola.
