@@ -39,6 +39,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Cambiado
 
+- Decisión `20261202-deteccion-controles-stub.md`: estado `reemplazada por 20261202-deteccion-controles-stub-aceptada.md` (archivo e índice).
 - Integración de la línea `claude/auditorias-js-frontend-backend` (JavaScript, reglas STB, `max_rondas`, limitaciones, cobertura) con la línea de `main` (validación estructural, exclusión mutua, `origen`, TRN-011). Catálogo de 69 reglas; C5 de `docs/criterios.md`: 46 de 69 contrastadas; filas de cobertura para `TRN-010`, `TRN-011`, `SKL-017` y `PYT-008`; el índice de decisiones ya no dice "sin implementar" en las decisiones STB. Secciones de `[Unreleased]` unificadas sin cambiar su contenido.
 - Decisión `20261203-exclusion-mutua-y-simulacion.md`: las consecuencias reflejan que la clasificación por `origen` está implementada y anotan el paso de TRN-010, SKL-017 y PYT-008 a `low` (1.1.0).
 - `docs/protocolo.md`: el auditor puede sugerir una copia o un fork de una rama con observaciones que deba conservarse; el usuario decide y el auditor nunca borra ramas por su cuenta.
