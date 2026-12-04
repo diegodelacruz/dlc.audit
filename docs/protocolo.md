@@ -51,7 +51,7 @@ Regla 12 de `AGENTS.md`. Pasos para auditar una rama que quiere integrarse a `ma
     |  enlace            |                                        |
     |------------------->| fetch, scan, evaluación, validate      |
     |                    | render, publish audit/<run_id>         |
-    |<-------------------| PROMPT A (para el integrador)          |
+    |<-------------------| informe; PROMPT A si el usuario lo pide|
     |  PROMPT A          |                                        |
     |--------------------------------------------------------------->| lee la rama audit/<run_id>
     |                    |                                        | corrige en su rama, push
@@ -60,8 +60,10 @@ Regla 12 de `AGENTS.md`. Pasos para auditar una rama que quiere integrarse a `ma
     |------------------->| closure (verifica lo declarado)        |
     |                    | scan + evaluación completos de nuevo   |
     |                    | dictamen; si no aprueba: publish y     |
-    |<-------------------| nuevo PROMPT A                         |
+    |<-------------------| informe; nuevo PROMPT A si se pide     |
 ```
+
+Por defecto, el auditor entrega solo el informe (dictamen, resumen y hallazgos). El prompt A se entrega solo si el usuario lo solicita; `render` lo genera siempre y queda en la rama `audit/<run_id>`, así que pedirlo no exige otra auditoría.
 
 Cada ronda se repite cuando el usuario lo decide: ni el auditor ni el integrador inician una ronda por su cuenta. El ciclo termina con el dictamen `APROBADO`. Cada ronda cuesta exactamente dos pegados: A al integrador y B al auditor.
 
@@ -84,6 +86,7 @@ El auditor **no hace** el merge: no modifica nada del repositorio auditado.
 |---|---|---|
 | Generado por | `render` en el auditor | El propio integrador, a partir de la plantilla incluida en A |
 | Archivo | `.audit/<run_id>/prompt-integrador.md` | Se entrega en el chat |
+| Cuándo se entrega | Solo si el usuario lo solicita; por defecto se entrega el informe | Al terminar la corrección |
 | Contenido | Dictamen, tabla de hallazgos, pasos, plantilla de cierre prellenada con un id por hallazgo | Datos del repositorio y baseline, resumen, JSON de cierre (estado, commits, archivos, verificación por hallazgo) |
 | Detalle completo | En la rama `audit/<run_id>` (evidencia, qué hacer, criterios de aceptación) | Se comprueba contra el repositorio |
 | Conversación | Indicada en la cabecera: `MISMA` o `NUEVA` | Indicada en la cabecera: `MISMA` o `NUEVA` |
@@ -136,7 +139,7 @@ La decisión sobre `not_applicable` y `not_fixed` es del auditor: si la evidenci
 
 ## Riesgos y límites [Inferencial]
 
-- **Permisos:** publicar la rama exige escritura en el repositorio auditado. Sin ella, `publish --push` no crea la rama y devuelve `push_error`; el informe (`informe.md`) y el prompt del integrador se entregan como archivos descargables (regla 11 de `AGENTS.md`; decisión `20261203-validacion-estructural-checklist-y-entrega-md.md`). Siguen en el directorio temporal y no se guardan en dlc.audit.
+- **Permisos:** publicar la rama exige escritura en el repositorio auditado. Sin ella, `publish --push` no crea la rama y devuelve `push_error`; el informe (`informe.md`) se entrega como archivo descargable, y el prompt del integrador también cuando el usuario lo pide (regla 11 de `AGENTS.md`; decisión `20261203-validacion-estructural-checklist-y-entrega-md.md`). Siguen en el directorio temporal y no se guardan en dlc.audit.
 - **Ramas `audit/*`:** una por ronda; se eliminan al cerrar el ciclo. Si el ciclo se abandona sin `APROBADO`, quedan hasta que se cierre otro ciclo o se borren a mano.
 - **No hay registros tras el cierre.** Este repositorio no guarda informes: el informe de cada ronda vive en la rama `audit/*` del repositorio auditado mientras dura el ciclo, y el informe final solo en la conversación. Al cerrar, `purge` elimina los archivos de trabajo. La trazabilidad que perdura es la del repositorio auditado (los commits de corrección y el merge del integrador).
 - **Permiso de borrado:** eliminar ramas remotas exige escritura; si el remoto lo rechaza, `cleanup` falla y se informa sin reintentar por otra vía.

@@ -53,7 +53,7 @@ Entrada: el prompt de cierre que el usuario pega en el mensaje, con la URL, la r
    python -m dlc_audit publish <nuevo-hallazgos.json> --push
    ```
 
-   Publica la rama `audit/<nuevo_run_id>` solo si hay hallazgos. Si la salida muestra `No publicada:`, entrega `informe.md` como archivo descargable (con SendUserFile) y el nuevo `prompt-integrador.md`. Con dictamen `APROBADO`, no publiques rama y pasa al **Cierre del ciclo**.
+   Publica la rama `audit/<nuevo_run_id>` solo si hay hallazgos. Si la salida muestra `No publicada:`, entrega `informe.md` como archivo descargable (con la herramienta de tu plataforma para enviar archivos) y, solo si el usuario lo pide, el nuevo `prompt-integrador.md`. Con dictamen `APROBADO`, no publiques rama y pasa al **Cierre del ciclo**.
 
 ## Interpretar el delta
 
@@ -83,5 +83,5 @@ El informe incluye dictamen, comparación y verificación del cierre, y entregas
 
 1. Dictamen de la ronda, conteo de resueltos, persistentes, nuevos y contradichos.
 2. Si hay deriva o declaraciones contradichas, dilo primero.
-3. Si el dictamen es `NO APROBADO` o `APROBADO CON OBSERVACIONES` con observaciones por corregir: el contenido **completo y sin modificar** de `prompt-integrador.md` en un bloque de **seis** acentos graves, con la línea `Pega esto en el integrador. Conversación: MISMA o NUEVA`, según indique el propio prompt.
+3. Si el dictamen es `NO APROBADO` o `APROBADO CON OBSERVACIONES` con observaciones por corregir: el informe, y la línea `Si quieres el nuevo prompt para el integrador, pídemelo.` Solo si el usuario lo solicita, el contenido **completo y sin modificar** de `prompt-integrador.md` en un bloque de **seis** acentos graves, con la línea `Pega esto en el integrador. Conversación: MISMA o NUEVA`, según indique el propio prompt.
 4. Si es `APROBADO`: ramas eliminadas, la pregunta del merge y el aviso de que el informe final no se guarda: solo queda en la conversación.

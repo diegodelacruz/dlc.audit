@@ -5,7 +5,7 @@ Auditor **externo e independiente** para un flujo de dos roles:
 - **Integrador:** el agente que construye, modifica y corrige repositorios.
 - **Auditor (este repositorio):** valida lo que hizo el integrador, sin ser juez y parte.
 
-Recibe el **enlace** de un repositorio, lo audita, publica una rama `audit/<run_id>` con las observaciones y te entrega un prompt para el integrador. Cuando el integrador termina, te entrega un prompt de cierre que pegas aquí, y el auditor verifica y vuelve a auditar. Cada ronda son **dos pegados**.
+Recibe el **enlace** de un repositorio, lo audita, publica una rama `audit/<run_id>` con las observaciones y te entrega el informe. Si lo pides, también te entrega el prompt para el integrador. Cuando el integrador termina, te entrega un prompt de cierre que pegas aquí, y el auditor verifica y vuelve a auditar. Cada ronda son **dos pegados**.
 
 ```
 Tú -> [enlace] -> AUDITOR -> prompt A -> Tú -> INTEGRADOR -> prompt B (cierre) -> Tú -> AUDITOR -> dictamen
@@ -55,7 +55,7 @@ En la plataforma, dentro de este repositorio (en Claude Code se invoca como `/au
 /audit-repo https://github.com/<usuario>/<repositorio> [rama-o-commit]
 ```
 
-El auditor clona, audita, valida, genera informe y prompts, publica la rama `audit/<run_id>` y te devuelve el **prompt A**. Cada prompt trae su indicación `CONVERSACIÓN: MISMA` o `NUEVA`. Pega el prompt A en el integrador.
+El auditor clona, audita, valida, genera informe y prompts, publica la rama `audit/<run_id>` y te devuelve el informe. Pide el **prompt A** cuando quieras pasar las correcciones al integrador. Cada prompt trae su indicación `CONVERSACIÓN: MISMA` o `NUEVA`. Pega el prompt A en el integrador.
 
 ### Cierre del integrador y ronda 2
 
@@ -66,7 +66,7 @@ El integrador responde con el **prompt B** (cierre). Pégalo en el auditor:
 <pega aquí el cierre completo>
 ```
 
-El auditor verifica lo declarado contra el repositorio, audita todo de nuevo, compara con la ronda anterior y emite el dictamen. Si no es `APROBADO`, te entrega un nuevo prompt A.
+El auditor verifica lo declarado contra el repositorio, audita todo de nuevo, compara con la ronda anterior y emite el dictamen. Si no es `APROBADO`, te entrega el informe y, si lo pides, un nuevo prompt A.
 
 ### Cierre del ciclo
 

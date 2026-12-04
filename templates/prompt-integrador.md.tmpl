@@ -53,7 +53,7 @@ Ejecuta la skill `reaudit` con estos datos:
 - Repositorio: $repo_url
 - Rama a re-auditar: <rama del integrador> (commit <head_revision>)
 - Baseline: rama `$audit_branch`, archivo `.audit/$run_id/hallazgos.json` (ronda $round, revisión $revision)
-- Pasos: guarda el JSON de abajo como `cierre.json`; ejecuta `python -m dlc_audit closure` contra el repositorio; re-audita la nueva revisión; compara con el baseline; publica la nueva rama de auditoría y entrega el dictamen. Si el dictamen es NO APROBADO, entrega también el nuevo prompt para el integrador.
+- Pasos: guarda el JSON de abajo como `cierre.json`; ejecuta `python -m dlc_audit closure` contra el repositorio; re-audita la nueva revisión; compara con el baseline; publica la nueva rama de auditoría y entrega el dictamen. Si el dictamen es NO APROBADO, entrega el informe y, solo si el usuario lo pide, el nuevo prompt para el integrador.
 
 ## Resumen del integrador
 

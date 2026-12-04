@@ -1,10 +1,10 @@
 # AGENTS.md
 
-Reglas para agentes que modifiquen u operen este repositorio. Versión 1.8.
+Reglas para agentes que modifiquen u operen este repositorio. Versión 1.9.
 
 ## 1. Propósito
 
-`dlc.audit` es el **auditor externo** de un flujo de dos roles (integrador y auditor). Recibe el enlace de un repositorio, lo audita, publica una rama con las observaciones y entrega un prompt para el integrador. Después verifica el cierre del integrador y vuelve a auditar. Protocolo completo: `docs/protocolo.md`.
+`dlc.audit` es el **auditor externo** de un flujo de dos roles (integrador y auditor). Recibe el enlace de un repositorio, lo audita, publica una rama con las observaciones y entrega el informe; el prompt para el integrador, solo si el usuario lo pide. Después verifica el cierre del integrador y vuelve a auditar. Protocolo completo: `docs/protocolo.md`.
 
 ## 2. Reglas inviolables (modo auditor)
 
@@ -24,7 +24,7 @@ Reglas para agentes que modifiquen u operen este repositorio. Versión 1.8.
 8. **No inventar reglas.** Solo se aplican reglas vigentes de `rules/` en el perfil. Un criterio nuevo se propone como cambio al catálogo.
 9. **Declarar cobertura y límites.** Lo no revisado se registra en `limitations`.
 10. **Los prompts salen de `render`**, no se redactan a mano. Se entregan completos y sin modificar, con su indicación `CONVERSACIÓN: MISMA|NUEVA`.
-11. **Solo validación estructural, de estándares y de seguridad estática.** No se evalúa si el repositorio funciona: no se ejecuta su código ni sus pruebas, y no se conecta a servidores, bases de datos ni APIs. Un hallazgo solo se registra si se ve en el código, nunca porque no se pudo probar. El tamaño de un archivo no es un hallazgo por sí mismo. Si `publish --push` no puede escribir en el repositorio auditado, se entregan `informe.md` y `prompt-integrador.md` como archivos descargables (decisión `20261203-validacion-estructural-checklist-y-entrega-md.md`).
+11. **Solo validación estructural, de estándares y de seguridad estática.** No se evalúa si el repositorio funciona: no se ejecuta su código ni sus pruebas, y no se conecta a servidores, bases de datos ni APIs. Un hallazgo solo se registra si se ve en el código, nunca porque no se pudo probar. El tamaño de un archivo no es un hallazgo por sí mismo. Si `publish --push` no puede escribir en el repositorio auditado, se entrega `informe.md` como archivo descargable, y `prompt-integrador.md` también cuando el usuario lo pide (decisión `20261203-validacion-estructural-checklist-y-entrega-md.md`).
 12. **Exclusión mutua.** Mientras una rama está en auditoría, nadie la modifica; mientras el integrador trabaja en una rama, esa rama no se audita. El cierre declara la punta exacta (`head_revision`) y `closure` la compara con la punta actual de la rama en el remoto: si cambió, el cierre se rechaza. Solo se audita lo commiteado. Antes de auditar una rama que va a `main`, se comprueba con `simulate` que no está atrasada y que se integra sin conflictos; la aprobación vale mientras el resultado de `main + rama` no cambie.
 
 ## 3. Reglas de desarrollo de este repositorio
@@ -49,13 +49,13 @@ Reglas para agentes que modifiquen u operen este repositorio. Versión 1.8.
 Ronda 1 (skill `audit-repo`):
 
 1. `fetch <url>` → `scan` → evaluación de reglas de juicio → `validate --assign-ids` → `validate --final` → `render` → `publish --push`.
-2. Entregar al usuario `prompt-integrador.md` completo (bloque de seis acentos graves) con su indicación de conversación.
+2. Entregar al usuario el informe (dictamen, resumen y hallazgos). Solo si el usuario lo solicita, entregar `prompt-integrador.md` completo (bloque de seis acentos graves) con su indicación de conversación.
 
 Ronda N+1 (skill `reaudit`), al recibir el cierre del integrador:
 
 1. `fetch <url> --ref <rama-del-cierre>` y obtener el baseline de la rama `audit/<run_id>`.
 2. `closure` → `scan --baseline` → evaluación completa → `validate --final` → `closure --new-run` → `render --baseline --closure` → `publish --push` (si hay hallazgos).
-3. Dictamen. Si no es `APROBADO`, entregar el nuevo `prompt-integrador.md`.
+3. Dictamen e informe. Si no es `APROBADO` y el usuario lo solicita, entregar el nuevo `prompt-integrador.md`.
 
 Cierre del ciclo (dictamen `APROBADO`, skill `reaudit`):
 
@@ -67,6 +67,6 @@ Cierre del ciclo (dictamen `APROBADO`, skill `reaudit`):
 
 - `validate --final` sin errores y ninguna regla aplicable en `pending`.
 - `executive_summary` y `limitations` completos.
-- Informe, prompt del integrador y (si hay hallazgos) rama `audit/<run_id>` publicados.
+- Informe entregado y (si hay hallazgos) rama `audit/<run_id>` publicada. El prompt del integrador se genera siempre con `render`, pero se entrega solo si el usuario lo pide.
 - Al aprobar: ramas del ciclo eliminadas, pregunta del merge formulada y archivos de trabajo purgados. No queda ningún informe en este repositorio.
 - Dictamen explícito en el informe y en el reporte al usuario.

@@ -1,6 +1,6 @@
 ---
 name: audit-repo
-description: Primera ronda de auditoría independiente de un repositorio a partir de su enlace. Lo clona, lo audita sin modificar su código, publica una rama de auditoría con las observaciones y entrega el prompt para el agente integrador. Úsala cuando el usuario pida auditar, revisar o evaluar un repositorio (skills, agentes, SQL y PL/SQL, Python, FastAPI, AWS Glue) indicando una URL. Para verificar las correcciones del integrador usa la skill reaudit. Esta skill no corrige código.
+description: Primera ronda de auditoría independiente de un repositorio a partir de su enlace. Lo clona, lo audita sin modificar su código, publica una rama de auditoría con las observaciones y entrega el informe; el prompt para el agente integrador, solo si el usuario lo pide. Úsala cuando el usuario pida auditar, revisar o evaluar un repositorio (skills, agentes, SQL y PL/SQL, Python, FastAPI, AWS Glue) indicando una URL. Para verificar las correcciones del integrador usa la skill reaudit. Esta skill no corrige código.
 ---
 
 # Auditar un repositorio (ronda 1)
@@ -63,7 +63,7 @@ Entrada: el usuario indica la URL del repositorio y, opcionalmente, una rama o u
 
    El comando solo añade archivos bajo `.audit/<run_id>/` en una rama nueva, partiendo de la revisión auditada. Nunca escribas en la rama auditada ni fuerces el push.
 
-   Si la salida muestra `No publicada:`, no reintentes ni pidas permisos por tu cuenta: entrega al usuario `informe.md` como archivo descargable (con SendUserFile) y `prompt-integrador.md` completo. El informe incluye el checklist que el integrador marca.
+   Si la salida muestra `No publicada:`, no reintentes ni pidas permisos por tu cuenta: entrega al usuario `informe.md` como archivo descargable (con la herramienta de tu plataforma para enviar archivos) y, solo si lo pide, `prompt-integrador.md` completo. El informe incluye el checklist que el integrador marca.
 
 ## Rama que va a integrarse a main
 
@@ -85,13 +85,13 @@ Con `--scan` se genera el run del árbol combinado `main + <rama>`, que sustituy
 
 - `validate --final` sin errores y ninguna regla `pending`.
 - La rama `audit/<run_id>` existe en el remoto (o el usuario aceptó no publicarla).
-- Entregaste el prompt del integrador.
+- Entregaste el informe. El prompt del integrador, solo si el usuario lo pidió.
 
 ## Reporte al usuario (formato fijo y breve)
 
 1. Dictamen, revisión auditada, conteo por severidad y los 3 hallazgos más relevantes. Marca los **[Inferencial]** y **[No verificado]**.
 2. Rama publicada: `audit/<run_id>`.
-3. El contenido **completo y sin modificar** de `prompt-integrador.md`, dentro de un bloque de código delimitado con **seis** acentos graves (el prompt ya contiene bloques de código). Antes del bloque, una línea: `Pega esto en el integrador. Conversación: MISMA o NUEVA`, con el valor que trae el propio prompt.
+3. Por defecto, no entregues el prompt del integrador: termina con la línea `Si quieres el prompt para el integrador, pídemelo.` Solo si el usuario lo solicita, entrega el contenido **completo y sin modificar** de `prompt-integrador.md`, dentro de un bloque de código delimitado con **seis** acentos graves (el prompt ya contiene bloques de código). Antes del bloque, una línea: `Pega esto en el integrador. Conversación: MISMA o NUEVA`, con el valor que trae el propio prompt.
 4. Indica que el informe completo está en `informe.md` del directorio de trabajo temporal y que **no se guarda en dlc.audit**; si quiere conservarlo, que lo copie o pida que lo muestres en la conversación.
 5. Una línea: `Cuando el integrador responda con su cierre, pégalo aquí. Conversación: (el valor que indica el prompt de cierre).`
 

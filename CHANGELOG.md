@@ -18,6 +18,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Cambiado
 
+- Entrega por defecto: la auditoría entrega solo el informe; el prompt del integrador se entrega cuando el usuario lo pide (`AGENTS.md` 1.9, `docs/protocolo.md`, `README.md`, skills `audit-repo` y `reaudit`, indicación del prompt de cierre). `render` lo sigue generando. Las skills ya no nombran una herramienta propietaria para enviar archivos.
 - Alineación de decisiones (2026-12-04): el integrador trabaja sobre la rama auditada salvo que el usuario indique otra (`docs/protocolo.md`, plantilla del prompt del integrador, `AGENTS.md` regla 2); el ciclo se repite cuando el usuario lo decide; el criterio C2 refleja que el auditor no necesita credenciales para auditar; los riesgos del protocolo describen la entrega en `.md`; `simulate` con rama atrasada no genera ningún run (documentado).
 - `informe.md`: cada hallazgo incluye el criterio de aceptación de su regla, para que el informe baste aunque la rama de auditoría no se publique.
 - TRN-010, SKL-017 y PYT-008 pasan a severidad `low` (versión 1.1.0): son observaciones no bloqueantes hasta validarlas contra repositorios reales.
