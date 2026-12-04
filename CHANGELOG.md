@@ -18,6 +18,8 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Cambiado
 
+- TRN-010, SKL-017 y PYT-008 pasan a severidad `low` (versión 1.1.0): son observaciones no bloqueantes hasta validarlas contra repositorios reales.
+
 - Alcance: validación estructural, de estándares y de seguridad estática. El auditor no evalúa funcionamiento (regla 11 de `AGENTS.md`, versión 1.7).
 - La plantilla del integrador explica cómo se marca el checklist en el cierre.
 - El demo y las pruebas de skills incluyen `AGENTS.md` donde aplica; el README declara 47 reglas.

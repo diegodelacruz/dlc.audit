@@ -181,14 +181,14 @@
     },
     {
       "id": "TRN-010",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "domain": "transversal",
       "applies_to": [
         "*"
       ],
       "title": "Enlace roto en documentación",
       "description": "Un enlace relativo de un documento Markdown (que no sea una skill ni un agente) apunta a un archivo que no existe en el repositorio. El lector o el agente no puede seguirlo.",
-      "severity": "medium",
+      "severity": "low",
       "effort": "S",
       "method": "deterministic",
       "detector": "trn_links",

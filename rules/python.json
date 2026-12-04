@@ -66,14 +66,14 @@
     },
     {
       "id": "PYT-008",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "domain": "python",
       "applies_to": [
         "python"
       ],
       "title": "Módulo que mezcla responsabilidades",
       "description": "Un mismo módulo combina lógica de cálculo o de negocio con acceso a datos, red, archivos o interfaz de línea de comandos. El tamaño en líneas no es un criterio: un módulo largo y cohesionado cumple. Lo que se evalúa es la separación de responsabilidades, que afecta a pruebas, seguridad y cambios.",
-      "severity": "medium",
+      "severity": "low",
       "effort": "M",
       "method": "judgment",
       "remediation": "Separar la lógica de cálculo (funciones puras, sin E/S) del acceso a datos, la red, los archivos y la interfaz de línea de comandos, en módulos distintos.",

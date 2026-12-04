@@ -372,14 +372,14 @@
     },
     {
       "id": "SKL-017",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "domain": "skills-agentes",
       "applies_to": [
         "skills-agentes"
       ],
       "title": "Falta AGENTS.md o CLAUDE.md no lo referencia",
       "description": "El repositorio tiene skills o agentes y no existe AGENTS.md en la raíz, o existe CLAUDE.md sin referencia a AGENTS.md. Los agentes de distintas plataformas pueden recibir instrucciones divergentes.",
-      "severity": "medium",
+      "severity": "low",
       "effort": "S",
       "method": "deterministic",
       "detector": "skl_agents_md",
