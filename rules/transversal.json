@@ -198,6 +198,26 @@
       "valid_to": null,
       "source": "convencion-interna",
       "source_verified": true
+    },
+    {
+      "id": "TRN-011",
+      "version": "1.0.0",
+      "domain": "transversal",
+      "applies_to": [
+        "*"
+      ],
+      "title": "Lenguaje de programación no declarado",
+      "description": "El repositorio contiene archivos de un lenguaje de programación (reconocido por su extensión) que no declara ni el README de la raíz ni un manifiesto del lenguaje (pyproject.toml, package.json, go.mod, Cargo.toml, pom.xml o equivalente). Quien lee o integra el repositorio no sabe qué lenguajes y herramientas necesita. La certeza es verificada si no hay README en la raíz, e inferencial si hay README pero no nombra el lenguaje (puede declararlo con otras palabras).",
+      "severity": "low",
+      "effort": "S",
+      "method": "deterministic",
+      "detector": "trn_languages",
+      "remediation": "Declarar en el README cada lenguaje que usa el repositorio, o añadir el manifiesto propio del lenguaje (por ejemplo pyproject.toml o package.json).",
+      "acceptance": "Cada lenguaje con archivos en el repositorio aparece nombrado en el README de la raíz o tiene su manifiesto.",
+      "valid_from": "2026-12-04",
+      "valid_to": null,
+      "source": "convencion-interna",
+      "source_verified": true
     }
   ]
 }

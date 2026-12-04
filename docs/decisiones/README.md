@@ -21,6 +21,7 @@ Una decisión de diseño por archivo, con nombre `AAAAMMDD-slug.md`, un `Estado:
 | [20261203-exclusion-mutua-y-simulacion.md](20261203-exclusion-mutua-y-simulacion.md) | Exclusión mutua, simulación de integración y punta de la rama en el cierre | aceptada | 2026-12-03 |
 | [20261203-validacion-estructural-checklist-y-entrega-md.md](20261203-validacion-estructural-checklist-y-entrega-md.md) | Validación estructural, checklist del informe y entrega en .md | aceptada | 2026-12-03 |
 | [20261127-evidencia-file-size-y-forma-out-of-scope.md](20261127-evidencia-file-size-y-forma-out-of-scope.md) | Evidencia `file_size` para TRN-007 y forma de `out_of_scope_changes` | aceptada | 2026-11-27 |
+| [20261204-lenguaje-no-declarado.md](20261204-lenguaje-no-declarado.md) | Regla TRN-011: lenguaje de programación no declarado | aceptada | 2026-12-04 |
 
 ## No portada
 

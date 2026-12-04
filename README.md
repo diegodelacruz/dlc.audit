@@ -24,7 +24,7 @@ Detalle y garantías: [docs/protocolo.md](docs/protocolo.md).
 | SQL, PL/SQL y APEX | Formato, SQL dinámico, `when others then null`, idempotencia, auditoría, parametrización |
 | Python, FastAPI, Glue | Dependencias, excepciones, SQL interpolado, rutas S3 fijas, llamadas peligrosas |
 
-El catálogo completo está en `rules/*.json` (47 reglas). Qué queda fuera: `docs/alcance.md`.
+El catálogo completo está en `rules/*.json` (48 reglas). Qué queda fuera: `docs/alcance.md`.
 
 ## Requisitos
 

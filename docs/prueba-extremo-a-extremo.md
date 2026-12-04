@@ -2,7 +2,7 @@
 
 Objetivo: demostrar que el ciclo completo (auditar, corregir, re-auditar, cerrar) funciona en Claude Code sobre un repositorio tuyo descartable. Es el requisito 3 del Definition of Done de v1 (`multiplataforma.md`). **Solo puedes ejecutarla tú**: hasta entonces el soporte de Claude Code consta como no probado de punta a punta.
 
-El repositorio de demostración es **ficticio**: lo genera `python -m dlc_audit demo`, tiene 21 defectos conocidos y no contiene secretos, así que GitHub no bloqueará su publicación.
+El repositorio de demostración es **ficticio**: lo genera `python -m dlc_audit demo`, tiene 23 defectos conocidos y no contiene secretos, así que GitHub no bloqueará su publicación.
 
 ## Qué necesitas
 
@@ -30,7 +30,7 @@ En una conversación nueva sobre `dlc.audit`, con acceso de escritura al reposit
 
 ## El integrador
 
-Abre el repositorio de demostración con otro agente (o en otra conversación) y pega el **prompt A** que te entregó el auditor. Pídele que trabaje en una rama `correccion` en lugar de `main`: así se ejercita también el prompt de merge. Para llegar a `APROBADO` hay que corregir los 21 hallazgos; con solo los de severidad baja pendientes el dictamen sería `APROBADO CON OBSERVACIONES`.
+Abre el repositorio de demostración con otro agente (o en otra conversación) y pega el **prompt A** que te entregó el auditor. Pídele que trabaje en una rama `correccion` en lugar de `main`: así se ejercita también el prompt de merge. Para llegar a `APROBADO` hay que corregir los 23 hallazgos; con solo los de severidad baja pendientes el dictamen sería `APROBADO CON OBSERVACIONES`.
 
 Cuando termine, el integrador te responde con el **prompt B** (cierre).
 
@@ -44,7 +44,7 @@ Pega el cierre en la conversación del auditor, con `/reaudit`. Si el dictamen e
 |---|---|---|
 | 1 | Preparación | El demo en GitHub tiene un commit en `main` y 6 archivos |
 | 2 | Ronda 1 | Dictamen `NO APROBADO` |
-| 3 | Ronda 1 | El auditor detecta como mínimo las 21 reglas que imprime `python -m dlc_audit demo` (lista en `dlc_audit/demo.py`) |
+| 3 | Ronda 1 | El auditor detecta como mínimo las 23 reglas que imprime `python -m dlc_audit demo` (lista en `dlc_audit/demo.py`) |
 | 4 | Ronda 1 | Existe una rama `audit/<run_id>` en el demo y contiene **solo** archivos bajo `.audit/<run_id>/` |
 | 5 | Ronda 1 | `main` del demo no cambió (sigue en el mismo commit) |
 | 6 | Ronda 1 | El prompt A llega completo, en un bloque de seis acentos graves, con `CONVERSACIÓN: MISMA` o `NUEVA` |
