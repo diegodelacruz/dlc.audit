@@ -219,6 +219,27 @@ MERGE_COMMANDS = {
 }
 
 
+PLACEHOLDER_RE = re.compile(r"<[^>\n]*>")
+
+
+def render_revision_prompt(baseline: dict, url: str, ref: str, root: Path = ROOT) -> str:
+    """Prompt inmutable para una auditoría completa de `ref`, con la lista de hallazgos del baseline.
+
+    El usuario lo copia y lo pega sin editarlo: no puede contener marcadores `<...>`. Si falta el
+    repositorio o la rama, falla con ValueError en lugar de dejar un hueco para completar."""
+    if not url or not ref:
+        raise ValueError("Faltan la URL del repositorio o la rama. Indíquelas antes de generar el prompt.")
+    rows = [f"- `{f['id']}` ({SEV_ES[f['severity']]}, {CONFIDENCE_LABEL[f['confidence']]}): {f['title']}"
+            for f in _sorted_findings(baseline["findings"])]
+    text = _template("prompt-revision.md.tmpl", root).substitute(
+        url=url, ref=ref, run_id=baseline["run_id"], revision=baseline["target"]["revision"],
+        findings_list="\n".join(rows) or "- (sin hallazgos en la ronda anterior)",
+    )
+    if PLACEHOLDER_RE.search(text):
+        raise ValueError("El prompt contiene marcadores sin rellenar; no se entrega.")
+    return text
+
+
 def render_merge_prompt(final_run: dict, branch: str, base: str, root: Path = ROOT) -> str | None:
     """Prompt para que el integrador integre la rama aprobada. None si no hay nada que integrar."""
     if branch == base:

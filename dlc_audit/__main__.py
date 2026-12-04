@@ -13,7 +13,7 @@ from .demo import build_demo
 from .common import (PolicyError, ensure_outside_repo, purge_root_is_safe, load_json, max_rondas_of, remote_errors, round_warning,
                      save_json, utc_now, workdir)
 from .gitops import GitError, _run, cleanup, default_branch, fetch, publish, simulate_integration
-from .render import render_integrator_prompt, render_merge_prompt, render_prompts, render_report
+from .render import render_integrator_prompt, render_merge_prompt, render_prompts, render_report, render_revision_prompt
 from .scan import run_scan
 from .skills import check_portability, check_sync, package_zip, sync as sync_skills
 from .validate import validate_run
@@ -239,6 +239,22 @@ def cmd_merge_prompt(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_revision(args: argparse.Namespace) -> int:
+    baseline = load_json(Path(args.run))
+    url = args.url or baseline["target"].get("url")
+    ref = args.ref or baseline["target"].get("ref")
+    try:
+        text = render_revision_prompt(baseline, url or "", ref or "")
+    except ValueError as exc:
+        print(f"ERROR: {exc}")
+        return 1
+    out = ensure_outside_repo(Path(args.out) if args.out else Path(args.run).with_name("prompt-revision.md"))
+    out.write_text(text, encoding="utf-8", newline="\n")
+    print(text)
+    print(f"\n(Copia también en: {out})", file=sys.stderr)
+    return 0
+
+
 def cmd_skills(args: argparse.Namespace) -> int:
     if args.action == "check":
         problems = [f"portabilidad: {e}" for e in check_portability()] + [f"sincronía: {e}" for e in check_sync()]
@@ -391,6 +407,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--base", help="Rama principal (por defecto, la rama por defecto del remoto).")
     p.add_argument("--out")
     p.set_defaults(func=cmd_merge_prompt)
+
+    p = sub.add_parser("revision", help="Genera el prompt inmutable para una auditoría completa, desde un baseline.")
+    p.add_argument("run", help="hallazgos.json de la ronda anterior (baseline).")
+    p.add_argument("--url", help="URL del repositorio (por defecto, la del baseline).")
+    p.add_argument("--ref", help="Rama a auditar (por defecto, la del baseline).")
+    p.add_argument("--out")
+    p.set_defaults(func=cmd_revision)
 
     p = sub.add_parser("skills", help="Valida, sincroniza o empaqueta las skills portables (skills/ es la fuente).")
     p.add_argument("action", choices=("check", "sync", "package"))

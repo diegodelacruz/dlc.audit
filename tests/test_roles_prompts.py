@@ -83,5 +83,33 @@ class RolesPromptTests(unittest.TestCase):
                 self.assertIn(f["id"], closure)
 
 
+class RevisionPromptTests(RolesPromptTests):
+    """El prompt de revisión se pega tal cual: sin marcadores ni datos por completar."""
+
+    def revision(self, url=None, ref=None) -> str:
+        from dlc_audit.render import render_revision_prompt
+        return render_revision_prompt(self.run, url or self.run["target"]["url"], ref or self.run["target"]["ref"])
+
+    def test_05_revision_prompt_has_no_placeholders(self):
+        import re
+        text = self.revision()
+        self.assertIsNone(re.search(r"<[^>\n]*>", text), "El prompt de revisión no debe tener marcadores")
+        self.assertNotIn("...", text)
+
+    def test_06_revision_prompt_lists_every_baseline_finding(self):
+        text = self.revision()
+        for f in self.run["findings"]:
+            self.assertIn(f"`{f['id']}`", text)
+        self.assertIn(self.run["run_id"], text)
+        self.assertIn(f"audit/{self.run['run_id']}", text)
+
+    def test_07_revision_prompt_refuses_missing_repository_or_branch(self):
+        from dlc_audit.render import render_revision_prompt
+        with self.assertRaises(ValueError):
+            render_revision_prompt(self.run, "", self.run["target"]["ref"])
+        with self.assertRaises(ValueError):
+            render_revision_prompt(self.run, self.run["target"]["url"], "")
+
+
 if __name__ == "__main__":
     unittest.main()
