@@ -150,6 +150,13 @@ def cmd_simulate(args: argparse.Namespace) -> int:
         print(f"ERROR: {exc}")
         return 1
     run = res.pop("run", None)
+    if res.get("requires_confirmation"):
+        print(f"ATENCIÓN: {res['reason']}")
+        print("Informe al usuario y pida confirmación. Si confirma, repita el comando con --allow-behind; "
+              "el resultado será informativo y no se publicará.")
+        out = Path(args.out) if args.out else workdir() / "simulations" / f"{args.branch}-sobre-{args.base}.json"
+        save_json(out, res)
+        return 2
     print(f"{args.branch} + {args.base}: {res['reason']}")
     if res["conflicts"]:
         print("Conflictos: " + ", ".join(res["conflicts"][:10]))

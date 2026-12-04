@@ -34,7 +34,7 @@ Esta tabla es la regla de trabajo de cada rol. Lo que no aparece en "puede" est�
 Regla 12 de `AGENTS.md`. Pasos para auditar una rama que quiere integrarse a `main` (por ejemplo `B`):
 
 1. **Pre-chequeo:** `python -m dlc_audit simulate <repositorio> --base main --branch B`.
-   - Si `B` está atrasada respecto a `main`, el resultado es **bloqueo inmediato**. Solo se continúa si el usuario lo pide explícitamente (`--allow-behind`) y describe la situación.
+   - Si `B` está atrasada respecto a `main`, `simulate` termina con código `2` y **no** analiza nada. El auditor informa al usuario (commits que faltan) y pide confirmación para continuar. Solo si el usuario confirma se repite con `--allow-behind`.
    - Si hay conflictos de integración, el resultado es bloqueo y se listan los archivos en conflicto. No se audita hasta resolverlos.
    - Si la integración es limpia, se obtiene el commit simulado `main + B`.
    - Con `--scan`, el análisis se hace sobre el árbol combinado `main + B` (el dictamen describe lo que llegaría a `main`). Si `B` contiene todo `main`, el árbol combinado es el de `B`.

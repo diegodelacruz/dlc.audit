@@ -300,8 +300,9 @@ def simulate_integration(source: str, base: str, branch: str, allow_behind: bool
                   "base_revision": base_sha, "branch_revision": branch_sha,
                   "behind": behind, "conflicts": [], "merged": None, "files": []}
         if behind and not allow_behind:
+            result["requires_confirmation"] = True
             result["reason"] = (f"'{branch}' está atrasada: {behind} commit(s) de '{base}' no están en '{branch}'. "
-                                "Actualícela o pida explícitamente la simulación con esa situación.")
+                                "Hay que informar al usuario y pedir su confirmación antes de auditar.")
             return result
         _run([*NO_HOOKS, "checkout", "-q", "--detach", branch_sha], cwd=clone)
         merge = _run([*NO_HOOKS, *AUDIT_IDENTITY, "merge", "-q", "--no-ff", "--no-edit", "-m",

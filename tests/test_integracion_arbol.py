@@ -87,3 +87,41 @@ class MergedTreeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BehindConfirmationTests(unittest.TestCase):
+    """La CLI no audita una rama atrasada sin confirmación del usuario."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.base = Path(self._tmp.name)
+        self.repo = self.base / "demo-repo"
+        subprocess.run(["git", "init", "-q", "-b", "main", str(self.repo)], check=True)
+        commit(self.repo, "src/app.py", "def f():\n    return 1\n", "inicial")
+        git(self.repo, "checkout", "-q", "-b", "B")
+        commit(self.repo, "src/b.py", "def g():\n    return 2\n", "B agrega b.py")
+        git(self.repo, "checkout", "-q", "main")
+        commit(self.repo, "README.md", "# Demo\n", "main avanza")
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def cli(self, *extra: str) -> subprocess.CompletedProcess:
+        root = Path(__file__).resolve().parents[1]
+        return subprocess.run(
+            ["python3", "-m", "dlc_audit", "simulate", str(self.repo), "--base", "main", "--branch", "B",
+             "--scan", "--out", str(self.base / "sim.json"), *extra],
+            cwd=root, capture_output=True, text=True)
+
+    def test_behind_branch_stops_and_asks_for_confirmation(self):
+        proc = self.cli()
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertIn("ATENCIÓN", proc.stdout)
+        self.assertIn("confirmación", proc.stdout)
+        self.assertNotIn("Run de integración", proc.stdout)
+
+    def test_confirmed_behind_branch_produces_an_informative_run(self):
+        proc = self.cli("--allow-behind")
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)  # atrasada: no es apta, pero se audita
+        self.assertIn("Run de integración", proc.stdout)
+        self.assertIn("informativo", proc.stdout)

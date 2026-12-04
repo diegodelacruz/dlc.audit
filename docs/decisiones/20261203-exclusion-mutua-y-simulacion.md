@@ -13,7 +13,7 @@ Una rama `B` se audita para integrarla a `main`, y el integrador la corrige dire
 3. **Solo lo commiteado.** Lo no commiteado no se audita y hace el informe no reproducible.
 4. **Punta declarada.** El cierre declara `head_revision`. `closure` comprueba que sea la punta actual de la rama en el remoto y rechaza el cierre si cambió. Un cierre que declare una rama de auditoría se rechaza.
 5. **Simulación antes de auditar.** `simulate` integra `base + rama` en un directorio temporal, sin escribir en el origen:
-   - Si la rama está atrasada respecto a `base`, bloquea de inmediato. Solo se continúa con `--allow-behind`, pedido explícitamente por el usuario.
+   - Si la rama está atrasada respecto a `base`, `simulate` se detiene (código `2`), informa al usuario y pide confirmación. Solo con su confirmación se audita con `--allow-behind`, y el resultado es informativo y no se publica.
    - Un conflicto de integración exige ramas divergentes, es decir, una rama atrasada. Por eso se detecta solo con `--allow-behind`.
    - La aprobación vale mientras el resultado de `base + rama` no cambie. Si `main` avanza, se repite el pre-chequeo.
 6. **Borrar la rama.** Tras integrarla, el auditor sugiere al usuario que borre la rama. Nunca lo hace por su cuenta.

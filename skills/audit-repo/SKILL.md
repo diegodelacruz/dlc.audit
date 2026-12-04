@@ -75,7 +75,9 @@ python -m dlc_audit simulate <repositorio> --base main --branch <rama> --scan
 
 Con `--scan` se genera el run del árbol combinado `main + <rama>`, que sustituye al `scan` normal de esa rama.
 
-- Si el resultado es bloqueo (rama atrasada o conflictos), no audites. Informa al usuario qué pasa y qué debe hacer. Solo continúa si el usuario pide explícitamente la situación (`--allow-behind` para la rama atrasada).
+- Si `simulate` termina con código `2` (rama atrasada), **detente**: informa al usuario de cuántos commits de `main` faltan en la rama y pregúntale si confirma que quieres auditarla igualmente. No ejecutes `scan` ni evaluación hasta su respuesta.
+- Solo si el usuario confirma, repite el comando con `--allow-behind`. El resultado será informativo y no se publicará.
+- Si el resultado es conflicto, no audites: informa qué archivos están en conflicto y qué debe resolver el usuario.
 - Si la integración es limpia, audita la rama y registra el commit simulado en el informe. La aprobación vale mientras `main + <rama>` no cambie.
 - No modifiques la rama ni el repositorio auditado durante la auditoría (regla 12 de `AGENTS.md`).
 
