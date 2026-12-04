@@ -21,5 +21,5 @@ Cumple el requisito del usuario de que el informe diga explícitamente cuándo u
 ## Consecuencias
 
 - Puede añadir observaciones `low` a repositorios que hoy aprueban sin observaciones. El demo pasa a 23 reglas esperadas.
-- Actualización (2026-12-04, decide Diego): la lista de lenguajes pasa al catálogo, campo `params.languages` de `TRN-011` (versión 1.1.0), para que se pueda actualizar sin tocar código. El campo `params` se documenta en `docs/contrato-salida.md` y las condiciones de la regla, con la tabla de lenguajes, en el `README.md`; una prueba exige que la tabla del README coincida con el catálogo. Un lenguaje que no figure en la lista no se evalúa.
+- Actualización (2026-12-04, decide el responsable del proyecto): la lista de lenguajes pasa al catálogo, campo `params.languages` de `TRN-011` (versión 1.1.0), para que se pueda actualizar sin tocar código. El campo `params` se documenta en `docs/contrato-salida.md` y las condiciones de la regla, con la tabla de lenguajes, en el `README.md`; una prueba exige que la tabla del README coincida con el catálogo. Un lenguaje que no figure en la lista no se evalúa.
 - La búsqueda en el README es literal: un README que nombra el lenguaje de otra forma produce un falso positivo, marcado como **[Inferencial]**.

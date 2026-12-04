@@ -6,7 +6,7 @@ Origen: rama `claude/gallant-babbage-2srymf` (octubre de 2026), portada el 2026-
 
 ## Contexto
 
-Diego usa Python desde python.org en Windows 11, no Anaconda. Las dependencias externas (PyYAML, pytest) pueden no estar instaladas.
+El responsable del proyecto usa Python desde python.org en Windows 11, no Anaconda. Las dependencias externas (PyYAML, pytest) pueden no estar instaladas.
 
 ## Decisión
 

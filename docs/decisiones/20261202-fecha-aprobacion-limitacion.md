@@ -21,7 +21,7 @@ La decisión `20261201-limite-limitacion-incumplimiento.md` exige que `approved_
 
 ## Reemplazo parcial
 
-Esta decisión precisa las condiciones de `approved_at` en `20261201-limite-limitacion-incumplimiento.md`. Sustituye la expresión "anterior al inicio de la ronda" por la definición de esta decisión, y el formato `AAAA-MM-DD` por `AAAA-MM-DDThh:mm:ssZ`. El resto de esa decisión sigue vigente. Lo decide Diego, en la conversación del 2026-12-02.
+Esta decisión precisa las condiciones de `approved_at` en `20261201-limite-limitacion-incumplimiento.md`. Sustituye la expresión "anterior al inicio de la ronda" por la definición de esta decisión, y el formato `AAAA-MM-DD` por `AAAA-MM-DDThh:mm:ssZ`. El resto de esa decisión sigue vigente. Lo decide el responsable del proyecto, en la conversación del 2026-12-02.
 
 ## Efectos
 

@@ -6,7 +6,7 @@ Origen: rama `claude/gallant-babbage-2srymf` (octubre de 2026), portada el 2026-
 
 ## Contexto
 
-La especificación exige un origen único en `skills/` y adaptadores por plataforma sin duplicar contenido. Diego trabaja en Windows 11, donde los enlaces simbólicos no son fiables para clonados ni para instalación manual.
+La especificación exige un origen único en `skills/` y adaptadores por plataforma sin duplicar contenido. El responsable del proyecto trabaja en Windows 11, donde los enlaces simbólicos no son fiables para clonados ni para instalación manual.
 
 ## Opciones consideradas
 

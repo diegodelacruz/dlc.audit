@@ -14,7 +14,7 @@ Se crea la estructura de la sección 5 sin cambios: `README.md`, `CHANGELOG.md`,
 
 ## Motivo
 
-Es la estructura que Diego pidió. Cambiarla sin razón obliga a revisarla de nuevo.
+Es la estructura que el responsable del proyecto pidió. Cambiarla sin razón obliga a revisarla de nuevo.
 
 ## Consecuencias
 

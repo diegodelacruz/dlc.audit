@@ -24,7 +24,7 @@ Es la lectura más estricta que no contradice el texto. Permite un `PASS` solo c
 
 ## Consecuencias
 
-- Un informe con un control `NO_EJECUTADO` no puede ser `PASS`. Si Diego quiere distinguir controles opcionales, hay que añadir esa marca al formato (versión 1.1).
+- Un informe con un control `NO_EJECUTADO` no puede ser `PASS`. Si el responsable del proyecto quiere distinguir controles opcionales, hay que añadir esa marca al formato (versión 1.1).
 
 ## Vigencia en dlc.audit (2026-11-26)
 

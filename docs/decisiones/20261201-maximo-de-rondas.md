@@ -8,4 +8,4 @@ Estado: aceptada
 
 ## Motivo
 
-Acota el costo y evita ciclos sin fin; tres rondas permiten corregir, verificar y corregir regresiones. Definido por el usuario (Diego).
+Acota el costo y evita ciclos sin fin; tres rondas permiten corregir, verificar y corregir regresiones. Definido por el usuario (responsable del proyecto).

@@ -2,15 +2,15 @@
 
 Estado: Histórica (cumplida)
 
-Origen: rama `claude/gallant-babbage-2srymf` (octubre de 2026), portada el 2026-11-26.
+Origen: la rama inicial de la sesión de origen (octubre de 2026), portada el 2026-11-26.
 
 ## Contexto
 
-`diegodelacruz/dlc.audit` estaba vacío: sin commits y sin rama `main`. Un PR hacia `main` requiere que la rama exista.
+el repositorio original estaba vacío: sin commits y sin rama `main`. Un PR hacia `main` requiere que la rama exista.
 
 ## Decisión
 
-Diego autorizó crear `main` con el mismo commit inicial de la rama `claude/gallant-babbage-2srymf`. Ese commit contiene la estructura base, sin auditorías.
+El responsable del proyecto autorizó crear `main` con el mismo commit inicial de la rama inicial de la sesión de origen. Ese commit contiene la estructura base, sin auditorías.
 
 ## Consecuencias
 

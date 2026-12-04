@@ -40,6 +40,10 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ### Cambiado
 
+- Referencias personales sustituidas por "responsable del proyecto" en `docs/decisiones/` y en `tests/test_limitaciones.py`. Las decisiones no se borran: solo cambia la atribución.
+- `docs/decisiones/20261019-bootstrap-main.md`: se retira el nombre del repositorio de origen y se usa una descripción genérica.
+- `README.md`: la plantilla `templates/prompt-cambio.md.tmpl` se describe como "cambio" (antes "detalle"); la sección Estructura incluye `requisitos.py` y `docs/cobertura.md`.
+- `AGENTS.md`: nueva sección "Code Review Rules" con los criterios de revisión de pull requests.
 - Decisión `20261202-deteccion-controles-stub.md`: estado `reemplazada por 20261202-deteccion-controles-stub-aceptada.md` (archivo e índice).
 - Integración de la línea `claude/auditorias-js-frontend-backend` (JavaScript, reglas STB, `max_rondas`, limitaciones, cobertura) con la línea de `main` (validación estructural, exclusión mutua, `origen`, TRN-011). Catálogo de 69 reglas; C5 de `docs/criterios.md`: 46 de 69 contrastadas; filas de cobertura para `TRN-010`, `TRN-011`, `SKL-017` y `PYT-008`; el índice de decisiones ya no dice "sin implementar" en las decisiones STB. Secciones de `[Unreleased]` unificadas sin cambiar su contenido.
 - Decisión `20261203-exclusion-mutua-y-simulacion.md`: las consecuencias reflejan que la clasificación por `origen` está implementada y anotan el paso de TRN-010, SKL-017 y PYT-008 a `low` (1.1.0).
@@ -56,6 +60,10 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 - El prompt de cierre muestra la forma `{"path": ..., "reason": ...}` de `out_of_scope_changes` y la añade a las reglas del cierre.
 - `docs/contrato-salida.md`: documenta `file_size`, `size_bytes` y la forma de `out_of_scope_changes[]`.
 - Decisión `docs/decisiones/20261127-evidencia-file-size-y-forma-out-of-scope.md`.
+
+### Eliminado
+
+- Perfil `default` 1.7.0: se retiran las excepciones `EXC-001`, `EXC-002` y `EXC-003`. Apuntaban a rutas que no existen en este repositorio. La decisión `20261126-excepciones-aceptadas-en-el-perfil.md` se anota; el mecanismo sigue vigente.
 
 ### Corregido
 
