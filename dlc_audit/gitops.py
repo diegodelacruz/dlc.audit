@@ -102,6 +102,9 @@ def publish(run_path: Path, push: bool = False, remote_url: str | None = None) -
     from .validate import validate_run  # evitar import circular
 
     run = load_json(run_path)
+    rid = run.get("run_id")
+    if not isinstance(rid, str) or not RUN_ID_RE.match(rid):
+        raise GitError(f"run_id no válido ({str(rid)[:60]!r}): no se publica una ruta con ese identificador.")
     if (run.get("integration") or {}).get("behind"):
         raise GitError("La rama está atrasada respecto a la base: no se publica. Actualícela y reaudítela.")
     errors, _ = validate_run(run, final=True)

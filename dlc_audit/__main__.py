@@ -10,7 +10,7 @@ from pathlib import Path
 
 from .closure import check_closure, cross_check
 from .demo import build_demo
-from .common import (PolicyError, ensure_outside_repo, load_json, max_rondas_of, remote_errors, round_warning,
+from .common import (PolicyError, ensure_outside_repo, purge_root_is_safe, load_json, max_rondas_of, remote_errors, round_warning,
                      save_json, utc_now, workdir)
 from .gitops import GitError, _run, cleanup, default_branch, fetch, publish, simulate_integration
 from .render import render_integrator_prompt, render_merge_prompt, render_prompts, render_report
@@ -285,11 +285,20 @@ def cmd_workdir(args: argparse.Namespace) -> int:
     return 0
 
 
+WORKDIR_SUBDIRS = ("runs", "clones", "demo", "simulations", "packages")
+
+
 def cmd_purge(args: argparse.Namespace) -> int:
     """Elimina los archivos de trabajo (informes, prompts y clones). Último paso de cada ciclo."""
     base = workdir()
+    try:
+        purge_root_is_safe(base)
+    except PolicyError as exc:
+        print(f"ERROR: {exc}")
+        return 2
     if args.all:
-        targets = [base]
+        # Solo las subcarpetas que crea la herramienta; nunca la raíz del directorio de trabajo.
+        targets = [base / d for d in WORKDIR_SUBDIRS]
     else:
         if not args.name or not re.fullmatch(r"[\w.-]+", args.name) or args.name in (".", ".."):
             print("ERROR: indique el nombre del repositorio auditado (o --all).")
