@@ -26,7 +26,7 @@ $summary_table
 
 $step_read
 2. Trabaja sobre `$ref`, salvo que el usuario te indique otra rama (créala desde `$revision`). Indica la rama en `branch` del cierre. Un commit por grupo de cambio, citando los ids de hallazgo. No incorpores `.audit/` ni `audit/*` a tu rama.
-3. Antes de cambiar cada hallazgo, verifícalo contra el código actual. Si no aplica o discrepas, no lo cambies: marca `not_applicable` o `not_fixed` con el motivo. La decisión la toma el auditor, no tú.
+3. Antes de cambiar cada hallazgo, verifícalo contra el código actual. Si no aplica o discrepas, no lo cambies: marca `not_applicable` o `not_fixed` con el motivo y, si corresponde, una `proposal`. La decisión la toma el usuario con el auditor, no tú. Si un hallazgo trae `Ocurrencias`, corrige todas las líneas listadas: la verificación se mide contra esa lista.
 4. Si necesitas tocar archivos que ningún hallazgo cubre, declara cada uno en `out_of_scope_changes` con el motivo.
 5. Haz push de tu rama y confirma que `head_revision` es el commit empujado.
 6. Genera el prompt de cierre para el auditor siguiendo la sección "Prompt de cierre para el auditor". Sustituye todos los `<...>` y responde **únicamente** con ese prompt completado, dentro de un único bloque de código. Indica además al usuario que lo pegue en el auditor con `CONVERSACIÓN: $conv_a` ($why_a).
@@ -39,7 +39,7 @@ Reglas para rellenarla:
 - `status` es `fixed`, `not_applicable`, `not_fixed` o `partial`. `fixed` exige `commits`, `files` y `verification` (qué comprobaste y cómo). Los demás estados exigen `note` con el motivo.
 - Cada elemento de `out_of_scope_changes` tiene exactamente la forma `{"path": "<ruta relativa>", "reason": "<motivo>"}` (opcionalmente `commit`); usa `path`, no `file`. Si no hay cambios fuera de alcance, deja la lista vacía y elimina el elemento de ejemplo.
 - Un control de seguridad ausente o un stub es un hallazgo: no lo marques `fixed` (si lo declaras, `control_state` debe ser `implemented`) ni lo presentes como limitación.
-- Solo se acepta una limitación de funcionalidad, con `"limitation": {"kind": "functionality", "approved_by": "<quién>", "approved_at": "AAAA-MM-DDThh:mm:ssZ"}` en un hallazgo `not_fixed` o `partial`, aprobada antes de iniciar la ronda (fecha y hora en UTC, con la hora exacta).
+- No apruebas nada. Si sostienes que un hallazgo es un falso positivo o una limitación de funcionalidad (algo que el producto no hace y que no afecta a un control de seguridad), propónlo en ese hallazgo con `"proposal": {"tipo": "falso_positivo", "motivo": "<evidencia>"}` o `"proposal": {"tipo": "limitacion", "motivo": "<qué no hace y por qué>"}`, junto con `not_applicable`, `not_fixed` o `partial` y su `note`. La aprobación la da el usuario en la conversación del auditor, que la registra con su comando `decide` antes de re-auditar; un `critical`, un `high` o un control de seguridad no admiten limitación.
 
 ````
 # Cierre de ronda $round: solicitud de re-auditoría

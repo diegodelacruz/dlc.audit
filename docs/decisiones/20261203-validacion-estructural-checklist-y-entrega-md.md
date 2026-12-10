@@ -1,6 +1,6 @@
 # 2026-12-03 Validación estructural, checklist del informe y entrega en .md
 
-Estado: aceptada. Anotación (2026-12-10): la entrega sin rama publicada está en revisión por la propuesta `20261210-rama-de-auditoria-obligatoria.md` (pendiente de confirmación).
+Estado: aceptada. Anotación (2026-12-10): reemplazada en el punto de la entrega sin rama publicada por `20261210-rama-de-auditoria-obligatoria.md`; el resto sigue vigente.
 
 ## Contexto
 

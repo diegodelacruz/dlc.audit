@@ -127,38 +127,44 @@ class ChecklistAndFallbackTests(unittest.TestCase):
         for f in run["findings"]:
             self.assertIn(f"- [ ] `{f['id']}`", text)
 
-    def test_push_failure_keeps_the_audit_and_reports_the_reason(self):
+    # P15 (decisión 20261210-rama-de-auditoria-obligatoria): en modo remoto la rama audit/<run_id> es obligatoria.
+    # Sin permiso de escritura publish se detiene y pide permiso; no hay flujo sin rama publicada.
+    def test_push_failure_stops_and_asks_for_write_permission(self):
+        from dlc_audit.gitops import GitError
         run, run_path, _ = self.audited_run()
         not_a_remote = self.base / "no-es-un-remoto"
         not_a_remote.mkdir()
-        res = publish(run_path, push=True, remote_url=str(not_a_remote))
-        self.assertFalse(res["pushed"])
-        self.assertIn("push_error", res)
-        self.assertTrue(res["files"])
+        with self.assertRaises(GitError) as ctx:
+            publish(run_path, push=True, remote_url=str(not_a_remote))
+        self.assertIn("permiso de escritura", str(ctx.exception))
 
-    def test_prompt_without_branch_points_to_the_delivered_report(self):
+    def test_integrator_prompt_always_points_to_the_audit_branch(self):
+        import inspect
         run, _, _ = self.audited_run()
-        normal = render_integrator_prompt(run, self.base / "con").read_text(encoding="utf-8")
-        sin = render_integrator_prompt(run, self.base / "sin", sin_rama=True).read_text(encoding="utf-8")
-        self.assertIn("git worktree add", normal)
-        self.assertIn(f"audit/{run['run_id']}", normal)
-        self.assertNotIn("git worktree add", sin)
-        self.assertNotIn(f"rama `audit/{run['run_id']}`", sin)
-        self.assertIn("informe.md", sin)
-        self.assertNotIn("$", sin.replace("$ ", ""))  # sin variables de plantilla sin sustituir
+        self.assertNotIn("sin_rama", inspect.signature(render_integrator_prompt).parameters)
+        text = render_integrator_prompt(run, self.base / "con").read_text(encoding="utf-8")
+        self.assertIn("git worktree add", text)
+        self.assertIn(f"audit/{run['run_id']}", text)
+        self.assertNotIn("directorio de trabajo del auditor", text)
 
-    def test_cli_publish_failure_regenerates_the_prompt_without_branch(self):
+    def test_cli_publish_failure_is_an_error_and_regenerates_nothing(self):
         run, run_path, _ = self.audited_run()
         render_integrator_prompt(run, run_path.parent)
+        before = (run_path.parent / "prompt-integrador.md").read_text(encoding="utf-8")
         not_a_remote = self.base / "no-es-un-remoto"
         not_a_remote.mkdir()
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
             code = main(["publish", str(run_path), "--push", "--remote-url", str(not_a_remote)])
-        self.assertEqual(code, 0)
-        self.assertIn("regenerado sin rama", buf.getvalue())
-        text = (run_path.parent / "prompt-integrador.md").read_text(encoding="utf-8")
-        self.assertNotIn("git worktree add", text)
+        self.assertEqual(code, 1)
+        self.assertIn("ERROR:", buf.getvalue())
+        self.assertIn("permiso de escritura", buf.getvalue())
+        self.assertEqual((run_path.parent / "prompt-integrador.md").read_text(encoding="utf-8"), before)
+
+    def test_render_has_no_sin_rama_option(self):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            main(["render", "x.json", "--sin-rama"])
 
 
 if __name__ == "__main__":

@@ -43,7 +43,7 @@ Una decisión de diseño por archivo, con nombre `AAAAMMDD-slug.md`, un `Estado:
 | [20261210-excepciones-en-juicio-y-ocurrencias.md](20261210-excepciones-en-juicio-y-ocurrencias.md) | Excepciones en el juicio y todas las ocurrencias por hallazgo (P6, P7) | aceptada | 2026-12-10 |
 | [20261210-estado-del-auditor.md](20261210-estado-del-auditor.md) | dlc.audit comprueba su propio estado antes de auditar (P13) | aceptada | 2026-12-10 |
 | [20261210-conversacion-nueva-y-una-rama-en-ciclo.md](20261210-conversacion-nueva-y-una-rama-en-ciclo.md) | Conversación nueva por defecto y una sola rama en ciclo (P9, P11, P12) | aceptada | 2026-12-10 |
-| [20261210-rama-de-auditoria-obligatoria.md](20261210-rama-de-auditoria-obligatoria.md) | Rama de auditoría obligatoria en modo remoto (P15) | propuesta, pendiente de confirmación | 2026-12-10 |
+| [20261210-rama-de-auditoria-obligatoria.md](20261210-rama-de-auditoria-obligatoria.md) | Rama de auditoría obligatoria en modo remoto (P15) | aceptada | 2026-12-10 |
 
 ## No portada
 

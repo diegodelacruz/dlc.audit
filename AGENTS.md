@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Reglas para agentes que modifiquen u operen este repositorio. Versión 1.10.
+Reglas para agentes que modifiquen u operen este repositorio. Versión 1.11.
 
 ## 1. Propósito
 
@@ -23,8 +23,8 @@ Reglas para agentes que modifiquen u operen este repositorio. Versión 1.10.
 7. **El cierre del integrador es una declaración, no una prueba.** Se verifica con `closure` y con una auditoría completa nueva; nunca se acepta solo lo declarado.
 8. **No inventar reglas.** Solo se aplican reglas vigentes de `rules/` en el perfil. Un criterio nuevo se propone como cambio al catálogo.
 9. **Declarar cobertura y límites.** Lo no revisado se registra en `limitations`.
-10. **Los prompts salen de `render`**, no se redactan a mano. Se entregan completos y sin modificar, con su indicación `CONVERSACIÓN: MISMA|NUEVA`. Un prompt que el usuario copia y pega es **inmutable**: no contiene marcadores `<...>` ni datos que el usuario deba completar. Si falta un dato, el auditor lo pregunta antes de generarlo, y `render` y `revision` fallan en lugar de entregar un hueco. Solo la plantilla de cierre del prompt del integrador tiene huecos, y los rellena el integrador, no el usuario.
-11. **Solo validación estructural, de estándares y de seguridad estática.** No se evalúa si el repositorio funciona: no se ejecuta su código ni sus pruebas, y no se conecta a servidores, bases de datos ni APIs. Un hallazgo solo se registra si se ve en el código, nunca porque no se pudo probar. El tamaño de un archivo no es un hallazgo por sí mismo. Si `publish --push` no puede escribir en el repositorio auditado, se entrega `informe.md` como archivo descargable, y `prompt-integrador.md` también cuando el usuario lo pide (decisión `20261203-validacion-estructural-checklist-y-entrega-md.md`).
+10. **Los prompts salen de `render`**, no se redactan a mano. Se entregan completos y sin modificar, con su indicación `CONVERSACIÓN: MISMA|NUEVA` (el perfil `default` indica `NUEVA` para ambos roles). Un prompt que el usuario copia y pega es **inmutable**: no contiene marcadores `<...>` ni datos que el usuario deba completar. Si falta un dato, el auditor lo pregunta antes de generarlo, y `render` y `revision` fallan en lugar de entregar un hueco. Solo la plantilla de cierre del prompt del integrador tiene huecos, y los rellena el integrador, no el usuario.
+11. **Solo validación estructural, de estándares y de seguridad estática.** No se evalúa si el repositorio funciona: no se ejecuta su código ni sus pruebas, y no se conecta a servidores, bases de datos ni APIs. Un hallazgo solo se registra si se ve en el código, nunca porque no se pudo probar. El tamaño de un archivo no es un hallazgo por sí mismo. ~~Si `publish --push` no puede escribir en el repositorio auditado, se entrega `informe.md` como archivo descargable, y `prompt-integrador.md` también cuando el usuario lo pide (decisión `20261203-validacion-estructural-checklist-y-entrega-md.md`).~~ **Reemplazado el 2026-12-10** por `20261210-rama-de-auditoria-obligatoria.md`: en modo remoto la rama `audit/<run_id>` es obligatoria. Si `publish --push` no puede escribir, se detiene con error y el auditor pide al usuario permiso de escritura; no hay entrega ni reauditoría sin rama.
 12. **Exclusión mutua.** Mientras una rama está en auditoría, nadie la modifica; mientras el integrador trabaja en una rama, esa rama no se audita. El cierre declara la punta exacta (`head_revision`) y `closure` la compara con la punta actual de la rama en el remoto: si cambió, el cierre se rechaza. Solo se audita lo commiteado y presente en el remoto: `scan` se detiene sin hallazgos si hay cambios sin commit, si no hay remoto o si el commit no está en una rama remota. Antes de auditar una rama que va a `main`, se comprueba con `simulate` que no está atrasada y que se integra sin conflictos; la aprobación vale mientras el resultado de `main + rama` no cambie.
 
 ## 3. Reglas de desarrollo de este repositorio
@@ -48,13 +48,13 @@ Reglas para agentes que modifiquen u operen este repositorio. Versión 1.10.
 
 Ronda 1 (skill `audit-repo`):
 
-1. `fetch <url>` → `scan` → evaluación de reglas de juicio → `validate --assign-ids` → `validate --final` → `render` → `publish --push`.
+1. `fetch <url>` (si avisa de un ciclo abierto de otra rama, se detiene y se informa al usuario) → `scan`, o `simulate --scan` si la rama no es `main` → evaluación de reglas de juicio → `validate --assign-ids` → `validate --final` → `render` → `publish --push` (obligatorio en modo remoto).
 2. Entregar al usuario el informe (dictamen, resumen y hallazgos). Solo si el usuario lo solicita, entregar `prompt-integrador.md` completo (bloque de seis acentos graves) con su indicación de conversación.
 
 Ronda N+1 (skill `reaudit`), al recibir el cierre del integrador:
 
-1. `fetch <url> --ref <rama-del-cierre>` y obtener el baseline de la rama `audit/<run_id>`.
-2. `closure` → `scan --baseline` → evaluación completa → `validate --final` → `closure --new-run` → `render --baseline --closure` → `publish --push` (si hay hallazgos).
+1. `fetch <url> --ref <rama-del-cierre>` y `baseline <clon> --run-id <id>`: el baseline y `decisiones.json` salen solo de la rama `audit/<run_id>`.
+2. `closure` → propuestas del integrador al usuario y `decide` con lo que él apruebe → `scan --baseline` (o `simulate --scan --baseline`) → evaluación completa → `validate --final` → `closure --new-run` → `render --baseline --closure` → `publish --push` (si hay hallazgos).
 3. Dictamen e informe. Si no es `APROBADO` y el usuario lo solicita, entregar el nuevo `prompt-integrador.md`.
 
 Cierre del ciclo (dictamen `APROBADO`, skill `reaudit`):

@@ -161,15 +161,43 @@ def publish(run_path: Path, push: bool = False, remote_url: str | None = None) -
 
         result = {"branch": branch, "base_revision": revision, "files": changed, "pushed": False, "url": sanitize_url(url)}
         if push:
+            # P15: en modo remoto la rama audit/<run_id> es obligatoria (lleva el baseline y la memoria del ciclo).
+            # Sin permiso de escritura se detiene: no hay flujo sin rama publicada.
             try:
                 _run([*NO_HOOKS, "push", "-q", url, f"{branch}:refs/heads/{branch}"], cwd=clone)
-                result["pushed"] = True
             except GitError as exc:
-                # Sin permiso de escritura (o error de red) no se pierde la auditoría: se entrega el informe .md.
-                result["push_error"] = str(exc)[:300]
+                raise GitError(
+                    f"No se pudo publicar {branch}: {str(exc)[:300]}. La rama de auditoría es obligatoria en modo "
+                    "remoto: pida al usuario permiso de escritura en el repositorio auditado y repita publish --push "
+                    "(decisión 20261210-rama-de-auditoria-obligatoria).") from exc
+            result["pushed"] = True
         return result
     finally:
         shutil.rmtree(work, ignore_errors=True)
+
+
+# ---------------------------------------------------------------- ciclos abiertos (P12)
+
+def open_cycles(repo: Path) -> list[dict]:
+    """Ramas audit/* presentes en el remoto y la rama que auditaron (P12: una sola rama en ciclo a la vez).
+
+    Lee `.audit/<run_id>/hallazgos.json` de cada rama sin cambiar el árbol. La rama auditada es
+    `integration.branch` o, si no hay simulación, `target.ref`."""
+    refs = _run(["for-each-ref", "--format=%(refname:strip=3)", "refs/remotes/origin/audit/"], cwd=repo,
+                check=False).stdout.split()
+    out = []
+    for branch in sorted(refs):
+        rid = branch.removeprefix("audit/")
+        if not RUN_ID_RE.match(rid):
+            continue
+        proc = _run(["show", f"origin/{branch}:.audit/{rid}/hallazgos.json"], cwd=repo, check=False)
+        try:
+            data = json.loads(proc.stdout) if proc.returncode == 0 else {}
+        except json.JSONDecodeError:
+            data = {}
+        ref = (data.get("integration") or {}).get("branch") or (data.get("target") or {}).get("ref") or "?"
+        out.append({"branch": branch, "ref": ref})
+    return out
 
 
 # ---------------------------------------------------------------- cierre del ciclo

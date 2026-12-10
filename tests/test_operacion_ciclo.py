@@ -1,0 +1,142 @@
+"""Bloque 3: sospechas graves sin verificar, propuesta del integrador, perfil explícito y un solo ciclo abierto
+(decisiones 20261210-bloqueo-calculado-y-dictamen, 20261210-memoria-del-ciclo-y-aprobaciones y
+20261210-conversacion-nueva-y-una-rama-en-ciclo)."""
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+
+from dlc_audit.__main__ import main
+from dlc_audit.bloqueo import DEFAULT_ALWAYS_BLOCK, DEFAULT_NO_LIMITATION, asignar_bloqueo
+from dlc_audit.closure import check_closure
+from dlc_audit.common import load_profile
+from dlc_audit.gitops import fetch, open_cycles
+from dlc_audit.render import render_integrator_prompt, render_report
+from apoyo_ciclo import commit, git, hallazgo, remoto_con_rama, run_sintetico
+
+
+class SospechasGravesTests(unittest.TestCase):
+    """critical y high unverified no bloquean, pero el informe los destaca al inicio: decide el usuario."""
+
+    def test_unverified_critical_and_high_are_highlighted_first(self):
+        profile = load_profile("default")
+        run = run_sintetico([hallazgo("TRN-001-aaaaaaaaaa", "a.py", severity="critical", confidence="unverified",
+                                      rule_id="TRN-001"),
+                             hallazgo("PYT-007-bbbbbbbbbb", "b.py", severity="high", confidence="unverified",
+                                      rule_id="PYT-007", excerpt="b"),
+                             hallazgo("PYT-002-cccccccccc", "c.py", severity="medium", confidence="unverified",
+                                      excerpt="c")],
+                            rule_versions={"TRN-001": "1.0.0", "PYT-007": "1.0.0", "PYT-002": "1.0.0"})
+        run["executive_summary"], run["limitations"] = "r", ["l"]
+        asignar_bloqueo(run, profile)
+        self.assertFalse(any(f["bloqueo"]["bloquea"] for f in run["findings"]))
+        with tempfile.TemporaryDirectory() as tmp:
+            text = render_report(run, Path(tmp), []).read_text(encoding="utf-8")
+        head = "## Sospechas graves sin verificar: decide el usuario"
+        self.assertIn(head, text)
+        section = text.split(head)[1].split("\n## ")[0]
+        self.assertIn("TRN-001-aaaaaaaaaa", section)
+        self.assertIn("PYT-007-bbbbbbbbbb", section)
+        self.assertNotIn("PYT-002-cccccccccc", section)
+        self.assertLess(text.index(head), text.index("## Resumen ejecutivo"))
+
+    def test_no_section_without_serious_suspicions(self):
+        run = run_sintetico([hallazgo("A", "a.py")])
+        run["executive_summary"], run["limitations"] = "r", ["l"]
+        asignar_bloqueo(run, load_profile("default"))
+        with tempfile.TemporaryDirectory() as tmp:
+            text = render_report(run, Path(tmp), []).read_text(encoding="utf-8")
+        self.assertNotIn("Sospechas graves", text)
+
+
+class PropuestaIntegradorTests(unittest.TestCase):
+    """El integrador no aprueba: propone un falso positivo o una limitación con su motivo."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.base = Path(self._tmp.name)
+
+    def test_prompt_asks_for_proposals_and_never_for_approval(self):
+        run = run_sintetico([hallazgo("A", "a.py")])
+        text = render_integrator_prompt(run, self.base).read_text(encoding="utf-8")
+        self.assertNotIn("approved_by", text)
+        self.assertNotIn("approved_at", text)
+        self.assertIn('"proposal"', text)
+        self.assertIn("decide", text)
+
+    def test_closure_lists_valid_proposals_and_warns_on_invalid_ones(self):
+        work, bare = remoto_con_rama(self.base)
+        clone = Path(fetch(str(bare), self.base / "clones", "A")["path"])
+        rev = git(clone, "rev-parse", "HEAD")
+        baseline = run_sintetico([hallazgo("X", "app.py"), hallazgo("Y", "app.py", excerpt="y")])
+        baseline["target"]["revision"] = rev
+        cierre = {"run_id": baseline["run_id"], "base_revision": rev, "head_revision": rev, "branch": "A",
+                  "findings": [{"id": "X", "status": "not_applicable", "note": "n",
+                                "proposal": {"tipo": "falso_positivo", "motivo": "código de ejemplo"}},
+                               {"id": "Y", "status": "not_fixed", "note": "n", "proposal": {"tipo": "otro"}}]}
+        check = check_closure(baseline, cierre, clone)
+        self.assertEqual(check["proposals"], [{"id": "X", "tipo": "falso_positivo", "motivo": "código de ejemplo"}])
+        self.assertTrue(any("Y" in w and "propuesta" in w for w in check["warnings"]), check["warnings"])
+        self.assertFalse([e for e in check["errors"] if "propuesta" in e or "proposal" in e])
+
+
+class PerfilTests(unittest.TestCase):
+    def test_profile_declares_handoff_and_approval_policies_explicitly(self):
+        profile = load_profile("default")
+        self.assertEqual(profile["version"], "1.8.0")
+        self.assertEqual(profile["handoff"]["integrator"]["conversation"], "NUEVA")
+        self.assertEqual(profile["handoff"]["auditor"]["conversation"], "NUEVA")
+        self.assertEqual(profile["approval"]["always_block"], DEFAULT_ALWAYS_BLOCK)
+        self.assertEqual(profile["approval"]["no_limitation_rules"], DEFAULT_NO_LIMITATION)
+
+
+class CicloAbiertoTests(unittest.TestCase):
+    """P12: una sola rama en ciclo de auditoría a la vez; fetch avisa si otra rama tiene un ciclo abierto."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.base = Path(self._tmp.name)
+        os.environ["DLC_AUDIT_WORKDIR"] = str(self.base / "wd")
+        self.addCleanup(os.environ.pop, "DLC_AUDIT_WORKDIR", None)
+        self.work, self.bare = remoto_con_rama(self.base)
+        rid = "20261210T100000Z-ficticio"
+        git(self.work, "checkout", "-q", "-b", f"audit/{rid}", "A")
+        run = run_sintetico([])
+        run["target"]["ref"] = "A"
+        commit(self.work, {f".audit/{rid}/hallazgos.json": json.dumps(run)}, "auditoría de A")
+        git(self.work, "push", "-q", "origin", f"audit/{rid}")
+        git(self.work, "checkout", "-q", "main")
+        git(self.work, "checkout", "-q", "-b", "B")
+        git(self.work, "push", "-q", "origin", "B")
+        git(self.work, "checkout", "-q", "main")
+        self.rid = rid
+
+    def fetch_cli(self, ref: str) -> str:
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            self.assertEqual(main(["fetch", str(self.bare), "--ref", ref]), 0)
+        return buf.getvalue()
+
+    def test_open_cycles_lists_the_audited_branch(self):
+        clone = Path(fetch(str(self.bare), self.base / "clones", "B")["path"])
+        self.assertEqual(open_cycles(clone), [{"branch": f"audit/{self.rid}", "ref": "A"}])
+
+    def test_fetch_warns_about_an_open_cycle_of_another_branch(self):
+        out = self.fetch_cli("B")
+        self.assertIn("AVISO", out)
+        self.assertIn(f"audit/{self.rid}", out)
+        self.assertIn("'A'", out)
+
+    def test_fetch_of_the_same_branch_does_not_warn(self):
+        self.assertNotIn("ciclo abierto", self.fetch_cli("A"))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -22,7 +22,7 @@ Diagnóstico del 2026-12-10 (D3, D7 y D8):
 5. La lectura y la escritura van en `dlc_audit/memoria.py`, detrás de una interfaz reemplazable (`MemoriaCiclo`). La implementación vigente (`MemoriaRamaAuditoria`) lee de la rama `audit/<run_id>` o del directorio del run. El futuro modo local (D11) podrá guardarla en una carpeta sin tocar el resto.
 6. Las decisiones se registran solo dentro del ciclo. Lo permanente sigue en `accepted_exceptions` del perfil.
 7. **P8. Quién aprueba.** Solo el usuario aprueba. Lo hace en la conversación del auditor **antes** de pegar el cierre, y el auditor lo registra con `python -m dlc_audit decide`. `approved_at` lo calcula el código (instante UTC actual), así que siempre es anterior al `started_at` de la ronda que se ejecuta después. Una decisión con `approved_at` igual o posterior al inicio de la ronda no se aplica.
-8. **El integrador solo propone.** Una `limitation` con `approved_by` o `approved_at` en el cierre se degrada a propuesta: `closure` emite un aviso, no un error, y no cuenta como aprobación. Las comprobaciones de forma de la limitación del cierre pasan también a aviso.
+8. **El integrador solo propone.** Una `limitation` con `approved_by` o `approved_at` en el cierre se degrada a propuesta: `closure` emite un aviso, no un error, y no cuenta como aprobación. Las comprobaciones de forma de la limitación del cierre pasan también a aviso. El cierre admite por hallazgo un campo `proposal` (`{"tipo": "falso_positivo"|"limitacion", "motivo": "..."}`); `closure` lo lista como `PROPUESTA del integrador` y el auditor lo presenta al usuario, que decide con `python -m dlc_audit decide` en la conversación del auditor. El integrador ya no escribe `approved_by` ni `approved_at` (plantilla `templates/prompt-integrador.md.tmpl`).
 9. `decide` rechaza registrar una limitación sobre un hallazgo `critical` o `high`, o sobre una regla de `approval.no_limitation_rules`.
 
 Lo decide el responsable del proyecto en la conversación del 2026-12-10.
@@ -35,4 +35,4 @@ La aprobación la da quien tiene autoridad (el usuario), la registra quien no es
 
 - `dlc_audit/memoria.py` (nuevo), comando `decide` y comando `baseline` (extrae `hallazgos.json` y `decisiones.json` de la rama `audit/<run_id>`), `dlc_audit/closure.py`, `dlc_audit/gitops.py` (`publish` incluye `decisiones.json`).
 - Pruebas: `tests/test_memoria_ciclo.py`; `tests/test_limitaciones.py` se adapta: los antiguos errores de aprobación en el cierre pasan a avisos.
-- Sin rama publicada no hay memoria entre conversaciones. Ver la propuesta P15 (`20261210-rama-de-auditoria-obligatoria.md`).
+- Sin rama publicada no hay memoria entre conversaciones. Resuelto por P15 (`20261210-rama-de-auditoria-obligatoria.md`, aceptada): la rama es obligatoria.

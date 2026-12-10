@@ -4,6 +4,24 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Unreleased]
 
+### Cambiado (ciclo auditor-integrador, 2026-12-10)
+
+- **Bloqueo calculado (P18, P1, P5, P10, P14).** Cada hallazgo lleva `bloqueo` = `{bloquea, motivo}`, calculado en `dlc_audit/bloqueo.py`; dictamen, informe y prompts usan solo ese campo. Motivos: `falso_positivo`, `severidad`, `no_verificado`, `heredado`, `limitacion_aceptada`, `regla_cambiada`, `fuera_del_diff`, `max_rondas`. `approval.always_block` (`critical` con cualquier certeza, `high` `verified`) sigue bloqueando fuera del diff, en `max_rondas` y con regla cambiada. Un `critical` `unverified` no bloquea. Si cambian dlc.audit, el perfil o una regla durante el ciclo, la ronda emite `AVISO`. Decisión `docs/decisiones/20261210-bloqueo-calculado-y-dictamen.md`; pruebas `tests/test_bloqueo.py`.
+- **Reauditoría sobre el árbol combinado (P16, P17, P2, P3).** `simulate --scan --baseline` repite la simulación en la ronda N+1; el árbol combinado se conserva en `integracion/<repo>/` para que el juicio lea lo mismo que `scan`; la rama se resuelve como `upstream/`, `origin/` o local; todos los hallazgos reciben `origen`. Decisión `docs/decisiones/20261210-simulacion-en-reauditoria-y-arbol-combinado.md`; pruebas `tests/test_simulacion_ciclo.py`.
+- **Memoria del ciclo y aprobaciones (P4, P8).** `decisiones.json` en la rama `audit/<run_id>`, heredado con `--baseline`; comandos `baseline` (trae baseline y decisiones desde la rama) y `decide` (el usuario aprueba falsos positivos y limitaciones). El integrador solo propone (`proposal` en el cierre); su `approved_by`/`approved_at` se degrada a aviso. El cierre solo exige los hallazgos corregibles. Decisión `docs/decisiones/20261210-memoria-del-ciclo-y-aprobaciones.md`; pruebas `tests/test_memoria_ciclo.py`, `tests/test_operacion_ciclo.py`.
+- **Excepciones y ocurrencias (P6, P7).** Las excepciones vigentes del perfil (`coverage.exceptions_vigentes`) también filtran los hallazgos de juicio; `occurrences` agrupa todas las líneas de un mismo problema y la persistencia se mide por ellas. Decisión `docs/decisiones/20261210-excepciones-en-juicio-y-ocurrencias.md`; pruebas `tests/test_excepciones_ocurrencias.py`.
+- **Estado del auditor (P13).** `scan` y `simulate --scan` exigen que dlc.audit esté limpio y su commit en una rama remota. Decisión `docs/decisiones/20261210-estado-del-auditor.md`; pruebas `tests/test_estado_auditor.py`.
+- **Rama de auditoría obligatoria (P15).** Si `publish --push` no puede escribir, se detiene con error y pide permiso de escritura. `AGENTS.md` 1.11: la frase de la regla 11 sobre la entrega sin rama queda anotada como reemplazada. Decisión `docs/decisiones/20261210-rama-de-auditoria-obligatoria.md`; pruebas en `tests/test_validacion_estructura.py`.
+- **Conversación nueva y una rama en ciclo (P9, P11, P12).** Perfil `default` 1.8.0: `handoff` `NUEVA` para ambos roles, y `approval.always_block` y `approval.no_limitation_rules` explícitos. `fetch` avisa si hay un ciclo abierto de otra rama (`gitops.open_cycles`). Decisión `docs/decisiones/20261210-conversacion-nueva-y-una-rama-en-ciclo.md`; pruebas `tests/test_operacion_ciclo.py`.
+- **Sospechas graves sin verificar.** `informe.md` muestra al inicio los hallazgos `critical` o `high` `unverified` ("Sospechas graves sin verificar: decide el usuario"); las skills los mencionan primero.
+- Plantilla del integrador: el integrador ya no escribe `approved_by`/`approved_at`; propone con `proposal` y el usuario decide con `decide`. Las tablas indican "Bloquea" con su motivo y las ocurrencias de cada hallazgo.
+- Skills `audit-repo` y `reaudit`, `references/evaluacion-juicio.md`, `docs/protocolo.md` y `docs/contrato-salida.md` actualizados con el flujo anterior.
+
+### Retirado
+
+- `render --sin-rama`, la regeneración del prompt en `publish` y `push_error` en la salida de `publish` (añadidos en este mismo ciclo de cambios, ver "Añadido"): sustituidos por la rama obligatoria (P15).
+- Error de `cross_check` por aprobación posterior al inicio de la ronda: las aprobaciones ya no vienen del cierre.
+
 ### Cambiado
 
 - Los prompts que el usuario pega son inmutables (`AGENTS.md` regla 10, v1.10): sin marcadores ni datos por completar. Decisión `docs/decisiones/20261204-prompts-inmutables.md`.

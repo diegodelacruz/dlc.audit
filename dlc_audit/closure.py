@@ -16,6 +16,8 @@ UTC_INSTANT_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 HEX = re.compile(r"^[0-9a-f]{7,40}$")
 SAFE_BRANCH = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$")
 REQUIRED = ("run_id", "base_revision", "head_revision", "branch", "findings")
+# P8: el integrador solo propone; el usuario aprueba y el auditor registra con `decide`.
+PROPOSAL_TYPES = ("falso_positivo", "limitacion")
 
 
 def _git_ok(repo: Path, *args: str) -> bool:
@@ -115,6 +117,7 @@ def check_closure(baseline: dict, cierre: dict, repo: Path, remote: str | None =
     seen: set[str] = set()
     claimed_files: set[str] = set()
     claims = {s: 0 for s in STATUSES}
+    proposals: list[dict] = []
     statuses: dict[str, str] = {}
     for item in cierre["findings"]:
         fid = item.get("id")
@@ -141,6 +144,15 @@ def check_closure(baseline: dict, cierre: dict, repo: Path, remote: str | None =
                               "es un hallazgo, no se puede cerrar como corregido.")
         if item.get("limitation") is not None:
             warnings.extend(_check_limitation(fid, status, item["limitation"]))
+        if item.get("proposal") is not None:
+            prop = item["proposal"]
+            tipo = prop.get("tipo") if isinstance(prop, dict) else None
+            motivo = str(prop.get("motivo", "")).strip() if isinstance(prop, dict) else ""
+            if tipo not in PROPOSAL_TYPES or not motivo:
+                warnings.append(f"cierre: {fid} trae una propuesta inválida (use tipo falso_positivo o limitacion y "
+                                "un motivo); se ignora.")
+            else:
+                proposals.append({"id": fid, "tipo": tipo, "motivo": motivo})
         if status in ("fixed", "partial"):
             if not item.get("verification"):
                 warnings.append(f"cierre: {fid} sin 'verification'.")
@@ -184,7 +196,7 @@ def check_closure(baseline: dict, cierre: dict, repo: Path, remote: str | None =
 
     errors.extend(_tip_errors(cierre, head, remote))
     return {"errors": errors, "warnings": warnings, "changed_files": changed, "claims": claims, "statuses": statuses,
-            "base_revision": base, "head_revision": head, "contradicted": []}
+            "base_revision": base, "head_revision": head, "contradicted": [], "proposals": proposals}
 
 
 def _persists(old: dict, cur: dict) -> bool:

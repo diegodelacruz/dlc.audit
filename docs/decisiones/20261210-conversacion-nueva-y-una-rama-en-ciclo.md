@@ -16,7 +16,7 @@ Diagnóstico del 2026-12-10 (D8 y D10):
 2. **P11.**
    - El punto 8 de las Code Review Rules pasa a "bloquean `critical` y `high`".
    - En la tabla de roles, el integrador es "un agente en cualquier plataforma (Claude Code, Codex, ChatGPT, Antigravity) con acceso al repositorio de trabajo".
-3. **P12, opción (a).** Regla operativa: puede haber varias ramas de trabajo en paralelo, pero **solo una en ciclo de auditoría a la vez**; las demás esperan a que esa se integre a `main`. `fetch` avisa si el remoto tiene ramas `audit/*` sin limpiar (ciclo abierto), y la skill `audit-repo` lo informa al usuario antes de seguir.
+3. **P12, opción (a).** Regla operativa: puede haber varias ramas de trabajo en paralelo, pero **solo una en ciclo de auditoría a la vez**; las demás esperan a que esa se integre a `main`. `fetch` avisa si el remoto tiene ramas `audit/*` sin limpiar (ciclo abierto), y la skill `audit-repo` lo informa al usuario antes de seguir. Implementación: `gitops.open_cycles` lee `.audit/<run_id>/hallazgos.json` de cada rama `audit/*` del remoto y `fetch` imprime `AVISO: ciclo abierto ...` cuando la rama de ese ciclo no es la que se audita (`tests/test_operacion_ciclo.py`).
 4. La opción (b) ("al avanzar `main`, reauditar sin juicio nuevo las ramas aprobadas sin conflictos") queda para una rama futura.
 
 Lo decide el responsable del proyecto en la conversación del 2026-12-10.

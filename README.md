@@ -100,18 +100,18 @@ En la plataforma, dentro de este repositorio (en Claude Code se invoca como `/au
 /audit-repo https://github.com/<usuario>/<repositorio> [rama-o-commit]
 ```
 
-El auditor clona, audita, valida, genera informe y prompts, publica la rama `audit/<run_id>` y te devuelve el informe. Pide el **prompt A** cuando quieras pasar las correcciones al integrador. Cada prompt trae su indicación `CONVERSACIÓN: MISMA` o `NUEVA`. Pega el prompt A en el integrador.
+El auditor clona, audita, valida, genera informe y prompts, publica la rama `audit/<run_id>` y te devuelve el informe. Pide el **prompt A** cuando quieras pasar las correcciones al integrador. Cada prompt trae su indicación `CONVERSACIÓN` (con el perfil `default`, `NUEVA`). Pega el prompt A en el integrador. La rama `audit/<run_id>` es obligatoria: guarda la memoria del ciclo para que cada ronda empiece en una conversación nueva. Solo una rama en ciclo a la vez: `fetch` avisa si otra rama tiene un ciclo abierto.
 
 ### Cierre del integrador y ronda 2
 
-El integrador responde con el **prompt B** (cierre). Pégalo en el auditor:
+El integrador responde con el **prompt B** (cierre). Pégalo en una conversación nueva del auditor:
 
 ```
 /reaudit
 <pega aquí el cierre completo>
 ```
 
-El auditor verifica lo declarado contra el repositorio, audita todo de nuevo, compara con la ronda anterior y emite el dictamen. Si no es `APROBADO`, te entrega el informe y, si lo pides, un nuevo prompt A.
+El auditor trae el baseline de la rama `audit/<run_id>`, verifica lo declarado contra el repositorio, te presenta las propuestas del integrador (falso positivo o limitación) para que decidas, audita todo de nuevo, compara con la ronda anterior y emite el dictamen. Si no es `APROBADO`, te entrega el informe y, si lo pides, un nuevo prompt A.
 
 ### Cierre del ciclo
 

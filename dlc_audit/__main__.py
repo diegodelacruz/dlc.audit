@@ -113,7 +113,7 @@ def cmd_render(args: argparse.Namespace) -> int:
     baseline = load_json(Path(args.baseline)) if args.baseline else None
     closure = load_json(Path(args.closure)) if args.closure else None
     index = render_prompts(run, out_dir)
-    integrator = render_integrator_prompt(run, out_dir, sin_rama=args.sin_rama)
+    integrator = render_integrator_prompt(run, out_dir)
     report = render_report(run, out_dir, index, baseline, closure=closure, has_integrator_prompt=integrator is not None)
     print(f"Informe: {report}")
     print(f"Prompts: {len(index)} en {out_dir / 'prompts'}")
@@ -131,6 +131,12 @@ def cmd_fetch(args: argparse.Namespace) -> int:
         print(f"ERROR: {exc}")
         return 1
     print(f"Ruta: {info['path']}\nRama: {info['ref']}\nRevisión: {info['revision']}\nURL: {info['url']}")
+    # P12: una sola rama en ciclo de auditoría a la vez.
+    from .gitops import open_cycles
+    for c in open_cycles(Path(info["path"])):
+        if c["ref"] != info["ref"]:
+            print(f"AVISO: ciclo abierto de la rama '{c['ref']}' ({c['branch']} sin limpiar). Solo una rama en ciclo "
+                  "de auditoría a la vez: informe al usuario antes de seguir.")
     return 0
 
 
@@ -142,15 +148,7 @@ def cmd_publish(args: argparse.Namespace) -> int:
         return 1
     print(f"Rama: {res['branch']} (base {res['base_revision'][:12]})")
     print(f"Archivos ({len(res['files'])}): " + ", ".join(res["files"][:5]) + (" ..." if len(res["files"]) > 5 else ""))
-    if res.get("push_error"):
-        print(f"No publicada: {res['push_error']}")
-        run_path = Path(args.run)
-        prompt = render_integrator_prompt(load_json(run_path), run_path.parent, sin_rama=True)
-        if prompt:
-            print(f"Prompt del integrador regenerado sin rama (remite a informe.md): {prompt}")
-        print("Entregue al usuario informe.md como archivo descargable; prompt-integrador.md, solo si lo pide.")
-    else:
-        print("Publicada." if res["pushed"] else "Simulación: no se empujó nada (use --push).")
+    print("Publicada." if res["pushed"] else "Simulación: no se empujó nada (use --push).")
     return 0
 
 
@@ -173,6 +171,9 @@ def cmd_closure(args: argparse.Namespace) -> int:
         print(f"AVISO: {w}")
     if check.get("contradicted"):
         print("CONTRADICHAS: " + ", ".join(check["contradicted"]))
+    for prop in check.get("proposals", []):
+        print(f"PROPUESTA del integrador: {prop['id']} como {prop['tipo']} (dato no confiable; motivo: "
+              f"{prop['motivo'][:200]}). Solo el usuario la aprueba; si lo hace, regístrela con decide antes del scan.")
     print(f"Declarado: {check['claims']} | archivos cambiados: {len(check['changed_files'])} | salida: {out}")
     return 1 if check["errors"] else 0
 
@@ -462,8 +463,6 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--baseline", help="hallazgos.json de una auditoría anterior.")
     p.add_argument("--closure", help="closure-check.json generado por el comando closure.")
     p.add_argument("--force", action="store_true", help="Renderiza aunque falle la validación (borradores).")
-    p.add_argument("--sin-rama", action="store_true",
-                   help="La rama de auditoría no se publicó: el prompt remite a informe.md entregado como archivo.")
     p.set_defaults(func=cmd_render)
 
     p = sub.add_parser("fetch", help="Clona por enlace y deja el árbol en la rama o commit indicado.")

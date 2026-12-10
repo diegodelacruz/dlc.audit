@@ -47,7 +47,7 @@ Pega el cierre en la conversación del auditor, con `/reaudit`. Si el dictamen e
 | 3 | Ronda 1 | El auditor detecta como mínimo las 23 reglas que imprime `python -m dlc_audit demo` (lista en `dlc_audit/demo.py`) |
 | 4 | Ronda 1 | Existe una rama `audit/<run_id>` en el demo y contiene **solo** archivos bajo `.audit/<run_id>/` |
 | 5 | Ronda 1 | `main` del demo no cambió (sigue en el mismo commit) |
-| 6 | Ronda 1 | El prompt A llega completo, en un bloque de seis acentos graves, con `CONVERSACIÓN: MISMA` o `NUEVA` |
+| 6 | Ronda 1 | El prompt A llega completo, en un bloque de seis acentos graves, con su `CONVERSACIÓN` (`NUEVA` con el perfil `default` 1.8.0) |
 | 7 | Ronda 1 | El informe incluye la sección "Cumplimiento de requisitos oficiales" |
 | 8 | Ronda 1 | `git status` de `dlc.audit` no muestra archivos nuevos |
 | 9 | Ronda 2 | El auditor verifica el cierre contra el repositorio y comprueba commits y archivos declarados |
