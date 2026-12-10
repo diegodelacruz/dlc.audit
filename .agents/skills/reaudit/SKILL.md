@@ -15,8 +15,10 @@ Entrada: el prompt de cierre que el usuario pega en el mensaje, con la URL, la r
 2. **Traer el repositorio en la rama del integrador**
 
    ```
-   python -m dlc_audit fetch <url> --ref <rama-del-cierre>
+   python -m dlc_audit fetch <url> --ref <rama-del-cierre> --run-id <run_id-del-cierre>
    ```
+
+   Con `--run-id`, las ramas `audit/*` de la cadena del cierre son el ciclo en curso; `fetch` solo avisa de las de ciclos abandonados de la misma rama. Si termina con `ERROR: ciclo abierto de la rama ...`, otra rama tiene un ciclo abierto: detente e informa al usuario (mismas reglas que en la skill audit-repo).
 
    Comprueba que la `Revisión` impresa coincide con `head_revision` del cierre. Si no, el integrador no empujó el último commit: repórtalo y detente.
 3. **Obtener el baseline y la memoria del ciclo** desde la rama del auditor (siempre la rama: esta conversación es nueva y no hay nada en el directorio temporal):

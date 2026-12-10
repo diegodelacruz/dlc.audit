@@ -97,7 +97,8 @@ class PerfilTests(unittest.TestCase):
 
 
 class CicloAbiertoTests(unittest.TestCase):
-    """P12: una sola rama en ciclo de auditoría a la vez; fetch avisa si otra rama tiene un ciclo abierto."""
+    """P12: una sola rama en ciclo a la vez. fetch se detiene ante el ciclo abierto de otra rama y avisa de los ciclos
+    abandonados de la misma rama."""
 
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -118,24 +119,55 @@ class CicloAbiertoTests(unittest.TestCase):
         git(self.work, "checkout", "-q", "main")
         self.rid = rid
 
-    def fetch_cli(self, ref: str) -> str:
+    def fetch_cli(self, *args: str, code: int = 0) -> str:
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            self.assertEqual(main(["fetch", str(self.bare), "--ref", ref]), 0)
+            self.assertEqual(main(["fetch", str(self.bare), *args]), code)
         return buf.getvalue()
+
+    def publicar_ciclo(self, rid: str, ref: str, baseline_run_id: str | None = None) -> None:
+        git(self.work, "checkout", "-q", "-b", f"audit/{rid}", ref)
+        run = run_sintetico([])
+        run["run_id"], run["baseline_run_id"] = rid, baseline_run_id
+        run["target"]["ref"] = ref
+        commit(self.work, {f".audit/{rid}/hallazgos.json": json.dumps(run)}, f"auditoría {rid}")
+        git(self.work, "push", "-q", "origin", f"audit/{rid}")
+        git(self.work, "checkout", "-q", "main")
 
     def test_open_cycles_lists_the_audited_branch(self):
         clone = Path(fetch(str(self.bare), self.base / "clones", "B")["path"])
-        self.assertEqual(open_cycles(clone), [{"branch": f"audit/{self.rid}", "ref": "A"}])
+        self.assertEqual(open_cycles(clone), [{"branch": f"audit/{self.rid}", "ref": "A", "run_id": self.rid,
+                                               "baseline_run_id": None}])
 
-    def test_fetch_warns_about_an_open_cycle_of_another_branch(self):
-        out = self.fetch_cli("B")
-        self.assertIn("AVISO", out)
+    def test_fetch_stops_on_an_open_cycle_of_another_branch(self):
+        out = self.fetch_cli("--ref", "B", code=1)
+        self.assertIn("ERROR: ciclo abierto de la rama 'A'", out)
         self.assertIn(f"audit/{self.rid}", out)
-        self.assertIn("'A'", out)
+        self.assertIn("--allow-open-cycle", out)
 
-    def test_fetch_of_the_same_branch_does_not_warn(self):
-        self.assertNotIn("ciclo abierto", self.fetch_cli("A"))
+    def test_allow_open_cycle_continues_with_a_warning(self):
+        out = self.fetch_cli("--ref", "B", "--allow-open-cycle")
+        self.assertIn("AVISO: ciclo abierto de la rama 'A'", out)
+        self.assertNotIn("ERROR", out)
+
+    def test_round_one_on_the_same_branch_warns_about_an_abandoned_cycle(self):
+        out = self.fetch_cli("--ref", "A")
+        self.assertIn(f"AVISO: audit/{self.rid} es de un ciclo abandonado", out)
+        self.assertNotIn("ERROR", out)
+
+    def test_reaudit_of_the_cycle_in_progress_does_not_warn(self):
+        r2 = "20261211T100000Z-r2-ficticio"
+        self.publicar_ciclo(r2, "A", self.rid)
+        out = self.fetch_cli("--ref", "A", "--run-id", r2)
+        self.assertNotIn("abandonado", out)
+        self.assertNotIn("ciclo abierto", out)
+
+    def test_reaudit_warns_only_about_branches_outside_its_chain(self):
+        viejo = "20261201T100000Z-ficticio"
+        self.publicar_ciclo(viejo, "A")
+        out = self.fetch_cli("--ref", "A", "--run-id", self.rid)
+        self.assertIn(f"AVISO: audit/{viejo} es de un ciclo abandonado", out)
+        self.assertNotIn(f"audit/{self.rid} es de un ciclo abandonado", out)
 
 
 if __name__ == "__main__":

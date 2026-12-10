@@ -196,7 +196,31 @@ def open_cycles(repo: Path) -> list[dict]:
         except json.JSONDecodeError:
             data = {}
         ref = (data.get("integration") or {}).get("branch") or (data.get("target") or {}).get("ref") or "?"
-        out.append({"branch": branch, "ref": ref})
+        out.append({"branch": branch, "ref": ref, "run_id": rid, "baseline_run_id": data.get("baseline_run_id")})
+    return out
+
+
+def classify_cycles(cycles: list[dict], ref: str, run_id: str | None = None) -> dict[str, list[dict]]:
+    """P12: separa las ramas audit/* del remoto respecto a la rama `ref` que se va a auditar.
+
+    - `otras`: ciclo abierto de otra rama (o de rama ilegible, por prudencia). Bloquea.
+    - `abandonadas`: de la misma rama, pero fuera del ciclo en curso. Sin `run_id` (ronda 1) son todas;
+      con `run_id` (reauditoría), las que no están en su cadena de `baseline_run_id`. Solo avisan.
+    - `en_curso`: la cadena del ciclo en curso."""
+    by_id = {c["run_id"]: c for c in cycles}
+    chain: set[str] = set()
+    rid = run_id
+    while rid and rid in by_id and rid not in chain:
+        chain.add(rid)
+        rid = by_id[rid].get("baseline_run_id")
+    out: dict[str, list[dict]] = {"otras": [], "abandonadas": [], "en_curso": []}
+    for c in cycles:
+        if c["ref"] != ref:
+            out["otras"].append(c)
+        elif c["run_id"] in chain:
+            out["en_curso"].append(c)
+        else:
+            out["abandonadas"].append(c)
     return out
 
 

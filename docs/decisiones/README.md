@@ -44,6 +44,8 @@ Una decisión de diseño por archivo, con nombre `AAAAMMDD-slug.md`, un `Estado:
 | [20261210-estado-del-auditor.md](20261210-estado-del-auditor.md) | dlc.audit comprueba su propio estado antes de auditar (P13) | aceptada | 2026-12-10 |
 | [20261210-conversacion-nueva-y-una-rama-en-ciclo.md](20261210-conversacion-nueva-y-una-rama-en-ciclo.md) | Conversación nueva por defecto y una sola rama en ciclo (P9, P11, P12) | aceptada | 2026-12-10 |
 | [20261210-rama-de-auditoria-obligatoria.md](20261210-rama-de-auditoria-obligatoria.md) | Rama de auditoría obligatoria en modo remoto (P15) | aceptada | 2026-12-10 |
+| [20261210-cierre-con-limitaciones-sin-cero-nuevos.md](20261210-cierre-con-limitaciones-sin-cero-nuevos.md) | Cierre con limitaciones sin exigir cero hallazgos nuevos | aceptada | 2026-12-10 |
+| [20261210-decision-por-huella-y-extracto-distinto.md](20261210-decision-por-huella-y-extracto-distinto.md) | Decisión aprobada y hallazgo citado con otro extracto (caso e del E2E) | propuesta, sin implementar | 2026-12-10 |
 
 ## No portada
 

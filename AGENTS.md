@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Reglas para agentes que modifiquen u operen este repositorio. Versión 1.11.
+Reglas para agentes que modifiquen u operen este repositorio. Versión 1.12.
 
 ## 1. Propósito
 
@@ -48,12 +48,12 @@ Reglas para agentes que modifiquen u operen este repositorio. Versión 1.11.
 
 Ronda 1 (skill `audit-repo`):
 
-1. `fetch <url>` (si avisa de un ciclo abierto de otra rama, se detiene y se informa al usuario) → `scan`, o `simulate --scan` si la rama no es `main` → evaluación de reglas de juicio → `validate --assign-ids` → `validate --final` → `render` → `publish --push` (obligatorio en modo remoto).
+1. `fetch <url>` (si otra rama tiene un ciclo abierto, termina con error: se informa al usuario y solo con su confirmación explícita se repite con `--allow-open-cycle`) → `scan`, o `simulate --scan` si la rama no es `main` → evaluación de reglas de juicio → `validate --assign-ids` → `validate --final` → `render` → `publish --push` (obligatorio en modo remoto).
 2. Entregar al usuario el informe (dictamen, resumen y hallazgos). Solo si el usuario lo solicita, entregar `prompt-integrador.md` completo (bloque de seis acentos graves) con su indicación de conversación.
 
 Ronda N+1 (skill `reaudit`), al recibir el cierre del integrador:
 
-1. `fetch <url> --ref <rama-del-cierre>` y `baseline <clon> --run-id <id>`: el baseline y `decisiones.json` salen solo de la rama `audit/<run_id>`.
+1. `fetch <url> --ref <rama-del-cierre> --run-id <id>` y `baseline <clon> --run-id <id>`: el baseline y `decisiones.json` salen solo de la rama `audit/<run_id>`.
 2. `closure` → propuestas del integrador al usuario y `decide` con lo que él apruebe → `scan --baseline` (o `simulate --scan --baseline`) → evaluación completa → `validate --final` → `closure --new-run` → `render --baseline --closure` → `publish --push` (si hay hallazgos).
 3. Dictamen e informe. Si no es `APROBADO` y el usuario lo solicita, entregar el nuevo `prompt-integrador.md`.
 
@@ -82,4 +82,4 @@ Criterios para revisar pull requests de este repositorio (Codex, `@codex review`
 5. **Las skills se editan solo en `skills/`.** Las copias de `.claude/skills/` y `.agents/skills/` deben coincidir con la fuente (`python -m dlc_audit skills check`).
 6. **Pruebas:** `python -m unittest discover -s tests` debe pasar antes de aprobar.
 7. **Cambios relevantes** se registran en `CHANGELOG.md`. Una decisión reemplazada se anota, no se borra (`docs/decisiones/`).
-8. **Prioridad de hallazgos:** bloquean los de severidad P0 y P1. Un estilo o un nombre no bloquea salvo que incumpla una regla de este archivo.
+8. **Prioridad de los comentarios de revisión de PR:** P0 a P3 son las etiquetas de prioridad que usan los revisores de pull requests de este repositorio (por ejemplo, Codex). Bloquean la aprobación del PR los comentarios P0 y P1. Estas etiquetas no tienen relación con la severidad de los hallazgos de auditoría (`critical`, `high`, `medium`, `low`, `info`), que rige el dictamen de `dlc.audit` sobre los repositorios auditados. Un estilo o un nombre no bloquea salvo que incumpla una regla de este archivo.

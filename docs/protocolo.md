@@ -44,7 +44,7 @@ Regla 12 de `AGENTS.md`. Solo se audita lo commiteado y subido al remoto: `scan`
 5. **Re-auditoría** de la nueva punta con `simulate --scan --baseline <hallazgos.json>`: se audita otra vez `main + B`, no `B` sola (decisión `decisiones/20261210-simulacion-en-reauditoria-y-arbol-combinado.md`). Si `main` avanzó mientras tanto, el pre-chequeo vuelve a detectarlo.
 6. **Merge:** solo con `APROBADO`, el integrador ejecuta el prompt de merge. Después, el usuario decide si borra `B`; el auditor no lo hace.
 
-**Una sola rama en ciclo a la vez** (P12, decisión `decisiones/20261210-conversacion-nueva-y-una-rama-en-ciclo.md`). Puede haber varias ramas de trabajo en paralelo, pero solo una en ciclo de auditoría; las demás esperan a que esa se integre a `main`. `fetch` imprime `AVISO: ciclo abierto ...` si el remoto tiene ramas `audit/*` sin limpiar de otra rama, y la skill `audit-repo` se detiene y lo informa al usuario.
+**Una sola rama en ciclo a la vez** (P12, decisión `decisiones/20261210-conversacion-nueva-y-una-rama-en-ciclo.md`). Puede haber varias ramas de trabajo en paralelo, pero solo una en ciclo de auditoría; las demás esperan a que esa se integre a `main`. `fetch` termina con error si el remoto tiene ramas `audit/*` sin limpiar de otra rama del mismo repositorio; solo continúa con `--allow-open-cycle`, que la skill usa únicamente tras la confirmación explícita del usuario. Las ramas `audit/*` de ciclos abandonados de la misma rama solo generan un aviso (en la reauditoría, `--run-id` identifica la cadena del ciclo en curso). No se borran: `cleanup` solo borra las del ciclo aprobado.
 
 En la reauditoría, cuando el baseline tiene `integration`, se repite con la misma base. El árbol combinado se conserva en el directorio temporal (`integracion/<repo>/...`) para que la evaluación de juicio lea los mismos archivos que `scan`, y solo los archivos que la rama cambió (`integration.branch_files`) cuentan como diff.
 
@@ -91,7 +91,7 @@ Un ciclo puede cerrarse con hallazgos remanentes solo si se cumplen **todos**:
 1. Cada hallazgo remanente es una limitación aprobada por el usuario en `decisiones.json` (`decide`, con `approved_at` anterior a `started_at` de la ronda; decisión `decisiones/20261210-memoria-del-ciclo-y-aprobaciones.md`).
 2. Ningún remanente es un control de seguridad ausente o un stub, ni de una regla de `approval.no_limitation_rules` (por defecto, `STB-*` y `TRN-001`).
 3. Ningún remanente es `critical` o `high`: `decide` lo rechaza.
-4. La auditoría completa de la última ronda no encontró contradicciones (`contradicted` vacío) y `validate --final` pasa.
+4. La auditoría completa de la última ronda no encontró contradicciones (`contradicted` vacío) y `validate --final` pasa. No se exige cero hallazgos nuevos: los nuevos fuera del diff son informativos (P1) y lo grave sigue bloqueando por `approval.always_block` (decisión `decisiones/20261210-cierre-con-limitaciones-sin-cero-nuevos.md`).
 5. El informe final declara cada limitación aceptada en `limitations` y el dictamen es `APROBADO CON OBSERVACIONES`; nunca `APROBADO`.
 
 ## Cierre del ciclo

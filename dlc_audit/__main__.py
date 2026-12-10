@@ -131,12 +131,21 @@ def cmd_fetch(args: argparse.Namespace) -> int:
         print(f"ERROR: {exc}")
         return 1
     print(f"Ruta: {info['path']}\nRama: {info['ref']}\nRevisión: {info['revision']}\nURL: {info['url']}")
-    # P12: una sola rama en ciclo de auditoría a la vez.
-    from .gitops import open_cycles
-    for c in open_cycles(Path(info["path"])):
-        if c["ref"] != info["ref"]:
-            print(f"AVISO: ciclo abierto de la rama '{c['ref']}' ({c['branch']} sin limpiar). Solo una rama en ciclo "
-                  "de auditoría a la vez: informe al usuario antes de seguir.")
+    # P12: una sola rama en ciclo de auditoría a la vez (bloqueo duro; decisión 20261210-conversacion-nueva-y-una-rama-en-ciclo).
+    from .gitops import classify_cycles, open_cycles
+    grupos = classify_cycles(open_cycles(Path(info["path"])), info["ref"], args.run_id)
+    for c in grupos["abandonadas"]:
+        print(f"AVISO: {c['branch']} es de un ciclo abandonado de esta misma rama ('{c['ref']}'): no pertenece al ciclo "
+              "en curso. Informe al usuario; no se borra sin su autorización.")
+    if grupos["otras"]:
+        for c in grupos["otras"]:
+            nivel = "AVISO" if args.allow_open_cycle else "ERROR"
+            print(f"{nivel}: ciclo abierto de la rama '{c['ref']}' ({c['branch']} sin limpiar). Solo una rama en ciclo "
+                  "de auditoría a la vez.")
+        if not args.allow_open_cycle:
+            print("Detenido: cierre primero ese ciclo. Solo con la confirmación explícita del usuario se repite con "
+                  "--allow-open-cycle.")
+            return 1
     return 0
 
 
@@ -223,6 +232,12 @@ def _integration_run(run: dict, res: dict, source: str, base: str, branch: str,
     return run
 
 
+def _simulation_out(args: argparse.Namespace) -> Path:
+    """Salida por defecto de simulate, por repositorio, para que `purge <repo>` la elimine."""
+    from .gitops import repo_name
+    return workdir() / "simulations" / repo_name(args.source) / f"{args.branch}-sobre-{args.base}.json"
+
+
 def cmd_simulate(args: argparse.Namespace) -> int:
     if args.scan:
         own = auditor_errors()
@@ -252,7 +267,7 @@ def cmd_simulate(args: argparse.Namespace) -> int:
         print(f"ATENCIÓN: {res['reason']}")
         print("Informe al usuario y pida confirmación. Si confirma, repita el comando con --allow-behind; "
               "el resultado será informativo y no se publicará.")
-        out = Path(args.out) if args.out else workdir() / "simulations" / f"{args.branch}-sobre-{args.base}.json"
+        out = Path(args.out) if args.out else _simulation_out(args)
         save_json(out, res)
         return 2
     print(f"{args.branch} + {args.base}: {res['reason']}")
@@ -260,7 +275,7 @@ def cmd_simulate(args: argparse.Namespace) -> int:
         print("Conflictos: " + ", ".join(res["conflicts"][:10]))
     if res["ok"]:
         print(f"Commit simulado: {res['merged']} | archivos: {len(res['files'])}")
-    out = Path(args.out) if args.out else workdir() / "simulations" / f"{args.branch}-sobre-{args.base}.json"
+    out = Path(args.out) if args.out else _simulation_out(args)
     save_json(out, res)
     print(f"Salida: {out}")
     if run is not None:
@@ -426,7 +441,7 @@ def cmd_purge(args: argparse.Namespace) -> int:
             print("ERROR: indique el nombre del repositorio auditado (o --all).")
             return 2
         targets = [base / "runs" / args.name, base / "clones" / args.name, base / "demo" / args.name,
-                   base / "integracion" / args.name]
+                   base / "integracion" / args.name, base / "simulations" / args.name]
     removed = 0
     for t in targets:
         if t.exists():
@@ -469,6 +484,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("source", help="URL del repositorio (https/ssh) o ruta local.")
     p.add_argument("--ref", help="Rama, etiqueta o commit (por defecto, la rama por defecto del remoto).")
     p.add_argument("--dest", help="Carpeta de clones (por defecto, el directorio de trabajo temporal).")
+    p.add_argument("--run-id", help="Reauditoría: run_id del cierre. Sus ramas audit/* son el ciclo en curso.")
+    p.add_argument("--allow-open-cycle", action="store_true",
+                   help="Continúa aunque otra rama tenga un ciclo abierto. Solo con confirmación explícita del usuario.")
     p.set_defaults(func=cmd_fetch)
 
     p = sub.add_parser("publish", help="Publica la rama audit/<run_id> en el repositorio auditado.")

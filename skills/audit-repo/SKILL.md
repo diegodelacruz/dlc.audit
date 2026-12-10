@@ -29,7 +29,9 @@ Entrada: el usuario indica la URL del repositorio y, opcionalmente, una rama o u
 
    Anota `Ruta`, `Rama` y `Revisión`. La auditoría se hace sobre ese commit exacto. El clon queda en el directorio temporal.
 
-   Si la salida muestra `AVISO: ciclo abierto de la rama ...`, **detente**: hay otra rama en ciclo de auditoría (ramas `audit/*` sin limpiar). Solo una rama puede estar en ciclo a la vez. Informa al usuario qué rama tiene el ciclo abierto y pregúntale si lo cierra primero o si quiere seguir igualmente. No continúes sin su respuesta.
+   Si `fetch` termina con `ERROR: ciclo abierto de la rama ...` y `Detenido`, **detente**: otra rama del mismo repositorio está en ciclo de auditoría (ramas `audit/*` sin limpiar). Solo una rama puede estar en ciclo a la vez. Informa al usuario qué rama tiene el ciclo abierto y pregúntale si lo cierra primero. Solo si el usuario confirma de forma explícita que quiere seguir igualmente, repite `fetch` con `--allow-open-cycle`. Nunca uses esa opción por tu cuenta.
+
+   Si la salida muestra `AVISO: audit/<run_id> es de un ciclo abandonado de esta misma rama`, no bloquea: informa al usuario qué ramas son. No las borres: `cleanup` solo borra las ramas de un ciclo aprobado (regla 2 de `AGENTS.md`).
 
 2. **Scan determinista**
 

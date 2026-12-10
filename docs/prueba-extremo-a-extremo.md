@@ -4,6 +4,24 @@ Objetivo: demostrar que el ciclo completo (auditar, corregir, re-auditar, cerrar
 
 El repositorio de demostración es **ficticio**: lo genera `python -m dlc_audit demo`, tiene 23 defectos conocidos y no contiene secretos, así que GitHub no bloqueará su publicación.
 
+## Prueba automática del ciclo (sin GitHub)
+
+`tests/test_e2e_ciclo.py` recorre el ciclo completo con un remoto git local y datos inventados. El evaluador de juicio se simula escribiendo hallazgos `detected_by: agent`.
+
+1. `main` tiene un hallazgo heredado y `A` hallazgos propios. Ronda 1 con `simulate --scan`: el heredado no bloquea ni aparece en el prompt del integrador.
+2. El integrador corrige una parte y propone un falso positivo y una limitación; el usuario los aprueba con `decide`.
+3. La ronda 2 empieza en una "conversación nueva": se borra el directorio de trabajo y el árbol combinado, y todo se reconstruye con `fetch --run-id` y `baseline`.
+4. El cierre converge a `APROBADO CON OBSERVACIONES` en dos rondas. `cleanup --delete` y `purge` no dejan ramas `audit/*` ni archivos de trabajo.
+
+Variantes de la prueba:
+
+- (e) Falso positivo citado con otro extracto: hoy bloquea. Ver la propuesta `decisiones/20261210-decision-por-huella-y-extracto-distinto.md`.
+- (f) Un `critical` `verified` en un archivo no tocado bloquea.
+- (g) Una regla que cambia de versión emite `AVISO`, y solo bloquea lo de `always_block`.
+- (h) Con un ciclo abierto de otra rama, `fetch` se detiene.
+
+Esta prueba no sustituye a la de GitHub de este documento: no cubre permisos reales ni el subagente de juicio.
+
 ## Qué necesitas
 
 - Una sesión de Claude Code (web o escritorio) abierta en un clon de `dlc.audit`, con Python 3.11 o superior y git.

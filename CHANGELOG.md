@@ -17,6 +17,15 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 - Plantilla del integrador: el integrador ya no escribe `approved_by`/`approved_at`; propone con `proposal` y el usuario decide con `decide`. Las tablas indican "Bloquea" con su motivo y las ocurrencias de cada hallazgo.
 - Skills `audit-repo` y `reaudit`, `references/evaluacion-juicio.md`, `docs/protocolo.md` y `docs/contrato-salida.md` actualizados con el flujo anterior.
 
+- **P12 con bloqueo duro.** `fetch` termina con error si otra rama del mismo repositorio tiene un ciclo abierto; solo continúa con `--allow-open-cycle` (tras confirmación explícita del usuario). Avisa sin bloquear de las ramas `audit/*` de ciclos abandonados de la misma rama; `--run-id` identifica la cadena del ciclo en curso en la reauditoría. Pruebas en `tests/test_operacion_ciclo.py`.
+- Cierre con limitaciones: ya no se exigen cero hallazgos nuevos. Decisión `docs/decisiones/20261210-cierre-con-limitaciones-sin-cero-nuevos.md`.
+- `AGENTS.md` 1.12: el punto 8 de "Code Review Rules" aclara que P0 a P3 son prioridades de comentarios de revisión de PR, sin relación con la severidad de los hallazgos.
+- Prueba de extremo a extremo automática del ciclo (`tests/test_e2e_ciclo.py`, Bloque 4). Propuesta sin implementar para el caso del falso positivo citado con otro extracto: `docs/decisiones/20261210-decision-por-huella-y-extracto-distinto.md`.
+
+### Corregido
+
+- `purge <repo>` no eliminaba la salida de `simulate` (`simulations/<rama>-sobre-<base>.json`). Ahora `simulate` la escribe en `simulations/<repo>/` y `purge` la elimina. Lo detectó la prueba de extremo a extremo.
+
 ### Retirado
 
 - `render --sin-rama`, la regeneración del prompt en `publish` y `push_error` en la salida de `publish` (añadidos en este mismo ciclo de cambios, ver "Añadido"): sustituidos por la rama obligatoria (P15).
