@@ -37,6 +37,13 @@ Una decisión de diseño por archivo, con nombre `AAAAMMDD-slug.md`, un `Estado:
 | [20261204-lenguaje-no-declarado.md](20261204-lenguaje-no-declarado.md) | Regla TRN-011: lenguaje de programación no declarado | aceptada | 2026-12-04 |
 | [20261204-prompt-cierre-sin-rol-auditor.md](20261204-prompt-cierre-sin-rol-auditor.md) | El prompt del integrador no contiene instrucciones de auditor | aceptada | 2026-12-04 |
 | [20261204-prompts-inmutables.md](20261204-prompts-inmutables.md) | Los prompts que el usuario pega son inmutables | aceptada | 2026-12-04 |
+| [20261210-simulacion-en-reauditoria-y-arbol-combinado.md](20261210-simulacion-en-reauditoria-y-arbol-combinado.md) | Simulación en cada ronda y árbol combinado conservado (P16, P17, P2, P3) | aceptada | 2026-12-10 |
+| [20261210-bloqueo-calculado-y-dictamen.md](20261210-bloqueo-calculado-y-dictamen.md) | Bloqueo calculado por hallazgo y dictamen desde la ronda 2 (P18, P1, P5, P10, P14) | aceptada | 2026-12-10 |
+| [20261210-memoria-del-ciclo-y-aprobaciones.md](20261210-memoria-del-ciclo-y-aprobaciones.md) | Memoria del ciclo y aprobaciones registradas por el auditor (P4, P8) | aceptada | 2026-12-10 |
+| [20261210-excepciones-en-juicio-y-ocurrencias.md](20261210-excepciones-en-juicio-y-ocurrencias.md) | Excepciones en el juicio y todas las ocurrencias por hallazgo (P6, P7) | aceptada | 2026-12-10 |
+| [20261210-estado-del-auditor.md](20261210-estado-del-auditor.md) | dlc.audit comprueba su propio estado antes de auditar (P13) | aceptada | 2026-12-10 |
+| [20261210-conversacion-nueva-y-una-rama-en-ciclo.md](20261210-conversacion-nueva-y-una-rama-en-ciclo.md) | Conversación nueva por defecto y una sola rama en ciclo (P9, P11, P12) | aceptada | 2026-12-10 |
+| [20261210-rama-de-auditoria-obligatoria.md](20261210-rama-de-auditoria-obligatoria.md) | Rama de auditoría obligatoria en modo remoto (P15) | propuesta, pendiente de confirmación | 2026-12-10 |
 
 ## No portada
 

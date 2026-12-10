@@ -1,6 +1,6 @@
 # 2026-11-26 Protocolo auditor-integrador
 
-Estado: aceptada
+Estado: aceptada. Anotación (2026-12-10): el dictamen se precisa en `20261210-bloqueo-calculado-y-dictamen.md` y el `handoff` por defecto en `20261210-conversacion-nueva-y-una-rama-en-ciclo.md`.
 
 ## Contexto
 

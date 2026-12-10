@@ -1,6 +1,6 @@
 # 2026-12-03 Exclusión mutua, simulación de integración y punta de la rama en el cierre
 
-Estado: aceptada
+Estado: aceptada. Anotación (2026-12-10): precisada por `20261210-simulacion-en-reauditoria-y-arbol-combinado.md` (simulación también en la reauditoría y árbol combinado conservado).
 
 ## Contexto
 

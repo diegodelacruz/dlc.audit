@@ -1,6 +1,6 @@
 # 2026-12-01 Límite entre limitación e incumplimiento
 
-Estado: aceptada
+Estado: aceptada. Anotación (2026-12-10): el registro de la aprobación en el cierre del integrador se reemplaza por `20261210-memoria-del-ciclo-y-aprobaciones.md`; el límite entre limitación e incumplimiento sigue vigente.
 
 ## Contexto
 
