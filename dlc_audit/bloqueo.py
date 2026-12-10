@@ -160,12 +160,14 @@ def clasificar(finding: dict, profile: dict, run: dict | None = None, decisiones
     if decision and decision.get("tipo") == "falso_positivo" and (
             decision.get("confirmo_grave") is True or not always_blocks(finding, profile)):
         return no("falso_positivo")
+    # El origen va antes que severidad y certeza: un hallazgo de la base es heredado con cualquier severidad,
+    # y así no entra en el checklist ni en el prompt del integrador (corregibles).
+    if finding.get("origen") == "base":
+        return no("heredado")
     if finding["severity"] not in cfg.get("block_on", ["critical", "high", "medium"]):
         return no("severidad")
     if finding["confidence"] == "unverified" and not cfg.get("unverified_blocks", False):
         return no("no_verificado")
-    if finding.get("origen") == "base":
-        return no("heredado")
     if decision and decision.get("tipo") == "limitacion" and limitation_rejection(finding, profile) is None:
         return no("limitacion_aceptada")
     if run is None or always_blocks(finding, profile):

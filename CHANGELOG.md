@@ -4,6 +4,10 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Unreleased]
 
+### Corregido
+
+- **`heredado` antes que `severidad`.** Los hallazgos de la base con severidad `low` o certeza `unverified` se clasificaban como `severidad` o `no_verificado` y entraban en el checklist y en el prompt del integrador como si fueran de la rama. Ahora `heredado` se evalúa justo después de `falso_positivo`. Decisión `docs/decisiones/20261210-heredado-antes-que-severidad.md`; prueba `tests/test_bloqueo.py`.
+
 ### Cambiado (ciclo auditor-integrador, 2026-12-10)
 
 - **Bloqueo calculado (P18, P1, P5, P10, P14).** Cada hallazgo lleva `bloqueo` = `{bloquea, motivo}`, calculado en `dlc_audit/bloqueo.py`; dictamen, informe y prompts usan solo ese campo. Motivos: `falso_positivo`, `severidad`, `no_verificado`, `heredado`, `limitacion_aceptada`, `regla_cambiada`, `fuera_del_diff`, `max_rondas`. `approval.always_block` (`critical` con cualquier certeza, `high` `verified`) sigue bloqueando fuera del diff, en `max_rondas` y con regla cambiada. Un `critical` `unverified` no bloquea. Si cambian dlc.audit, el perfil o una regla durante el ciclo, la ronda emite `AVISO`. Decisión `docs/decisiones/20261210-bloqueo-calculado-y-dictamen.md`; pruebas `tests/test_bloqueo.py`.

@@ -38,7 +38,8 @@ Una decisión de diseño por archivo, con nombre `AAAAMMDD-slug.md`, un `Estado:
 | [20261204-prompt-cierre-sin-rol-auditor.md](20261204-prompt-cierre-sin-rol-auditor.md) | El prompt del integrador no contiene instrucciones de auditor | aceptada | 2026-12-04 |
 | [20261204-prompts-inmutables.md](20261204-prompts-inmutables.md) | Los prompts que el usuario pega son inmutables | aceptada | 2026-12-04 |
 | [20261210-simulacion-en-reauditoria-y-arbol-combinado.md](20261210-simulacion-en-reauditoria-y-arbol-combinado.md) | Simulación en cada ronda y árbol combinado conservado (P16, P17, P2, P3) | aceptada | 2026-12-10 |
-| [20261210-bloqueo-calculado-y-dictamen.md](20261210-bloqueo-calculado-y-dictamen.md) | Bloqueo calculado por hallazgo y dictamen desde la ronda 2 (P18, P1, P5, P10, P14) | aceptada | 2026-12-10 |
+| [20261210-bloqueo-calculado-y-dictamen.md](20261210-bloqueo-calculado-y-dictamen.md) | Bloqueo calculado por hallazgo y dictamen desde la ronda 2 (P18, P1, P5, P10, P14) | aceptada (punto 6 modificado por `20261210-heredado-antes-que-severidad.md`) | 2026-12-10 |
+| [20261210-heredado-antes-que-severidad.md](20261210-heredado-antes-que-severidad.md) | `heredado` se evalúa antes que `severidad` y `no_verificado` | aceptada | 2026-12-10 |
 | [20261210-memoria-del-ciclo-y-aprobaciones.md](20261210-memoria-del-ciclo-y-aprobaciones.md) | Memoria del ciclo y aprobaciones registradas por el auditor (P4, P8) | aceptada | 2026-12-10 |
 | [20261210-excepciones-en-juicio-y-ocurrencias.md](20261210-excepciones-en-juicio-y-ocurrencias.md) | Excepciones en el juicio y todas las ocurrencias por hallazgo (P6, P7) | aceptada | 2026-12-10 |
 | [20261210-estado-del-auditor.md](20261210-estado-del-auditor.md) | dlc.audit comprueba su propio estado antes de auditar (P13) | aceptada | 2026-12-10 |

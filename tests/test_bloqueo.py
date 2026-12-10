@@ -39,6 +39,20 @@ class CampoBloqueoTests(unittest.TestCase):
         asignar_bloqueo(run, self.profile)
         self.assertEqual(motivos(run), {"A": (False, "heredado"), "B": (False, "no_verificado")})
 
+    def test_p18_inherited_wins_over_severity_and_certainty(self):
+        # Un hallazgo de la base de severidad baja o no verificado es heredado: no se pide al integrador.
+        bajo = hallazgo("L", "legado.sql", severity="low")
+        bajo["origen"] = "base"
+        sospecha = hallazgo("U", "legado.py", confidence="unverified")
+        sospecha["origen"] = "base"
+        propio = hallazgo("R", "rama.py", severity="low")
+        propio["origen"] = "rama"
+        run = run_sintetico([bajo, sospecha, propio])
+        asignar_bloqueo(run, self.profile)
+        self.assertEqual(motivos(run), {"L": (False, "heredado"), "U": (False, "heredado"),
+                                        "R": (False, "severidad")})
+        self.assertEqual([f["id"] for f in corregibles(run["findings"])], ["R"])
+
 
 class RondaDosTests(unittest.TestCase):
     """P1: desde la ronda 2 solo bloquean los persistentes y los nuevos del diff (salvo critical y high verified)."""
