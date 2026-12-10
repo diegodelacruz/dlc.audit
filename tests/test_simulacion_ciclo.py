@@ -13,7 +13,6 @@ from unittest import mock
 from dlc_audit.__main__ import main
 from dlc_audit.common import load_json, save_json
 from dlc_audit.gitops import fetch, simulate_integration
-from dlc_audit.scan import run_scan
 from dlc_audit.validate import validate_run
 from apoyo_ciclo import git, hallazgo, remoto_con_rama, run_sintetico
 

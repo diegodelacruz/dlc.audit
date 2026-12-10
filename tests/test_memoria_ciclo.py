@@ -15,7 +15,7 @@ from dlc_audit import memoria
 from dlc_audit.__main__ import main
 from dlc_audit.bloqueo import asignar_bloqueo
 from dlc_audit.closure import check_closure
-from dlc_audit.common import finding_id, load_json, load_profile, save_json, verdict
+from dlc_audit.common import finding_id, load_profile, save_json, verdict
 from dlc_audit.gitops import fetch
 from apoyo_ciclo import commit, git, hallazgo, remoto_con_rama, run_sintetico
 
