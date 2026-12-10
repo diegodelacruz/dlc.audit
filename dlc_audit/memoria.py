@@ -70,8 +70,51 @@ def registrar(baseline_path: Path, finding_id: str, tipo: str, motivo: str, appr
             raise ValueError(f"{finding_id}: {why}.")
     entry = {"huella": finding_id, "rule_id": finding["rule_id"], "path": finding["evidence"][0]["path"],
              "tipo": tipo, "motivo": str(motivo).strip(), "approved_by": str(approved_by).strip(),
-             "approved_at": now or utc_now(), "run_id": baseline["run_id"]}
+             "approved_at": now or utc_now(), "run_id": baseline["run_id"],
+             **evidencia_aprobada(finding)}
     run_dir = Path(baseline_path).parent
+    guardar(run_dir, _merge(cargar(run_dir), [entry]))
+    return entry
+
+
+def evidencia_aprobada(finding: dict) -> dict:
+    """Caso e: la decisión guarda la primera evidencia y TODAS las ocurrencias aprobadas (línea y `key`).
+
+    Las ocurrencias salen de `occurrences` y, además, de cada línea del extracto de la primera evidencia."""
+    from .bloqueo import claves_de
+    ev = dict(finding["evidence"][0])
+    occ = {o["line"]: o.get("key") for o in finding.get("occurrences") or [] if isinstance(o, dict)}
+    for line, key in claves_de(finding, por_linea=True):
+        occ.setdefault(line, key)
+    return {"evidence": ev, "occurrences": [{"line": n, "key": occ[n]} for n in sorted(occ)]}
+
+
+def extender(run_path: Path, finding_id: str, huella: str, approved_by: str, motivo: str | None = None,
+             now: str | None = None) -> dict:
+    """Caso e, punto 3: el usuario extiende, en la misma conversación, una decisión vigente a un hallazgo de la
+    ronda actual que coincide con ella solo por regla y ruta. La extensión vale ya en esta ronda (excepción
+    acotada de approved_at < started_at; decisión 20261210-decision-por-huella-y-extracto-distinto)."""
+    from .bloqueo import decisiones_validas, limitation_rejection
+    if not str(approved_by).strip():
+        raise ValueError("la decisión requiere quién la aprobó (approved_by).")
+    run = load_json(Path(run_path))
+    run_dir = Path(run_path).parent
+    finding = next((f for f in run["findings"] if f.get("id") == finding_id), None)
+    if finding is None:
+        raise ValueError(f"{finding_id} no existe en el run {run.get('run_id')}.")
+    original = decisiones_validas(cargar(run_dir), run.get("started_at")).get(huella)
+    if original is None:
+        raise ValueError(f"no hay una decisión vigente para {huella} en este run (debe ser anterior a la ronda).")
+    if (original["rule_id"], original["path"]) != (finding["rule_id"], finding["evidence"][0]["path"]):
+        raise ValueError(f"{finding_id} no coincide en regla y ruta con la decisión {huella}.")
+    if original["tipo"] == "limitacion":
+        why = limitation_rejection(finding, load_profile(run["profile"]["name"]))
+        if why:
+            raise ValueError(f"{finding_id}: {why}.")
+    entry = {"huella": finding_id, "rule_id": finding["rule_id"], "path": finding["evidence"][0]["path"],
+             "tipo": original["tipo"], "motivo": str(motivo or original["motivo"]).strip(),
+             "approved_by": str(approved_by).strip(), "approved_at": now or utc_now(), "run_id": run["run_id"],
+             "extiende": huella, **evidencia_aprobada(finding)}
     guardar(run_dir, _merge(cargar(run_dir), [entry]))
     return entry
 

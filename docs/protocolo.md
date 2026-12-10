@@ -44,7 +44,7 @@ Regla 12 de `AGENTS.md`. Solo se audita lo commiteado y subido al remoto: `scan`
 5. **Re-auditoría** de la nueva punta con `simulate --scan --baseline <hallazgos.json>`: se audita otra vez `main + B`, no `B` sola (decisión `decisiones/20261210-simulacion-en-reauditoria-y-arbol-combinado.md`). Si `main` avanzó mientras tanto, el pre-chequeo vuelve a detectarlo.
 6. **Merge:** solo con `APROBADO`, el integrador ejecuta el prompt de merge. Después, el usuario decide si borra `B`; el auditor no lo hace.
 
-**Una sola rama en ciclo a la vez** (P12, decisión `decisiones/20261210-conversacion-nueva-y-una-rama-en-ciclo.md`). Puede haber varias ramas de trabajo en paralelo, pero solo una en ciclo de auditoría; las demás esperan a que esa se integre a `main`. `fetch` termina con error si el remoto tiene ramas `audit/*` sin limpiar de otra rama del mismo repositorio; solo continúa con `--allow-open-cycle`, que la skill usa únicamente tras la confirmación explícita del usuario. Las ramas `audit/*` de ciclos abandonados de la misma rama solo generan un aviso (en la reauditoría, `--run-id` identifica la cadena del ciclo en curso). No se borran: `cleanup` solo borra las del ciclo aprobado.
+**Una sola rama en ciclo a la vez** (P12, decisión `decisiones/20261210-conversacion-nueva-y-una-rama-en-ciclo.md`). Puede haber varias ramas de trabajo en paralelo, pero solo una en ciclo de auditoría; las demás esperan a que esa se integre a `main`. `fetch` termina con error si el remoto tiene ramas `audit/*` sin limpiar de otra rama del mismo repositorio; solo continúa con `--allow-open-cycle`, que la skill usa únicamente tras la confirmación explícita del usuario. Las ramas `audit/*` de ciclos abandonados de la misma rama solo generan un aviso (en la reauditoría, `--run-id` identifica la cadena del ciclo en curso). Con la confirmación explícita del usuario se limpian con `cleanup --abandoned` (simulación, lista confirmada y `--delete --ramas`); nunca toca ciclos de otras ramas ni el ciclo en curso (decisión `decisiones/20261210-limpieza-de-ciclos-abandonados.md`).
 
 En la reauditoría, cuando el baseline tiene `integration`, se repite con la misma base. El árbol combinado se conserva en el directorio temporal (`integracion/<repo>/...`) para que la evaluación de juicio lea los mismos archivos que `scan`, y solo los archivos que la rama cambió (`integration.branch_files`) cuentan como diff.
 
@@ -155,6 +155,7 @@ Decisión: `decisiones/20261201-limite-limitacion-incumplimiento.md`.
 - **El integrador solo propone.** En el cierre añade `proposal` al hallazgo: `{"tipo": "falso_positivo"|"limitacion", "motivo": "..."}`. `closure` la lista como `PROPUESTA del integrador`. Un `approved_by` o `approved_at` escrito por el integrador no cuenta como aprobación: `closure` emite un aviso.
 - **El usuario aprueba** en la conversación del auditor: `python -m dlc_audit decide <hallazgos.json> --finding <id> --tipo falso_positivo|limitacion --motivo "..." --aprobado-por "<usuario>"`. El código fija `approved_at` (UTC). La decisión vale desde la ronda siguiente a su registro, para la misma huella, mientras dure el ciclo.
 - `decide` rechaza una limitación sobre un hallazgo `critical` o `high` o de una regla de `approval.no_limitation_rules`.
+- `decide` guarda la evidencia y todas las ocurrencias aprobadas (línea y `key`). La decisión cubre otro extracto de la misma regla y archivo solo si todas sus líneas estaban aprobadas. Si coincide solo por regla y ruta, `validate` avisa (`posible decisión no aplicada`) y el auditor pregunta al usuario si la extiende con `decide --extiende`, que vale en esa misma ronda; no vuelve al integrador (decisión `decisiones/20261210-decision-por-huella-y-extracto-distinto.md`).
 - En un `fixed` sobre un control de seguridad, `control_state` es `implemented`; `stub` o `absent` se rechazan.
 - Un stub que el integrador no declara solo lo detecta la auditoría completa de la ronda **[Inferencial]**.
 
@@ -167,7 +168,7 @@ Cada hallazgo lleva el campo calculado `bloqueo` = `{bloquea, motivo}` (decisió
 | Dictamen | Condición |
 |---|---|
 | `APROBADO` | Sin hallazgos, o solo falsos positivos aprobados |
-| `APROBADO CON OBSERVACIONES` | Hay hallazgos, pero ninguno bloquea |
+| `APROBADO CON OBSERVACIONES` | Hay hallazgos, pero ninguno bloquea. El informe separa: observaciones pendientes (las únicas que cuenta como "observaciones"), resueltas por decisión, heredadas e informativas |
 | `NO APROBADO` | Al menos un hallazgo con `bloqueo.bloquea = true` |
 
 Motivos por los que un hallazgo **no** bloquea, en orden de evaluación:

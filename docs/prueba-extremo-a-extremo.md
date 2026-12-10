@@ -15,7 +15,7 @@ El repositorio de demostración es **ficticio**: lo genera `python -m dlc_audit 
 
 Variantes de la prueba:
 
-- (e) Falso positivo citado con otro extracto: hoy bloquea. Ver la propuesta `decisiones/20261210-decision-por-huella-y-extracto-distinto.md`.
+- (e) Falso positivo citado con otro extracto: no bloquea si la línea estaba entre las ocurrencias aprobadas. Si no lo estaba, `validate` avisa y el usuario la extiende con `decide --extiende` en la misma ronda (decisión `decisiones/20261210-decision-por-huella-y-extracto-distinto.md`).
 - (f) Un `critical` `verified` en un archivo no tocado bloquea.
 - (g) Una regla que cambia de versión emite `AVISO`, y solo bloquea lo de `always_block`.
 - (h) Con un ciclo abierto de otra rama, `fetch` se detiene.

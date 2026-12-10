@@ -18,7 +18,7 @@ Entrada: el prompt de cierre que el usuario pega en el mensaje, con la URL, la r
    python -m dlc_audit fetch <url> --ref <rama-del-cierre> --run-id <run_id-del-cierre>
    ```
 
-   Con `--run-id`, las ramas `audit/*` de la cadena del cierre son el ciclo en curso; `fetch` solo avisa de las de ciclos abandonados de la misma rama. Si termina con `ERROR: ciclo abierto de la rama ...`, otra rama tiene un ciclo abierto: detente e informa al usuario (mismas reglas que en la skill audit-repo).
+   Con `--run-id`, las ramas `audit/*` de la cadena del cierre son el ciclo en curso; `fetch` solo avisa de las de ciclos abandonados de la misma rama (para limpiarlas, el mismo procedimiento de la skill audit-repo, con `--run-id <run_id-del-cierre>` en `cleanup --abandoned`). Si termina con `ERROR: ciclo abierto de la rama ...`, otra rama tiene un ciclo abierto: detente e informa al usuario (mismas reglas que en la skill audit-repo).
 
    Comprueba que la `Revisión` impresa coincide con `head_revision` del cierre. Si no, el integrador no empujó el último commit: repórtalo y detente.
 3. **Obtener el baseline y la memoria del ciclo** desde la rama del auditor (siempre la rama: esta conversación es nueva y no hay nada en el directorio temporal):
@@ -55,6 +55,8 @@ Entrada: el prompt de cierre que el usuario pega en el mensaje, con la URL, la r
    ```
    python -m dlc_audit scan <Ruta> --ref <rama-del-cierre> --baseline <baseline.json>
    ```
+
+   Después de `validate --final`, si aparece `AVISO: posible decisión no aplicada: <id> ...`, el juez citó un problema ya decidido por el usuario (misma regla y archivo) en una línea que no estaba aprobada. No lo devuelvas al integrador: pregunta al usuario, en esta conversación, si extiende la decisión a ese hallazgo. Solo si acepta, ejecuta el comando que trae el aviso (`decide <hallazgos.json-actual> --finding <id> --extiende <huella> --aprobado-por "<usuario>"`) y repite `validate --final`. La extensión vale en esta misma ronda.
 
    Si `simulate` termina con código `2` (rama atrasada) o con conflictos, sigue las mismas reglas de la skill audit-repo. Evalúa las reglas de juicio sobre el árbol combinado que indica la salida, no sobre el clon de la rama. Si la salida muestra `AVISO` porque cambió dlc.audit, el perfil o una regla durante el ciclo, menciónalo en el reporte.
 
@@ -103,6 +105,6 @@ El informe incluye dictamen, comparación y verificación del cierre, y entregas
 ## Reporte al usuario (formato fijo y breve)
 
 1. Si el informe tiene la sección **Sospechas graves sin verificar: decide el usuario**, menciónala primero. Después, si hay deriva o declaraciones contradichas, dilo.
-2. Dictamen de la ronda, conteo de resueltos, persistentes, nuevos, heredados y contradichos, y las decisiones aplicadas (falsos positivos y limitaciones aprobados).
+2. Dictamen de la ronda, conteo de resueltos, persistentes, nuevos, heredados y contradichos, y el desglose del informe: bloqueantes, observaciones pendientes, resueltas por decisión (falsos positivos y limitaciones aprobados), heredadas e informativas. Solo las pendientes son "observaciones".
 3. Si el dictamen es `NO APROBADO` o `APROBADO CON OBSERVACIONES` con observaciones por corregir: el informe, y la línea `Si quieres el nuevo prompt para el integrador, pídemelo.` Solo si el usuario lo solicita, el contenido **completo y sin modificar** de `prompt-integrador.md` en un bloque de **seis** acentos graves, con la línea `Pega esto en el integrador. Conversación: NUEVA` (el valor que indica el propio prompt). Recuerda que el siguiente cierre se pega en una conversación nueva de dlc.audit.
 4. Si es `APROBADO`: ramas eliminadas, la pregunta del merge y el aviso de que el informe final no se guarda: solo queda en la conversación.

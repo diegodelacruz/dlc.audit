@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Reglas para agentes que modifiquen u operen este repositorio. Versión 1.12.
+Reglas para agentes que modifiquen u operen este repositorio. Versión 1.13.
 
 ## 1. Propósito
 
@@ -12,8 +12,9 @@ Reglas para agentes que modifiquen u operen este repositorio. Versión 1.12.
 2. **No modificar nada del repositorio auditado.** Solo se permiten dos escrituras remotas, ambas sobre ramas `audit/<run_id>`:
    - **Crear** una rama nueva con archivos bajo `.audit/<run_id>/`, a partir de la revisión auditada (`publish`).
    - **Borrar** las ramas `audit/<run_id>` del ciclo cuando el dictamen es `APROBADO` (`cleanup --delete`), tras comprobar que cada rama contiene solo `.audit/<run_id>/`. No se archiva ni se guarda ningún registro.
+   - **Modificada el 2026-12-10 (autorizada por el usuario; decisión `20261210-limpieza-de-ciclos-abandonados.md`):** **borrar** también las ramas `audit/<run_id>` de ciclos abandonados de la **misma** rama del objetivo (`cleanup --abandoned`), con simulación previa que las lista, la misma verificación de contenido (solo `.audit/<run_id>/`) y la confirmación explícita del usuario en la conversación de esa lista exacta antes de `--delete`. Nunca borra ciclos de otras ramas ni el ciclo en curso.
 
-   Prohibido: escribir en la rama auditada o en la del integrador, force push, fusionar ramas de auditoría, borrar ramas que no sean de este ciclo. El auditor tampoco ejecuta el merge a la rama principal: lo hace el integrador con el prompt generado. Los archivos de trabajo van solo al directorio temporal, nunca a este repositorio.
+   Prohibido: escribir en la rama auditada o en la del integrador, force push, fusionar ramas de auditoría, borrar ramas que no sean de este ciclo (salvo la excepción anterior de ciclos abandonados de la misma rama). El auditor tampoco ejecuta el merge a la rama principal: lo hace el integrador con el prompt generado. Los archivos de trabajo van solo al directorio temporal, nunca a este repositorio.
 
    **Excepción autorizada por el usuario (2026-12-03):** el integrador puede trabajar directamente sobre la rama auditada, salvo que el usuario indique otra. Se aplica la exclusión mutua de la regla 12.
 3. **Sin evidencia no hay hallazgo.** Todo hallazgo cita `ruta:línea` y un extracto literal. `validate` lo verifica contra el archivo real.

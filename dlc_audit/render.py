@@ -9,9 +9,8 @@ from string import Template
 from .bloqueo import MOTIVO_ES
 from .requisitos import load_requirements
 from .common import (
-    CONFIDENCE_LABEL, ROOT, SEVERITIES, corregibles, ensure_outside_repo, es_heredado, is_blocking, load_catalog,
-    load_profile, match_findings, motivo_de, normalize,
-    verdict,
+    CONFIDENCE_LABEL, GRUPOS_OBSERVACION, ROOT, SEVERITIES, corregibles, ensure_outside_repo, es_heredado,
+    grupos_observacion, is_blocking, load_catalog, load_profile, match_findings, motivo_de, normalize, verdict,
 )
 
 SEV_ES = {"critical": "Crítica", "high": "Alta", "medium": "Media", "low": "Baja", "info": "Informativa"}
@@ -398,6 +397,15 @@ def _closure_section(check: dict) -> str:
     return "\n".join(rows) + "\n"
 
 
+def _grupos_md(grupos: dict[str, list[dict]]) -> str:
+    """Desglose del dictamen: bloqueantes y los cuatro grupos de observaciones (solo si hay hallazgos)."""
+    if not any(grupos.values()):
+        return ""
+    rows = ["", "", "| Grupo | Hallazgos |", "|---|---|", f"| Bloqueantes | {len(grupos['bloqueantes'])} |"]
+    rows += [f"| {titulo} | {len(grupos[k])} |" for k, titulo, _ in GRUPOS_OBSERVACION]
+    return "\n".join(rows)
+
+
 def render_report(run: dict, out_dir: Path, index: list, baseline: dict | None = None, root: Path = ROOT,
                   closure: dict | None = None, has_integrator_prompt: bool = False) -> Path:
     out_dir = ensure_outside_repo(out_dir)
@@ -405,12 +413,15 @@ def render_report(run: dict, out_dir: Path, index: list, baseline: dict | None =
     findings = run["findings"]
     profile = load_profile(run["profile"]["name"], root)
     dictamen = verdict(findings, profile)
-    n_block = sum(1 for f in findings if is_blocking(f, profile))
+    grupos = grupos_observacion(findings, profile)
+    n_block, n_pend = len(grupos["bloqueantes"]), len(grupos["pendientes"])
     detail = {
         "APROBADO": "No hay hallazgos abiertos. No se requiere nueva ronda.",
-        "APROBADO CON OBSERVACIONES": f"Hay {len(findings)} observación(es), ninguna bloqueante. Corregirlas es opcional.",
-        "NO APROBADO": f"Hay {n_block} hallazgo(s) bloqueante(s) de {len(findings)}. Se requiere una nueva ronda tras corregirlos.",
-    }[dictamen]
+        "APROBADO CON OBSERVACIONES": (f"Hay {n_pend} observación(es) pendiente(s), ninguna bloqueante. Corregirlas "
+                                       "es opcional." if n_pend else
+                                       "No hay observaciones pendientes ni hallazgos bloqueantes."),
+        "NO APROBADO": f"Hay {n_block} hallazgo(s) bloqueante(s). Se requiere una nueva ronda tras corregirlos.",
+    }[dictamen] + _grupos_md(grupos)
     counts = {s: sum(1 for f in findings if f["severity"] == s) for s in SEVERITIES}
     table = ["| Severidad | Hallazgos |", "|---|---|"] + [f"| {SEV_ES[s]} | {counts[s]} |" for s in SEVERITIES]
     table.append(f"| **Total** | **{len(findings)}** |")

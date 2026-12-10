@@ -13,9 +13,9 @@ from unittest import mock
 
 from dlc_audit import memoria
 from dlc_audit.__main__ import main
-from dlc_audit.bloqueo import asignar_bloqueo
+from dlc_audit.bloqueo import asignar_bloqueo, decisiones_no_aplicadas
 from dlc_audit.closure import check_closure
-from dlc_audit.common import finding_id, load_profile, save_json, verdict
+from dlc_audit.common import finding_id, line_key, load_profile, save_json, verdict
 from dlc_audit.gitops import fetch
 from apoyo_ciclo import commit, git, hallazgo, remoto_con_rama, run_sintetico
 
@@ -87,6 +87,76 @@ class DecisionesTests(unittest.TestCase):
         self.assertTrue(issubclass(memoria.MemoriaRamaAuditoria, memoria.MemoriaCiclo))
         for name in ("leer", "descargar"):
             self.assertTrue(callable(getattr(memoria.MemoriaCiclo, name)))
+
+
+class DecisionPorOcurrenciasTests(unittest.TestCase):
+    """Caso e (decisión 20261210-decision-por-huella-y-extracto-distinto): la decisión guarda la evidencia y las
+    ocurrencias aprobadas; se aplica a otro extracto solo si sus líneas estaban aprobadas; si no, se pregunta."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.base = Path(self._tmp.name)
+        self.profile = load_profile("default")
+        f = hallazgo("PYT-002-aaaa", "a.py", excerpt="except:", line=4)
+        f["occurrences"] = [{"line": 4, "key": line_key("except:")}, {"line": 9, "key": line_key("except :  ")}]
+        self.baseline_path = self.base / "baseline" / "hallazgos.json"
+        save_json(self.baseline_path, run_sintetico([f], started_at="2026-12-09T10:00:00Z"))
+        self.entry = memoria.registrar(self.baseline_path, "PYT-002-aaaa", "falso_positivo", "m", "usuario",
+                                       now="2026-12-10T09:00:00Z")
+
+    def ronda2(self, f: dict) -> dict:
+        run = run_sintetico([f], round_no=2)
+        asignar_bloqueo(run, self.profile, memoria.cargar(self.baseline_path.parent))
+        return run
+
+    def test_decide_stores_evidence_and_all_approved_occurrences(self):
+        self.assertEqual(self.entry["evidence"]["excerpt"], "except:")
+        self.assertEqual([o["line"] for o in self.entry["occurrences"]], [4, 9])
+        self.assertTrue(all(o["key"] for o in self.entry["occurrences"]))
+
+    def test_other_excerpt_on_an_approved_line_is_covered(self):
+        run = self.ronda2(hallazgo("PYT-002-bbbb", "a.py", excerpt="except :", line=9))
+        self.assertEqual(run["findings"][0]["bloqueo"], {"bloquea": False, "motivo": "falso_positivo"})
+
+    def test_other_excerpt_on_a_line_not_approved_blocks_and_is_reported(self):
+        run = self.ronda2(hallazgo("PYT-002-cccc", "a.py", excerpt="except Exception:", line=12))
+        self.assertTrue(run["findings"][0]["bloqueo"]["bloquea"])
+        self.assertEqual(decisiones_no_aplicadas(run, memoria.cargar(self.baseline_path.parent)),
+                         [{"id": "PYT-002-cccc", "huella": "PYT-002-aaaa", "tipo": "falso_positivo"}])
+
+    def test_a_finding_with_one_unapproved_occurrence_is_not_covered(self):
+        f = hallazgo("PYT-002-dddd", "a.py", excerpt="except :", line=9)
+        f["occurrences"] = [{"line": 9, "key": line_key("except:")}, {"line": 20, "key": line_key("except OSError:")}]
+        self.assertTrue(self.ronda2(f)["findings"][0]["bloqueo"]["bloquea"])
+
+    def test_extension_applies_in_the_same_round_only_with_a_valid_original(self):
+        run_dir = self.base / "r2"
+        run = run_sintetico([hallazgo("PYT-002-cccc", "a.py", excerpt="except Exception:", line=12)], round_no=2)
+        run_path = run_dir / "hallazgos.json"
+        save_json(run_path, run)
+        memoria.heredar(self.baseline_path, run_dir)
+        entry = memoria.extender(run_path, "PYT-002-cccc", "PYT-002-aaaa", "usuario", now="2026-12-10T10:05:00Z")
+        self.assertEqual((entry["tipo"], entry["extiende"], entry["run_id"]),
+                         ("falso_positivo", "PYT-002-aaaa", run["run_id"]))
+        asignar_bloqueo(run, self.profile, memoria.cargar(run_dir))
+        self.assertEqual(run["findings"][0]["bloqueo"]["motivo"], "falso_positivo")
+        # Una extensión registrada en otra ronda no vale de forma retroactiva en esta.
+        otra = dict(entry, run_id="20261201T100000Z-ficticio")
+        memoria.guardar(run_dir, [self.entry, otra])
+        asignar_bloqueo(run, self.profile, memoria.cargar(run_dir))
+        self.assertTrue(run["findings"][0]["bloqueo"]["bloquea"])
+
+    def test_extension_rejects_unknown_decisions_and_other_rules(self):
+        run_dir = self.base / "r2"
+        run = run_sintetico([hallazgo("TRN-005-x", "a.py", rule_id="TRN-005", excerpt="X = 1")], round_no=2,
+                            rule_versions={"PYT-002": "1.0.0", "TRN-005": "1.0.0"})
+        save_json(run_dir / "hallazgos.json", run)
+        memoria.heredar(self.baseline_path, run_dir)
+        with self.assertRaises(ValueError):
+            memoria.extender(run_dir / "hallazgos.json", "TRN-005-x", "PYT-002-aaaa", "usuario")
+        with self.assertRaises(ValueError):
+            memoria.extender(run_dir / "hallazgos.json", "TRN-005-x", "PYT-002-noexiste", "usuario")
 
 
 class MemoriaEnRamaTests(unittest.TestCase):

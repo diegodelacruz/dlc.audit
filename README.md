@@ -132,11 +132,14 @@ python -m dlc_audit publish <hallazgos.json> --push
 # ronda 2 (conversación nueva)
 python -m dlc_audit baseline <ruta-clon> --run-id <run_id>             # baseline y decisiones desde audit/<run_id>
 python -m dlc_audit decide <baseline.json> --finding <id> --tipo falso_positivo --motivo "<motivo>" --aprobado-por "<usuario>"
+python -m dlc_audit decide <hallazgos.json> --finding <id> --extiende <huella> --aprobado-por "<usuario>"   # misma ronda
 python -m dlc_audit closure --baseline <baseline.json> --cierre <cierre.json> --repo <ruta-clon>
 python -m dlc_audit simulate <ruta-clon> --base main --branch <rama> --scan --baseline <baseline.json>
 # cierre del ciclo (dictamen APROBADO)
 python -m dlc_audit cleanup <final.json> --repo <ruta-clon>            # simulación
 python -m dlc_audit cleanup <final.json> --repo <ruta-clon> --delete   # borra audit/*; no guarda registros
+python -m dlc_audit cleanup --abandoned --repo <ruta-clon> --branch <rama>                            # ciclos abandonados: simulación
+python -m dlc_audit cleanup --abandoned --repo <ruta-clon> --branch <rama> --delete --ramas <lista>   # con confirmación del usuario
 python -m dlc_audit merge-prompt <final.json> --repo <ruta-clon>       # solo si aceptas
 python -m dlc_audit revision <baseline.json>                           # prompt inmutable para una auditoría completa (sin huecos)
 python -m dlc_audit purge <nombre-repo>                                 # último paso: borra archivos de trabajo
@@ -151,7 +154,7 @@ Requisito: permiso de **escritura** en el repositorio auditado, solo para crear 
 
 ## Garantías de diseño
 
-- **No se modifica nada del repositorio auditado.** Solo se crean ramas `audit/<run_id>` (con archivos bajo `.audit/<run_id>/`) y, al aprobar, se borran las del ciclo. `publish` aborta si el diff toca otra ruta; `cleanup` aborta si una rama contiene otra cosa; nunca hay force push ni merge de ramas de auditoría.
+- **No se modifica nada del repositorio auditado.** Solo se crean ramas `audit/<run_id>` (con archivos bajo `.audit/<run_id>/`) y, al aprobar, se borran las del ciclo; las de ciclos abandonados de la misma rama, solo con `cleanup --abandoned` y tu confirmación. `publish` aborta si el diff toca otra ruta; `cleanup` aborta si una rama contiene otra cosa; nunca hay force push ni merge de ramas de auditoría.
 - **El cierre del integrador se verifica, no se cree:** commits, archivos, deriva (cambios no declarados) y correcciones declaradas que siguen presentes.
 - **Dictamen explícito** y configurable (`approval` en el perfil).
 - **Cumplimiento por requisito oficial:** el informe incluye una matriz con `CUMPLE`, `NO_CUMPLE`, `NO_APLICA` o `NO_VERIFICADO`, calculada desde reglas enlazadas a `docs/cumplimiento/`.

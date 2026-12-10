@@ -31,7 +31,19 @@ Entrada: el usuario indica la URL del repositorio y, opcionalmente, una rama o u
 
    Si `fetch` termina con `ERROR: ciclo abierto de la rama ...` y `Detenido`, **detente**: otra rama del mismo repositorio está en ciclo de auditoría (ramas `audit/*` sin limpiar). Solo una rama puede estar en ciclo a la vez. Informa al usuario qué rama tiene el ciclo abierto y pregúntale si lo cierra primero. Solo si el usuario confirma de forma explícita que quiere seguir igualmente, repite `fetch` con `--allow-open-cycle`. Nunca uses esa opción por tu cuenta.
 
-   Si la salida muestra `AVISO: audit/<run_id> es de un ciclo abandonado de esta misma rama`, no bloquea: informa al usuario qué ramas son. No las borres: `cleanup` solo borra las ramas de un ciclo aprobado (regla 2 de `AGENTS.md`).
+   Si la salida muestra `AVISO: audit/<run_id> es de un ciclo abandonado de esta misma rama`, no bloquea: informa al usuario qué ramas son y ofrécele limpiarlas. Solo si acepta:
+
+   ```
+   python -m dlc_audit cleanup --abandoned --repo <Ruta> --branch <Rama>      # simulación: lista las ramas
+   ```
+
+   Muéstrale la lista `SE ELIMINARÍA` (y las `RECHAZADA`, que no se borran) y pide su confirmación explícita de esa lista exacta. Solo con ella:
+
+   ```
+   python -m dlc_audit cleanup --abandoned --repo <Ruta> --branch <Rama> --delete --ramas <lista-separada-por-comas>
+   ```
+
+   Nunca borra ciclos de otras ramas ni el ciclo en curso (regla 2 de `AGENTS.md`).
 
 2. **Scan determinista**
 
@@ -100,7 +112,7 @@ Con `--scan` se genera el run del árbol combinado `main + <rama>`, que sustituy
 ## Reporte al usuario (formato fijo y breve)
 
 1. Si el informe tiene la sección **Sospechas graves sin verificar: decide el usuario**, menciónala **primero**: son hallazgos `critical` o `high` `unverified` que no bloquean, y el usuario decide qué hacer con ellos.
-2. Dictamen, revisión auditada, conteo por severidad (separando heredados de los de la rama) y los 3 hallazgos más relevantes. Marca los **[Inferencial]** y **[No verificado]**.
+2. Dictamen, revisión auditada y el desglose del informe: bloqueantes, observaciones pendientes, resueltas por decisión, heredadas e informativas (no las sumes como "observaciones"). Después, los 3 hallazgos más relevantes. Marca los **[Inferencial]** y **[No verificado]**.
 3. Rama publicada: `audit/<run_id>`.
 4. Por defecto, no entregues el prompt del integrador: termina con la línea `Si quieres el prompt para el integrador, pídemelo.` Solo si el usuario lo solicita, entrega el contenido **completo y sin modificar** de `prompt-integrador.md`, dentro de un bloque de código delimitado con **seis** acentos graves (el prompt ya contiene bloques de código). Antes del bloque, una línea: `Pega esto en el integrador. Conversación: NUEVA` (el valor que trae el propio prompt).
 5. Indica que el informe completo está en `informe.md` del directorio de trabajo temporal y que **no se guarda en dlc.audit**; si quiere conservarlo, que lo copie o pida que lo muestres en la conversación.

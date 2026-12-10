@@ -56,20 +56,80 @@ def limitation_rejection(finding: dict, profile: dict) -> str | None:
     return None
 
 
-def decisiones_validas(decisiones: list[dict], started_at: str | None) -> dict[str, dict]:
-    """{huella: decisión} con las decisiones aprobadas estrictamente antes del inicio de la ronda (P8)."""
+def decisiones_validas(decisiones: list[dict], started_at: str | None, run_id: str | None = None) -> dict[str, dict]:
+    """{huella: decisión} con las decisiones aprobadas estrictamente antes del inicio de la ronda (P8).
+
+    Única excepción (caso e): una extensión (`extiende`) registrada en la ronda `run_id` vale en esa misma ronda
+    si la decisión que extiende es válida. La aprueba el usuario en la conversación del auditor."""
     start = _instant(started_at)
     out: dict[str, dict] = {}
     if start is None:
         return out  # sin inicio de ronda verificable no se aplica ninguna decisión (no se salta en silencio)
+    extensiones = []
     for d in decisiones or []:
         at = _instant(d.get("approved_at"))
         if at is None or not str(d.get("approved_by", "")).strip():
             continue
-        if at >= start:
+        if d.get("tipo") not in ("falso_positivo", "limitacion") or not d.get("huella"):
             continue
-        if d.get("tipo") in ("falso_positivo", "limitacion") and d.get("huella"):
+        if at < start:
             out[d["huella"]] = d
+        elif d.get("extiende") and run_id and d.get("run_id") == run_id:
+            extensiones.append(d)
+    for d in extensiones:
+        if d["extiende"] in out:
+            out[d["huella"]] = d
+    return out
+
+
+def claves_de(finding: dict, por_linea: bool = False) -> list:
+    """`key` (line_key) de las líneas que cita un hallazgo: cada línea del extracto de la primera evidencia y sus
+    `occurrences`. Una evidencia redactada no aporta claves (no hay texto comparable)."""
+    from .common import line_key
+    ev = finding["evidence"][0]
+    pares: dict[int, str | None] = {}
+    if ev.get("type") == "file" and not ev.get("redacted") and isinstance(ev.get("line_start"), int):
+        for i, line in enumerate(str(ev.get("excerpt", "")).splitlines() or [""]):
+            pares[ev["line_start"] + i] = line_key(line)
+    for o in finding.get("occurrences") or []:
+        if isinstance(o, dict) and isinstance(o.get("line"), int):
+            pares.setdefault(o["line"], o.get("key"))
+    if por_linea:
+        return sorted(pares.items())
+    return [k for _, k in sorted(pares.items())]
+
+
+def decision_para(finding: dict, validas: dict[str, dict]) -> dict | None:
+    """Decisión que cubre un hallazgo: por huella o, con otro extracto de la misma regla y archivo, si TODAS las
+    líneas que cita estaban entre las ocurrencias aprobadas (caso e, punto 2)."""
+    d = validas.get(finding.get("id"))
+    if d or not validas or not finding.get("evidence"):
+        return d
+    path = finding["evidence"][0].get("path")
+    claves = claves_de(finding)
+    if not claves or any(k is None for k in claves):
+        return None
+    for d in validas.values():
+        if d.get("rule_id") != finding["rule_id"] or d.get("path") != path:
+            continue
+        aprobadas = {o.get("key") for o in d.get("occurrences") or [] if o.get("key")}
+        if aprobadas and set(claves) <= aprobadas:
+            return d
+    return None
+
+
+def decisiones_no_aplicadas(run: dict, decisiones: list[dict]) -> list[dict]:
+    """Caso e, punto 3: hallazgos que coinciden con una decisión vigente solo por regla y ruta. No se silencian:
+    el auditor pregunta al usuario si extiende la decisión."""
+    validas = decisiones_validas(decisiones, run.get("started_at"), run.get("run_id"))
+    out = []
+    for f in run.get("findings", []):
+        if not f.get("id") or decision_para(f, validas):
+            continue
+        for d in validas.values():
+            if (d.get("rule_id"), d.get("path")) == (f["rule_id"], f["evidence"][0].get("path")):
+                out.append({"id": f["id"], "huella": d["huella"], "tipo": d["tipo"]})
+                break
     return out
 
 
@@ -92,7 +152,7 @@ def clasificar(finding: dict, profile: dict, run: dict | None = None, decisiones
                nuevos: set[str] | None = None, cambiadas: set[str] | None = None) -> dict:
     """Bloqueo de un hallazgo. Sin `run`, solo aplica severidad, certeza y origen (runs antiguos)."""
     cfg = profile.get("approval", {})
-    decision = (decisiones or {}).get(finding.get("id"))
+    decision = decision_para(finding, decisiones or {})
 
     def no(motivo: str) -> dict:
         return {"bloquea": False, "motivo": motivo}
@@ -124,7 +184,7 @@ def clasificar(finding: dict, profile: dict, run: dict | None = None, decisiones
 
 def asignar_bloqueo(run: dict, profile: dict, decisiones: list[dict] | None = None) -> None:
     """Calcula y guarda `bloqueo` en cada hallazgo del run. Determinista: se puede recalcular siempre."""
-    validas = decisiones_validas(decisiones or [], run.get("started_at"))
+    validas = decisiones_validas(decisiones or [], run.get("started_at"), run.get("run_id"))
     ciclo = run.get("ciclo") or {}
     nuevos: set[str] = set()
     if run.get("round", 1) >= 2 and "baseline_findings" in ciclo:

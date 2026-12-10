@@ -54,6 +54,40 @@ class SospechasGravesTests(unittest.TestCase):
         self.assertNotIn("Sospechas graves", text)
 
 
+class ConteoObservacionesTests(unittest.TestCase):
+    """El dictamen solo cuenta como "observación" lo pendiente; lo decidido, heredado e informativo va aparte."""
+
+    def test_verdict_text_counts_only_pending_observations(self):
+        motivos = ["severidad", "no_verificado", "falso_positivo", "limitacion_aceptada", "heredado",
+                   "fuera_del_diff", "regla_cambiada"]
+        findings = []
+        for i, motivo in enumerate(motivos):
+            f = hallazgo(f"PYT-002-{i:010d}", f"m{i}.py", excerpt=f"x{i}")
+            f["bloqueo"] = {"bloquea": False, "motivo": motivo}
+            findings.append(f)
+        run = run_sintetico(findings)
+        run["executive_summary"], run["limitations"] = "r", ["l"]
+        with tempfile.TemporaryDirectory() as tmp:
+            text = render_report(run, Path(tmp), []).read_text(encoding="utf-8")
+        self.assertIn("## Dictamen: APROBADO CON OBSERVACIONES", text)
+        self.assertIn("Hay 2 observación(es) pendiente(s), ninguna bloqueante.", text)
+        self.assertNotIn("Hay 7 observación", text)
+        self.assertIn("| Bloqueantes | 0 |", text)
+        self.assertIn("| Observaciones pendientes (no bloquean, pero siguen abiertas) | 2 |", text)
+        self.assertIn("| Resueltas por decisión del usuario (falso positivo aprobado, limitación aceptada) | 2 |", text)
+        self.assertIn("| Heredadas de la base | 1 |", text)
+        self.assertIn("| Informativas (fuera del diff, regla cambiada en el ciclo) | 2 |", text)
+
+    def test_no_pending_observations_is_said_explicitly(self):
+        f = hallazgo("PYT-002-aaaaaaaaaa", "a.py")
+        f["bloqueo"] = {"bloquea": False, "motivo": "heredado"}
+        run = run_sintetico([f])
+        run["executive_summary"], run["limitations"] = "r", ["l"]
+        with tempfile.TemporaryDirectory() as tmp:
+            text = render_report(run, Path(tmp), []).read_text(encoding="utf-8")
+        self.assertIn("No hay observaciones pendientes ni hallazgos bloqueantes.", text)
+
+
 class PropuestaIntegradorTests(unittest.TestCase):
     """El integrador no aprueba: propone un falso positivo o una limitación con su motivo."""
 
@@ -168,6 +202,79 @@ class CicloAbiertoTests(unittest.TestCase):
         out = self.fetch_cli("--ref", "A", "--run-id", self.rid)
         self.assertIn(f"AVISO: audit/{viejo} es de un ciclo abandonado", out)
         self.assertNotIn(f"audit/{self.rid} es de un ciclo abandonado", out)
+
+
+def publicar_auditoria(work: Path, rid: str, ref: str, baseline_run_id: str | None = None,
+                       extra: dict | None = None) -> None:
+    """Rama audit/<rid> como la deja publish: un commit con .audit/<rid>/ sobre la revisión auditada."""
+    git(work, "checkout", "-q", "-B", f"audit/{rid}", f"origin/{ref}")
+    run = run_sintetico([])
+    run["run_id"], run["baseline_run_id"] = rid, baseline_run_id
+    run["target"].update(ref=ref, revision=git(work, "rev-parse", "HEAD"))
+    commit(work, {f".audit/{rid}/hallazgos.json": json.dumps(run), **(extra or {})}, f"auditoría {rid}")
+    git(work, "push", "-q", "origin", f"audit/{rid}")
+    git(work, "checkout", "-q", "main")
+
+
+class CiclosAbandonadosTests(unittest.TestCase):
+    """cleanup --abandoned (decisión 20261210-limpieza-de-ciclos-abandonados): solo ramas audit/* de ciclos
+    abandonados de la misma rama; nunca otras ramas ni el ciclo en curso; --delete con la lista confirmada."""
+
+    VIEJO = "20261201T100000Z-ficticio"
+    SUCIO = "20261202T100000Z-ficticio"
+    R1 = "20261210T100000Z-ficticio"
+    R2 = "20261211T100000Z-r2-ficticio"
+    DE_B = "20261209T100000Z-ficticio"
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.base = Path(self._tmp.name)
+        os.environ["DLC_AUDIT_WORKDIR"] = str(self.base / "wd")
+        self.addCleanup(os.environ.pop, "DLC_AUDIT_WORKDIR", None)
+        self.work, self.bare = remoto_con_rama(self.base)
+        git(self.work, "fetch", "-q", "origin")
+        git(self.work, "checkout", "-q", "-b", "B", "main")
+        git(self.work, "push", "-q", "-u", "origin", "B")
+        git(self.work, "checkout", "-q", "main")
+        publicar_auditoria(self.work, self.VIEJO, "A")
+        publicar_auditoria(self.work, self.SUCIO, "A", extra={"app.py": "# alguien añadió código\n"})
+        publicar_auditoria(self.work, self.R1, "A")
+        publicar_auditoria(self.work, self.R2, "A", self.R1)
+        publicar_auditoria(self.work, self.DE_B, "B")
+        self.clone = str(fetch(str(self.bare), self.base / "clones", "A")["path"])
+
+    def cleanup_cli(self, *args: str, code: int = 0) -> str:
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            self.assertEqual(main(["cleanup", "--abandoned", "--repo", self.clone, "--branch", "A",
+                                   "--run-id", self.R2, *args]), code, buf.getvalue())
+        return buf.getvalue()
+
+    def remotas(self) -> str:
+        return git(self.work, "ls-remote", "origin")
+
+    def test_simulation_lists_only_abandoned_cycles_of_the_same_branch(self):
+        out = self.cleanup_cli(code=1)  # código 1: hay una rama rechazada (SUCIO)
+        self.assertIn(f"SE ELIMINARÍA (simulación; con la confirmación del usuario use --delete --ramas): audit/{self.VIEJO}", out)
+        self.assertIn(f"RECHAZADA: audit/{self.SUCIO}", out)
+        for b in (self.R1, self.R2, self.DE_B):
+            self.assertIn(f"NO TOCADA (otra rama o ciclo en curso): audit/{b}", out)
+        self.assertIn(f"audit/{self.VIEJO}", self.remotas())
+
+    def test_delete_requires_the_confirmed_list(self):
+        self.cleanup_cli("--delete", code=2)
+        self.cleanup_cli("--delete", "--ramas", f"audit/{self.R1}", code=1)
+        self.assertIn(f"audit/{self.VIEJO}", self.remotas())
+        self.assertIn(f"audit/{self.R1}", self.remotas())
+
+    def test_delete_with_the_confirmed_list_removes_only_abandoned_branches(self):
+        out = self.cleanup_cli("--delete", "--ramas", f"audit/{self.VIEJO}", code=1)
+        self.assertIn(f"ELIMINADA: audit/{self.VIEJO}", out)
+        remotas = self.remotas()
+        self.assertNotIn(f"audit/{self.VIEJO}", remotas)
+        for b in (self.SUCIO, self.R1, self.R2, self.DE_B):
+            self.assertIn(f"audit/{b}", remotas)
 
 
 if __name__ == "__main__":

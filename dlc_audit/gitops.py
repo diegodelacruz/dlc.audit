@@ -266,6 +266,64 @@ def cycle_branches(repo: Path, final_run: dict) -> tuple[list[dict], list[str]]:
     return found, notes
 
 
+def _branch_refusal(repo: Path, branch: str, rid: str, base_revision: str) -> str | None:
+    """Motivo por el que una rama audit/* no se puede borrar; None si contiene solo `.audit/<run_id>/`."""
+    if not BRANCH_RE.match(branch):
+        return "nombre fuera del patrón audit/<run_id>"
+    tip = _run(["rev-parse", f"origin/{branch}"], cwd=repo).stdout.strip()
+    # publish crea exactamente un commit cuyo padre es la revisión auditada.
+    parents = _run(["rev-list", "--parents", "-n", "1", tip], cwd=repo).stdout.split()[1:]
+    changed = _run(["diff", "--name-only", base_revision, tip], cwd=repo, check=False).stdout.split()
+    outside = [c for c in changed if not c.startswith(f".audit/{rid}/")][:3]
+    why = []
+    if parents != [base_revision]:
+        why.append("no es un único commit sobre la revisión auditada (hay commits adicionales o historia distinta)")
+    if outside:
+        why.append(f"cambios fuera de .audit/{rid}/: {outside}")
+    if not changed:
+        why.append("sin cambios")
+    return "; ".join(why) or None
+
+
+def cleanup_abandoned(repo: Path, ref: str, run_id: str | None = None, delete: bool = False,
+                      confirmed: list[str] | None = None) -> dict:
+    """Borra (con delete=True) las ramas audit/* de ciclos abandonados de la MISMA rama `ref`.
+
+    Nunca toca ciclos de otras ramas ni el ciclo en curso (la cadena de `run_id`). Con delete=True exige la lista
+    `confirmed`, idéntica a la que lista la simulación y que el usuario confirmó de forma explícita
+    (decisión 20261210-limpieza-de-ciclos-abandonados). No guarda ningún registro."""
+    _run([*NO_HOOKS, "fetch", "--all", "--prune", "-q"], cwd=repo)
+    url = _run(["remote", "get-url", "origin"], cwd=repo).stdout.strip()
+    grupos = classify_cycles(open_cycles(repo), ref, run_id)
+    report = {"deleted": [], "refused": [], "kept": [], "dry_run": not delete,
+              "not_touched": sorted(c["branch"] for c in grupos["otras"] + grupos["en_curso"])}
+    candidatas = []
+    for c in grupos["abandonadas"]:
+        try:
+            data = json.loads(read_remote_file(repo, c["branch"], f".audit/{c['run_id']}/hallazgos.json"))
+            base = data["target"]["revision"]
+        except (GitError, ValueError, KeyError, TypeError):
+            report["refused"].append({"branch": c["branch"], "reason": "sin hallazgos.json legible"})
+            continue
+        why = _branch_refusal(repo, c["branch"], c["run_id"], base)
+        if why:
+            report["refused"].append({"branch": c["branch"], "reason": why})
+        else:
+            candidatas.append(c["branch"])
+    if delete:
+        if sorted(confirmed or []) != sorted(candidatas):
+            raise GitError("La lista confirmada no coincide con la simulación ("
+                           f"simulación: {', '.join(sorted(candidatas)) or 'ninguna'}). Repita la simulación y "
+                           "confirme con el usuario la lista exacta. No se borró nada.")
+        for b in candidatas:
+            _run([*NO_HOOKS, "push", "-q", url, "--delete", b], cwd=repo)
+            report["deleted"].append(b)
+        _run([*NO_HOOKS, "fetch", "--prune", "-q"], cwd=repo, check=False)
+    else:
+        report["kept"] = candidatas
+    return report
+
+
 def cleanup(repo: Path, final_run: dict, delete: bool = False, allow_observations: bool = False) -> dict:
     """Borra del remoto (con delete=True) las ramas audit/* del ciclo aprobado. No guarda ningún registro."""
     from .common import load_profile, verdict
@@ -286,23 +344,9 @@ def cleanup(repo: Path, final_run: dict, delete: bool = False, allow_observation
               "dry_run": not delete}
     for e in entries:
         branch, rid = e["branch"], e["run_id"]
-        if not BRANCH_RE.match(branch):
-            report["refused"].append({"branch": branch, "reason": "nombre fuera del patrón audit/<run_id>"})
-            continue
-        tip = _run(["rev-parse", f"origin/{branch}"], cwd=repo).stdout.strip()
-        # publish crea exactamente un commit cuyo padre es la revisión auditada.
-        parents = _run(["rev-list", "--parents", "-n", "1", tip], cwd=repo).stdout.split()[1:]
-        changed = _run(["diff", "--name-only", e["base_revision"], tip], cwd=repo, check=False).stdout.split()
-        outside = [c for c in changed if not c.startswith(f".audit/{rid}/")][:3]
-        if parents != [e["base_revision"]] or not changed or outside:
-            why = []
-            if parents != [e["base_revision"]]:
-                why.append("no es un único commit sobre la revisión auditada (hay commits adicionales o historia distinta)")
-            if outside:
-                why.append(f"cambios fuera de .audit/{rid}/: {outside}")
-            if not changed:
-                why.append("sin cambios")
-            report["refused"].append({"branch": branch, "reason": "; ".join(why)})
+        why = _branch_refusal(repo, branch, rid, e["base_revision"])
+        if why:
+            report["refused"].append({"branch": branch, "reason": why})
             continue
         if delete:
             _run([*NO_HOOKS, "push", "-q", url, "--delete", branch], cwd=repo)

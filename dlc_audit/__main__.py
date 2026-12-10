@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 from . import memoria
-from .bloqueo import asignar_bloqueo, cambios_auditor, contexto_ciclo
+from .bloqueo import asignar_bloqueo, cambios_auditor, contexto_ciclo, decisiones_no_aplicadas
 from .closure import check_closure, cross_check
 from .demo import build_demo
 from .common import (ROOT, PolicyError, ensure_outside_repo, purge_root_is_safe, load_json, load_profile, max_rondas_of,
@@ -90,6 +90,12 @@ def cmd_validate(args: argparse.Namespace) -> int:
                                     final=args.final, assign_ids=args.assign_ids)
     if args.assign_ids or args.final:
         _preparar(run, path)
+        # Caso e, punto 3: coincide con una decisión solo por regla y ruta: se pregunta al usuario, no se silencia.
+        for n in decisiones_no_aplicadas(run, memoria.cargar(path.parent)):
+            warnings.append(
+                f"posible decisión no aplicada: {n['id']} coincide en regla y ruta con {n['huella']} ({n['tipo']}), "
+                "pero cita una línea no aprobada. Pregunte al usuario si la extiende: python -m dlc_audit decide "
+                f"{path} --finding {n['id']} --extiende {n['huella']} --aprobado-por <usuario>")
     for w in warnings:
         print(f"AVISO: {w}")
     for e in errors:
@@ -136,7 +142,7 @@ def cmd_fetch(args: argparse.Namespace) -> int:
     grupos = classify_cycles(open_cycles(Path(info["path"])), info["ref"], args.run_id)
     for c in grupos["abandonadas"]:
         print(f"AVISO: {c['branch']} es de un ciclo abandonado de esta misma rama ('{c['ref']}'): no pertenece al ciclo "
-              "en curso. Informe al usuario; no se borra sin su autorización.")
+              "en curso. Informe al usuario; con su confirmación explícita se puede limpiar con cleanup --abandoned.")
     if grupos["otras"]:
         for c in grupos["otras"]:
             nivel = "AVISO" if args.allow_open_cycle else "ERROR"
@@ -297,6 +303,11 @@ def cmd_simulate(args: argparse.Namespace) -> int:
 
 
 def cmd_cleanup(args: argparse.Namespace) -> int:
+    if args.abandoned:
+        return _cleanup_abandoned(args)
+    if not args.run:
+        print("ERROR: indique el hallazgos.json de la ronda final (o --abandoned con --branch).")
+        return 2
     final = load_json(Path(args.run))
     try:
         rep = cleanup(Path(args.repo), final, delete=args.delete, allow_observations=args.allow_observations)
@@ -314,6 +325,34 @@ def cmd_cleanup(args: argparse.Namespace) -> int:
         print(f"NO TOCADA (no pertenece a este ciclo): {b}")
     for n in rep["notes"]:
         print(f"AVISO: {n}")
+    return 1 if rep["refused"] else 0
+
+
+def _cleanup_abandoned(args: argparse.Namespace) -> int:
+    """Ramas audit/* de ciclos abandonados de la misma rama (decisión 20261210-limpieza-de-ciclos-abandonados)."""
+    from .gitops import cleanup_abandoned
+    if not args.branch:
+        print("ERROR: --abandoned exige --branch (la rama del objetivo).")
+        return 2
+    if args.delete and not args.ramas:
+        print("ERROR: --delete exige --ramas con la lista exacta de la simulación, confirmada por el usuario.")
+        return 2
+    confirmed = [b.strip() for b in (args.ramas or "").split(",") if b.strip()]
+    try:
+        rep = cleanup_abandoned(Path(args.repo), args.branch, args.run_id, delete=args.delete, confirmed=confirmed)
+    except GitError as exc:
+        print(f"ERROR: {exc}")
+        return 1
+    for b in rep["deleted"]:
+        print(f"ELIMINADA: {b}")
+    for b in rep["kept"]:
+        print(f"SE ELIMINARÍA (simulación; con la confirmación del usuario use --delete --ramas): {b}")
+    for r in rep["refused"]:
+        print(f"RECHAZADA: {r['branch']}: {r['reason']}")
+    for b in rep["not_touched"]:
+        print(f"NO TOCADA (otra rama o ciclo en curso): {b}")
+    if not (rep["deleted"] or rep["kept"] or rep["refused"]):
+        print("No hay ramas de ciclos abandonados de esta rama.")
     return 1 if rep["refused"] else 0
 
 
@@ -366,7 +405,12 @@ def cmd_baseline(args: argparse.Namespace) -> int:
 def cmd_decide(args: argparse.Namespace) -> int:
     """P8: registra una decisión que el usuario aprobó en esta conversación, antes de la nueva ronda."""
     try:
-        entry = memoria.registrar(Path(args.baseline), args.finding, args.tipo, args.motivo, args.aprobado_por)
+        if args.extiende:
+            entry = memoria.extender(Path(args.baseline), args.finding, args.extiende, args.aprobado_por, args.motivo)
+        elif not args.tipo or not args.motivo:
+            raise ValueError("indique --tipo y --motivo (o --extiende con la huella de una decisión vigente).")
+        else:
+            entry = memoria.registrar(Path(args.baseline), args.finding, args.tipo, args.motivo, args.aprobado_por)
     except ValueError as exc:
         print(f"ERROR: {exc}")
         return 1
@@ -518,10 +562,15 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(func=cmd_closure)
 
     p = sub.add_parser("cleanup", help="Elimina las ramas audit/* de un ciclo aprobado (no guarda registros).")
-    p.add_argument("run", help="hallazgos.json de la ronda final (dictamen APROBADO).")
+    p.add_argument("run", nargs="?", help="hallazgos.json de la ronda final (dictamen APROBADO). No con --abandoned.")
     p.add_argument("--repo", required=True, help="Clon del repositorio auditado.")
     p.add_argument("--delete", action="store_true", help="Elimina las ramas del remoto. Sin esto solo simula.")
     p.add_argument("--allow-observations", action="store_true", help="Acepta también APROBADO CON OBSERVACIONES.")
+    p.add_argument("--abandoned", action="store_true",
+                   help="Ramas audit/* de ciclos abandonados de la misma rama (--branch). Nunca otras ramas ni el ciclo en curso.")
+    p.add_argument("--branch", help="Con --abandoned: rama del objetivo.")
+    p.add_argument("--run-id", help="Con --abandoned: run_id del ciclo en curso (su cadena no se toca).")
+    p.add_argument("--ramas", help="Con --abandoned --delete: lista exacta (separada por comas) que el usuario confirmó.")
     p.set_defaults(func=cmd_cleanup)
 
     p = sub.add_parser("merge-prompt", help="Genera el prompt para que el integrador integre la rama aprobada.")
@@ -545,10 +594,12 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(func=cmd_baseline)
 
     p = sub.add_parser("decide", help="Registra un falso positivo o una limitación aprobados por el usuario.")
-    p.add_argument("baseline", help="hallazgos.json de la ronda anterior (baseline).")
+    p.add_argument("baseline", help="hallazgos.json de la ronda anterior (baseline); con --extiende, el de la ronda actual.")
     p.add_argument("--finding", required=True, help="id (huella) del hallazgo.")
-    p.add_argument("--tipo", required=True, choices=memoria.TIPOS)
-    p.add_argument("--motivo", required=True)
+    p.add_argument("--tipo", choices=memoria.TIPOS, help="Obligatorio salvo con --extiende (hereda el tipo).")
+    p.add_argument("--motivo", help="Obligatorio salvo con --extiende (hereda el motivo).")
+    p.add_argument("--extiende", help="Huella de una decisión vigente que se extiende a este hallazgo de la ronda "
+                                      "actual (misma regla y ruta). Vale en esta ronda; solo con aprobación del usuario.")
     p.add_argument("--aprobado-por", required=True, help="Quién aprobó (el usuario).")
     p.set_defaults(func=cmd_decide)
 

@@ -262,6 +262,31 @@ def corregibles(findings: list[dict]) -> list[dict]:
     return [f for f in findings if not es_heredado(f) and motivo_de(f) not in NO_CORREGIBLES]
 
 
+# Grupos de observaciones (no bloqueantes) del informe, por motivo de `bloqueo`.
+GRUPOS_OBSERVACION = (
+    ("pendientes", "Observaciones pendientes (no bloquean, pero siguen abiertas)", ("severidad", "no_verificado", "max_rondas")),
+    ("decididas", "Resueltas por decisión del usuario (falso positivo aprobado, limitación aceptada)",
+     ("falso_positivo", "limitacion_aceptada")),
+    ("heredadas", "Heredadas de la base", ("heredado",)),
+    ("informativas", "Informativas (fuera del diff, regla cambiada en el ciclo)", ("fuera_del_diff", "regla_cambiada")),
+)
+
+
+def grupos_observacion(findings: list[dict], profile: dict) -> dict[str, list[dict]]:
+    """Separa los hallazgos en `bloqueantes` y en los cuatro grupos de observaciones. Solo `pendientes` cuenta
+    como "observación" en el texto del dictamen."""
+    out: dict[str, list[dict]] = {"bloqueantes": []}
+    out.update({k: [] for k, _, _ in GRUPOS_OBSERVACION})
+    for f in findings:
+        if is_blocking(f, profile):
+            out["bloqueantes"].append(f)
+            continue
+        motivo = motivo_de(f, profile)
+        key = next((k for k, _, motivos in GRUPOS_OBSERVACION if motivo in motivos), "pendientes")
+        out[key].append(f)
+    return out
+
+
 def is_blocking(finding: dict, profile: dict) -> bool:
     """Lee el campo calculado `bloqueo` (P18). Un hallazgo sin el campo se clasifica al vuelo sin contexto
     de ciclo (runs antiguos o construidos a mano)."""

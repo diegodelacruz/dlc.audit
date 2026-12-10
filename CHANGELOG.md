@@ -20,7 +20,10 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 - **P12 con bloqueo duro.** `fetch` termina con error si otra rama del mismo repositorio tiene un ciclo abierto; solo continúa con `--allow-open-cycle` (tras confirmación explícita del usuario). Avisa sin bloquear de las ramas `audit/*` de ciclos abandonados de la misma rama; `--run-id` identifica la cadena del ciclo en curso en la reauditoría. Pruebas en `tests/test_operacion_ciclo.py`.
 - Cierre con limitaciones: ya no se exigen cero hallazgos nuevos. Decisión `docs/decisiones/20261210-cierre-con-limitaciones-sin-cero-nuevos.md`.
 - `AGENTS.md` 1.12: el punto 8 de "Code Review Rules" aclara que P0 a P3 son prioridades de comentarios de revisión de PR, sin relación con la severidad de los hallazgos.
-- Prueba de extremo a extremo automática del ciclo (`tests/test_e2e_ciclo.py`, Bloque 4). Propuesta sin implementar para el caso del falso positivo citado con otro extracto: `docs/decisiones/20261210-decision-por-huella-y-extracto-distinto.md`.
+- Prueba de extremo a extremo automática del ciclo (`tests/test_e2e_ciclo.py`, Bloque 4).
+- **Decisiones por ocurrencias (caso e).** `decide` guarda la evidencia y todas las ocurrencias aprobadas. La decisión cubre otro extracto de la misma regla y archivo si sus líneas estaban aprobadas. Si coincide solo por regla y ruta, `validate` avisa `posible decisión no aplicada` y `decide --extiende` la extiende en la misma ronda. Decisión `docs/decisiones/20261210-decision-por-huella-y-extracto-distinto.md`; pruebas `tests/test_memoria_ciclo.py` y `tests/test_e2e_ciclo.py`.
+- **`cleanup --abandoned`.** Borra ramas `audit/*` de ciclos abandonados de la misma rama, con simulación, verificación de contenido y la lista confirmada por el usuario (`--ramas`). `AGENTS.md` 1.13 anota la regla 2 como modificada. Decisión `docs/decisiones/20261210-limpieza-de-ciclos-abandonados.md`; pruebas en `tests/test_operacion_ciclo.py`.
+- **Conteo de observaciones.** El informe separa bloqueantes, observaciones pendientes, resueltas por decisión, heredadas e informativas. "Hay N observación(es)" solo cuenta las pendientes. Pruebas en `tests/test_operacion_ciclo.py` y `tests/test_e2e_ciclo.py`.
 
 ### Corregido
 

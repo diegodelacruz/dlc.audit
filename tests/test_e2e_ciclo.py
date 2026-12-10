@@ -43,6 +43,9 @@ def agente(rule: str, path: str, line: int, excerpt: str, severity: str = "mediu
 
 
 FP = agente("TRN-005", "config.py", 1, 'URL_PROD = "https://prod.ejemplo.invalid/api"')
+# El mismo falso positivo con sus dos ocurrencias (líneas 1 y 2 de config.py), aprobadas juntas.
+FP_DOS_LINEAS = dict(FP, occurrences=[{"line": 1}, {"line": 2}])
+OTRO_EXTRACTO = agente("TRN-005", "config.py", 2, 'URL_PROD_API = "https://prod.ejemplo.invalid/v2"')
 LIM = agente("PYT-006", "etl.py", 3, "        destino.append(fila)")
 
 
@@ -93,13 +96,13 @@ class CicloExtremoAExtremoTests(unittest.TestCase):
         self.cli("validate", run_path, "--assign-ids")
         self.cli("validate", run_path, "--final")
 
-    def ronda1(self) -> dict:
+    def ronda1(self, fp: dict = FP) -> dict:
         out = self.cli("fetch", str(self.bare), "--ref", "A")
         clone = self.campo(out, "Ruta")
         out = self.cli("simulate", clone, "--base", "main", "--branch", "A", "--scan")
         run_path = self.campo(out, "archivo")
         self.arbol1 = Path(self.campo(out, r"Árbol combinado \(lo auditado; se elimina con purge\)"))
-        self.evaluar(run_path, [FP, LIM])
+        self.evaluar(run_path, [fp, LIM])
         self.cli("render", run_path)
         self.cli("publish", run_path, "--push")
         self.prompt1 = (Path(run_path).parent / "prompt-integrador.md").read_text(encoding="utf-8")
@@ -149,11 +152,12 @@ class CicloExtremoAExtremoTests(unittest.TestCase):
         out = self.cli("simulate", ctx["clone"], "--base", "main", "--branch", "A", "--scan",
                        "--baseline", ctx["baseline"])
         run_path = self.campo(out, "archivo")
+        self.run2_path = run_path
         self.evaluar(run_path, extra)
         return load_json(Path(run_path)), out
 
-    def preparar(self) -> dict:
-        r1 = self.ronda1()
+    def preparar(self, fp: dict = FP) -> dict:
+        r1 = self.ronda1(fp)
         self.r1 = r1
         return self.conversacion_nueva(r1, self.integrador(r1))
 
@@ -194,6 +198,12 @@ class CicloExtremoAExtremoTests(unittest.TestCase):
         check = load_json(Path(self.campo(out, "salida")))
         self.assertEqual(check["contradicted"], [])
         self.cli("render", run2, "--baseline", ctx["baseline"], "--closure", self.campo(out, "salida"))
+        informe = (Path(run2).parent / "informe.md").read_text(encoding="utf-8")
+        # Solo TRN-011 (low) queda pendiente; FP, limitación, heredados y fuera del diff van en sus grupos.
+        self.assertIn("Hay 1 observación(es) pendiente(s), ninguna bloqueante.", informe)
+        self.assertIn("| Resueltas por decisión del usuario (falso positivo aprobado, limitación aceptada) | 2 |", informe)
+        self.assertIn("| Heredadas de la base | 2 |", informe)
+        self.assertIn("| Informativas (fuera del diff, regla cambiada en el ciclo) | 1 |", informe)
         self.cli("publish", run2, "--push")
         # La memoria del ciclo viaja en la rama de la ronda 2 (la heredaría una ronda 3).
         git(self.work, "fetch", "-q", "origin")
@@ -207,18 +217,34 @@ class CicloExtremoAExtremoTests(unittest.TestCase):
         self.assertEqual(restos, [], "purge debe eliminar todos los archivos de trabajo del repositorio")
 
     # ------------------------------------------------------------ e
-    def test_e_falso_positivo_citado_con_otro_extracto_bloquea_hoy(self):
-        """Documenta el comportamiento actual: la decisión se guarda por huella completa (P4). El mismo problema
-        citado con otro extracto del mismo archivo tiene otra huella; se empareja con el del baseline por
-        (regla, tipo, ruta), cuenta como persistente y bloquea. Propuesta en
-        docs/decisiones/20261210-decision-por-huella-y-extracto-distinto.md (sin implementar)."""
-        ctx = self.preparar()
-        otro = agente("TRN-005", "config.py", 2, 'URL_PROD_API = "https://prod.ejemplo.invalid/v2"')
-        r2, _ = self.ronda2(ctx, [otro, LIM])
+    def test_e_otro_extracto_en_una_linea_aprobada_no_bloquea(self):
+        """El usuario aprobó el falso positivo con sus dos ocurrencias. El juez de la ronda 2 cita la otra línea:
+        otra huella, pero su línea estaba aprobada (decisión 20261210-decision-por-huella-y-extracto-distinto)."""
+        ctx = self.preparar(FP_DOS_LINEAS)
+        r2, _ = self.ronda2(ctx, [OTRO_EXTRACTO, LIM])
         f = self.por_ruta(r2, "config.py", "TRN-005")
         self.assertNotEqual(f["id"], ctx["fp"])
+        self.assertEqual(f["bloqueo"], {"bloquea": False, "motivo": "falso_positivo"})
+        self.assertEqual(common.verdict(r2["findings"], common.load_profile("default")), "APROBADO CON OBSERVACIONES")
+
+    def test_e_otro_extracto_en_una_linea_no_aprobada_pregunta_y_se_extiende(self):
+        """Solo la línea 1 estaba aprobada. La línea 2 coincide solo por regla y ruta: validate avisa, el auditor
+        pregunta al usuario y, si la extiende con decide --extiende, vale en esta misma ronda sin volver al
+        integrador."""
+        ctx = self.preparar(FP)
+        r2, _ = self.ronda2(ctx, [OTRO_EXTRACTO, LIM])
+        f = self.por_ruta(r2, "config.py", "TRN-005")
         self.assertEqual(f["bloqueo"], {"bloquea": True, "motivo": None})
-        self.assertEqual(common.verdict(r2["findings"], common.load_profile("default")), "NO APROBADO")
+        out = self.cli("validate", self.run2_path, "--final")
+        self.assertIn(f"AVISO: posible decisión no aplicada: {f['id']}", out)
+        self.assertIn(f"--extiende {ctx['fp']}", out)
+        self.cli("decide", self.run2_path, "--finding", f["id"], "--extiende", ctx["fp"],
+                 "--aprobado-por", "usuario-ficticio")
+        out = self.cli("validate", self.run2_path, "--final")
+        self.assertNotIn("posible decisión no aplicada", out)
+        r2 = load_json(Path(self.run2_path))
+        self.assertEqual(self.por_ruta(r2, "config.py", "TRN-005")["bloqueo"]["motivo"], "falso_positivo")
+        self.assertEqual(common.verdict(r2["findings"], common.load_profile("default")), "APROBADO CON OBSERVACIONES")
 
     # ------------------------------------------------------------ f
     def test_f_critical_verified_en_archivo_no_tocado_bloquea(self):

@@ -106,17 +106,24 @@ En `--final` no puede quedar ninguna regla en `pending`.
 ```json
 {"schema_version": "1.0", "decisiones": [
 	{"huella": "<id>", "rule_id": "...", "path": "...", "tipo": "falso_positivo|limitacion",
-	 "motivo": "...", "approved_by": "...", "approved_at": "AAAA-MM-DDThh:mm:ssZ", "run_id": "..."}
+	 "motivo": "...", "approved_by": "...", "approved_at": "AAAA-MM-DDThh:mm:ssZ", "run_id": "...",
+	 "evidence": {"type": "file", "path": "...", "line_start": 1, "line_end": 1, "excerpt": "..."},
+	 "occurrences": [{"line": 1, "key": "<line_key>"}],
+	 "extiende": "<huella>"}
 ]}
 ```
 
 - Solo la escribe `decide` (el código fija `approved_at` en UTC). Se publica en `.audit/<run_id>/` y se hereda con `--baseline`.
 - Una decisión vale para la misma huella y solo si `approved_at` es anterior a `started_at` de la ronda; si `started_at` no es válido, no se aplica ninguna.
+- `evidence` y `occurrences` son la evidencia y todas las líneas aprobadas. La decisión cubre también un hallazgo de la misma regla y ruta con otra huella si todas sus líneas (extracto y `occurrences`) tienen una `key` aprobada.
+- `extiende` (opcional) marca una extensión registrada con `decide <hallazgos.json-actual> --extiende <huella>`: vale en la misma ronda (`run_id`) si la decisión extendida es válida. Es la única excepción a `approved_at` < `started_at`.
+- `validate` avisa `posible decisión no aplicada` cuando un hallazgo coincide con una decisión vigente solo por regla y ruta.
 - `decide` rechaza una limitación sobre `critical`, `high` o una regla de `approval.no_limitation_rules`.
 
 ## Cierre del ciclo
 
 - `cleanup` no escribe nada en disco: borra las ramas `audit/*` del ciclo e informa por pantalla.
+- `cleanup --abandoned --repo <clon> --branch <rama> [--run-id <id>]` lista las ramas `audit/*` de ciclos abandonados de la misma rama; con `--delete --ramas <lista>` borra exactamente esa lista, confirmada por el usuario. Nunca toca otras ramas ni el ciclo en curso.
 - `purge <repo>` elimina `runs/<repo>/`, `clones/<repo>/`, `demo/<repo>/`, `integracion/<repo>/` y `simulations/<repo>/` del directorio de trabajo.
 - `merge-prompt` genera `prompt-merge.md` (prompt C) junto al run final. No se genera si la rama auditada ya es la principal.
 
