@@ -130,7 +130,7 @@ def publish(run_path: Path, push: bool = False, remote_url: str | None = None) -
 
     # Solo los entregables conocidos: nunca archivos sueltos que haya en la carpeta del run.
     files = [p for p in run_dir.rglob("*") if p.is_file() and (
-        p.relative_to(run_dir).as_posix() in ("hallazgos.json", "informe.md", "prompt-integrador.md")
+        p.relative_to(run_dir).as_posix() in ("hallazgos.json", "informe.md", "prompt-integrador.md", "decisiones.json")
         or (p.parent == run_dir / "prompts" and p.suffix == ".md"))]
     work = Path(tempfile.mkdtemp(prefix="dlc-audit-publish-"))
     try:
@@ -268,32 +268,56 @@ def cleanup(repo: Path, final_run: dict, delete: bool = False, allow_observation
 # ---------------------------------------------------------------- simulación de integración
 
 def _resolve_branch(clone: Path, name: str) -> str:
-    """Resuelve una rama del clon: primero la remota (origin/<name>), luego la local."""
-    for candidate in (f"origin/{name}", name):
+    """Resuelve una rama del clon de simulación (P16), en este orden: la rama de seguimiento remoto del
+    origen (`upstream/<name>`, lo subido al remoto), la rama del origen (`origin/<name>`) y la local."""
+    for candidate in (f"upstream/{name}", f"origin/{name}", name):
         if _run(["rev-parse", "--verify", "-q", f"{candidate}^{{commit}}"], cwd=clone, check=False).returncode == 0:
             return candidate
     raise GitError(f"La rama '{name}' no existe en el repositorio.")
 
 
+def _real_remote(source: str) -> str:
+    """URL del repositorio real: el `origin` del origen si es un clon local; si no, el propio origen."""
+    if Path(source).is_dir():
+        url = _run(["remote", "get-url", "origin"], cwd=Path(source), check=False).stdout.strip()
+        if url and safe_source(url):
+            return url
+        return str(Path(source).resolve())
+    return source
+
+
 def simulate_integration(source: str, base: str, branch: str, allow_behind: bool = False,
-                         on_merged=None) -> dict:
+                         on_merged=None, keep_dir: Path | None = None) -> dict:
     """Simula `base` + `branch` en un directorio temporal, sin escribir en el origen.
 
     Devuelve un dict con `ok`, `reason`, los commits implicados y, si hay merge, el commit
     resultante (`merged`) y los archivos que cambia la integración. Nunca hace push.
     Bloquea de forma inmediata si `branch` no contiene todo `base` (rama atrasada), salvo
     que `allow_behind` sea True (el usuario lo ha pedido explícitamente).
+
+    Con `keep_dir` (P17), el árbol combinado se conserva en `keep_dir/<repo>` (`result["tree"]`) para que el
+    evaluador de juicio y `validate` lean exactamente lo auditado; su `origin` apunta al repositorio real.
     """
     if not safe_source(source):
         raise GitError("Origen no válido.")
     for name in (base, branch):
         if not SAFE_REF.match(name) or name.startswith("-"):
             raise GitError(f"Nombre de rama no válido: {name!r}")
-    work = Path(tempfile.mkdtemp(prefix="dlc-audit-sim-"))
+    if keep_dir is not None:
+        keep_dir = ensure_outside_repo(keep_dir)
+        keep_dir.mkdir(parents=True, exist_ok=True)
+    work = keep_dir if keep_dir is not None else Path(tempfile.mkdtemp(prefix="dlc-audit-sim-"))
+    keep = False
     try:
         # El directorio se llama como el repositorio: run_scan toma de ahí el nombre del objetivo.
         clone = work / repo_name(source)
+        if clone.exists():
+            raise GitError(f"{clone} ya existe; cada simulación usa una carpeta nueva.")
         _run([*NO_HOOKS, "clone", "-q", "--", source, str(clone)])
+        # P16: las ramas que el origen solo conoce como remotas (clon de fetch) también se resuelven.
+        _run([*NO_HOOKS, "fetch", "-q", source, "+refs/remotes/origin/*:refs/remotes/upstream/*"],
+             cwd=clone, check=False)
+        _run(["remote", "set-url", "origin", _real_remote(source)], cwd=clone)
         base_ref = _resolve_branch(clone, base)
         branch_ref = _resolve_branch(clone, branch)
         base_sha = _run(["rev-parse", base_ref], cwd=clone).stdout.strip()
@@ -323,9 +347,15 @@ def simulate_integration(source: str, base: str, branch: str, allow_behind: bool
                       files=_run(["diff", "--name-only", base_sha, merged], cwd=clone).stdout.split())
         # Archivos que aporta la rama: sirven para separar hallazgos de la rama y heredados de la base.
         result["branch_files"] = _run(["diff", "--name-only", f"{base_sha}...{branch_sha}"], cwd=clone).stdout.split()
+        if keep_dir is not None:
+            result["tree"] = str(clone)
+            keep = True
         if on_merged is not None:
-            # El análisis se hace dentro del directorio temporal, antes de borrarlo.
+            # El análisis se hace dentro del árbol combinado (conservado con keep_dir o temporal).
             result["run"] = on_merged(clone)
         return result
     finally:
-        shutil.rmtree(work, ignore_errors=True)
+        if keep_dir is None:
+            shutil.rmtree(work, ignore_errors=True)
+        elif not keep:
+            shutil.rmtree(work / repo_name(source), ignore_errors=True)

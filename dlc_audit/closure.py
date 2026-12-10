@@ -5,7 +5,7 @@ import datetime as dt
 import re
 from pathlib import Path
 
-from .common import match_findings
+from .common import corregibles, match_findings
 from .gitops import _run
 
 STATUSES = ("fixed", "not_applicable", "not_fixed", "partial")
@@ -52,20 +52,23 @@ def _parse_instant(value: object) -> dt.datetime | None:
 
 
 def _check_limitation(fid: str, status: str, lim: object) -> list[str]:
-    """Una limitación solo es aceptable si es de funcionalidad, con aprobador y fecha."""
+    """P8: la limitación del cierre es una propuesta del integrador; solo cuenta la que el usuario aprueba y el
+    auditor registra con `decide`. Devuelve avisos, nunca errores
+    (decisión 20261210-memoria-del-ciclo-y-aprobaciones)."""
+    warnings: list[str] = []
     if status not in ("not_fixed", "partial"):
-        return [f"cierre: {fid} ({status}) no admite 'limitation'; solo not_fixed o partial."]
+        warnings.append(f"cierre: {fid} ({status}) propone una limitación; solo tiene sentido en not_fixed o partial.")
     if not isinstance(lim, dict):
-        return [f"cierre: {fid} 'limitation' debe ser un objeto con kind, approved_by y approved_at."]
-    errors: list[str] = []
+        return warnings + [f"cierre: {fid} 'limitation' no es un objeto; se ignora la propuesta."]
     if lim.get("kind") != "functionality":
-        errors.append(f"cierre: {fid} limitación no aceptable (kind={lim.get('kind')!r}): solo es aceptable una limitación "
-                      "de funcionalidad que no afecta a un control de seguridad; lo demás es hallazgo.")
-    if not str(lim.get("approved_by", "")).strip():
-        errors.append(f"cierre: {fid} la limitación no registra quién la aprobó (approved_by).")
-    if _parse_instant(lim.get("approved_at")) is None:
-        errors.append(f"cierre: {fid} la limitación requiere approved_at en UTC con formato AAAA-MM-DDThh:mm:ssZ.")
-    return errors
+        warnings.append(f"cierre: {fid} propone una limitación no aceptable (kind={lim.get('kind')!r}): solo es "
+                        "aceptable una limitación de funcionalidad que no afecta a un control de seguridad.")
+    if "approved_by" in lim or "approved_at" in lim:
+        warnings.append(f"cierre: {fid} trae una aprobación escrita por el integrador; se trata como propuesta. "
+                        "Solo cuenta la aprobación del usuario registrada por el auditor con `decide`.")
+    else:
+        warnings.append(f"cierre: {fid} propone una limitación; requiere la aprobación del usuario (`decide`).")
+    return warnings
 
 
 def check_closure(baseline: dict, cierre: dict, repo: Path, remote: str | None = None) -> dict:
@@ -106,7 +109,9 @@ def check_closure(baseline: dict, cierre: dict, repo: Path, remote: str | None =
         if tree and not any(c.startswith(".audit/") for c in changed):
             warnings.append("cierre: el árbol auditado contiene .audit/ (fue incorporado antes de esta ronda).")
 
-    expected = {f["id"] for f in baseline["findings"]}
+    # Solo se exigen los hallazgos que el prompt del integrador le pidió (sin heredados ni decisiones aceptadas).
+    expected = {f["id"] for f in corregibles(baseline["findings"])}
+    known = {f["id"] for f in baseline["findings"]}
     seen: set[str] = set()
     claimed_files: set[str] = set()
     claims = {s: 0 for s in STATUSES}
@@ -116,7 +121,7 @@ def check_closure(baseline: dict, cierre: dict, repo: Path, remote: str | None =
         if fid in seen:
             errors.append(f"cierre: {fid} aparece más de una vez.")
         seen.add(fid)
-        if fid not in expected:
+        if fid not in known:
             errors.append(f"cierre: {fid} no existe en el baseline.")
             continue
         status = item.get("status")
@@ -135,7 +140,7 @@ def check_closure(baseline: dict, cierre: dict, repo: Path, remote: str | None =
                 errors.append(f"cierre: {fid} (fixed) declara un control de seguridad '{state}': un control ausente o un stub "
                               "es un hallazgo, no se puede cerrar como corregido.")
         if item.get("limitation") is not None:
-            errors.extend(_check_limitation(fid, status, item["limitation"]))
+            warnings.extend(_check_limitation(fid, status, item["limitation"]))
         if status in ("fixed", "partial"):
             if not item.get("verification"):
                 warnings.append(f"cierre: {fid} sin 'verification'.")
@@ -182,33 +187,28 @@ def check_closure(baseline: dict, cierre: dict, repo: Path, remote: str | None =
             "base_revision": base, "head_revision": head, "contradicted": []}
 
 
+def _persists(old: dict, cur: dict) -> bool:
+    """P7: con ocurrencias en ambas rondas, persiste solo si sigue alguna ocurrencia listada en el baseline."""
+    old_keys = {o.get("key") for o in old.get("occurrences") or [] if o.get("key")}
+    cur_keys = {o.get("key") for o in cur.get("occurrences") or [] if o.get("key")}
+    if old_keys and cur.get("occurrences"):
+        return bool(old_keys & cur_keys)
+    return True
+
+
 def cross_check(check: dict, cierre: dict, new_run: dict, baseline: dict | None = None) -> dict:
     """Marca como contradichas las correcciones `fixed` cuyo hallazgo la nueva auditoría sigue detectando.
 
-    Con baseline, el vínculo es por regla y ubicación lógica (no depende del texto citado).
-    Sin baseline, se vincula solo por id.
+    Con baseline, el vínculo es por regla y ubicación lógica (no depende del texto citado) y, si hay
+    ocurrencias (P7), se mide contra la lista de ocurrencias del baseline. Sin baseline, se vincula solo por id.
+    La aprobación de limitaciones ya no viene del cierre (P8): la registra el auditor con `decide`.
     """
     if baseline is None:
         still_open = {f["id"] for f in new_run["findings"]}
     else:
-        still_open = {old["id"] for old, _ in match_findings(baseline["findings"], new_run["findings"])["pairs"]}
-    start_text = str(new_run.get("started_at", ""))
-    start = _parse_instant(start_text)
+        still_open = {old["id"] for old, cur in match_findings(baseline["findings"], new_run["findings"])["pairs"]
+                      if _persists(old, cur)}
     check["limitations_late"] = []
-    has_limitations = any(isinstance(i.get("limitation"), dict) for i in cierre["findings"])
-    if has_limitations and start is None:
-        check.setdefault("errors", []).append(
-            f"ronda: started_at ({start_text!r}) no tiene formato UTC; no se puede verificar approved_at.")
-    for item in cierre["findings"]:
-        lim = item.get("limitation")
-        at_text = str(lim.get("approved_at", "")) if isinstance(lim, dict) else ""
-        at = _parse_instant(at_text)
-        if at is None or start is None:
-            continue  # un approved_at inválido ya lo reporta check_closure
-        if at >= start:
-            check["limitations_late"].append(item["id"])
-            check.setdefault("errors", []).append(
-                f"cierre: {item['id']} la limitación se aprobó el {at_text}, no antes del inicio de la ronda ({start_text}).")
     check["contradicted"] = sorted(
         i["id"] for i in cierre["findings"] if i.get("status") == "fixed" and i.get("id") in still_open)
     return check

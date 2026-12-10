@@ -6,10 +6,11 @@ import json
 from pathlib import Path
 from string import Template
 
+from .bloqueo import MOTIVO_ES
 from .requisitos import load_requirements
 from .common import (
     CONFIDENCE_LABEL, ROOT, SEVERITIES, corregibles, ensure_outside_repo, es_heredado, is_blocking, load_catalog,
-    load_profile, match_findings, normalize,
+    load_profile, match_findings, motivo_de, normalize,
     verdict,
 )
 
@@ -56,6 +57,24 @@ def _evidence_md(finding: dict) -> str:
     return "\n".join(lines)
 
 
+def _bloquea_txt(finding: dict, profile: dict) -> str:
+    """P18: 'sí' o 'no (motivo)', leído del campo calculado `bloqueo`."""
+    if is_blocking(finding, profile):
+        return "sí"
+    motivo = motivo_de(finding, profile)
+    return f"no ({MOTIVO_ES.get(motivo, motivo)})" if motivo else "no"
+
+
+def _occurrences_md(finding: dict) -> str:
+    """P7: todas las ocurrencias del archivo, aunque solo se citen 3 extractos."""
+    occ = finding.get("occurrences") or []
+    if not occ:
+        return ""
+    path = finding["evidence"][0]["path"]
+    lines = ", ".join(str(o["line"]) for o in occ)
+    return f"- Ocurrencias ({len(occ)}): líneas {lines} de `{path}`. Corrige todas: la verificación se mide contra esta lista.\n"
+
+
 def _sorted_findings(findings: list[dict]) -> list[dict]:
     return sorted(findings, key=lambda f: (SEVERITIES.index(f["severity"]), f["rule_id"], f["id"]))
 
@@ -97,7 +116,9 @@ def render_prompts(run: dict, out_dir: Path, root: Path = ROOT) -> list[tuple[st
                 f"### {f['id']}: {f['title']}\n\n"
                 f"- Severidad: {SEV_ES[f['severity']]}. Certeza: {CONFIDENCE_LABEL[f['confidence']]}. Esfuerzo: {EFFORT_ES[f['effort']]}.\n"
                 f"- Problema: {f['description']}\n"
-                f"- Qué hacer: {f['recommendation']}\n\n"
+                f"- Qué hacer: {f['recommendation']}\n"
+                f"- Bloquea: {_bloquea_txt(f, profile)}\n"
+                f"{_occurrences_md(f)}\n"
                 f"Evidencia:\n\n{_evidence_md(f)}\n"
             )
             acceptance.append(f"- `{f['id']}`: {rule.get('acceptance', 'La evidencia citada ya no existe y el comportamiento es correcto.')}")
@@ -179,7 +200,7 @@ def render_integrator_prompt(run: dict, out_dir: Path, root: Path = ROOT, sin_ra
     for f in findings:
         paths = ", ".join(f"`{p}`" for p in dict.fromkeys(e["path"] for e in f["evidence"]))
         rows.append(f"| `{f['id']}` | {SEV_ES[f['severity']]} | {CONFIDENCE_LABEL[f['confidence']]} | "
-                    f"{'sí' if is_blocking(f, profile) else 'no'} | {f['title']} | {paths} |")
+                    f"{_bloquea_txt(f, profile)} | {f['title']} | {paths} |")
     entry = {"status": "<fixed|not_applicable|not_fixed|partial>", "commits": ["<sha>"], "files": ["<ruta>"],
              "verification": "<qué comprobaste y cómo>", "note": "<obligatorio si no es fixed>"}
     items = ",\n".join("    " + json.dumps({"id": f["id"], **entry}, ensure_ascii=False) for f in findings)
@@ -397,7 +418,9 @@ def render_report(run: dict, out_dir: Path, index: list, baseline: dict | None =
                     f"Esfuerzo: {EFFORT_ES[f['effort']]}. Detectado por: {f['detected_by']}. Grupo de cambio: `{f['change_group']}`.\n"
                     f"- Descripción: {f['description']}\n"
                     f"- Recomendación: {f['recommendation']}\n"
-                    f"- Criterio de aceptación: {catalog.get(f['rule_id'], {}).get('acceptance', 'La evidencia citada ya no existe.')}\n\n"
+                    f"- Criterio de aceptación: {catalog.get(f['rule_id'], {}).get('acceptance', 'La evidencia citada ya no existe.')}\n"
+                    f"- Bloquea: {_bloquea_txt(f, profile)}\n"
+                    f"{_occurrences_md(f)}\n"
                     f"Evidencia:\n\n{_evidence_md(f)}\n"
                 )
         return out

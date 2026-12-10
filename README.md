@@ -129,9 +129,11 @@ python -m dlc_audit validate <hallazgos.json> --assign-ids
 python -m dlc_audit validate <hallazgos.json> --final
 python -m dlc_audit render <hallazgos.json>
 python -m dlc_audit publish <hallazgos.json> --push
-# ronda 2
+# ronda 2 (conversación nueva)
+python -m dlc_audit baseline <ruta-clon> --run-id <run_id>             # baseline y decisiones desde audit/<run_id>
+python -m dlc_audit decide <baseline.json> --finding <id> --tipo falso_positivo --motivo "<motivo>" --aprobado-por "<usuario>"
 python -m dlc_audit closure --baseline <baseline.json> --cierre <cierre.json> --repo <ruta-clon>
-python -m dlc_audit scan <ruta-clon> --ref <rama> --baseline <baseline.json>
+python -m dlc_audit simulate <ruta-clon> --base main --branch <rama> --scan --baseline <baseline.json>
 # cierre del ciclo (dictamen APROBADO)
 python -m dlc_audit cleanup <final.json> --repo <ruta-clon>            # simulación
 python -m dlc_audit cleanup <final.json> --repo <ruta-clon> --delete   # borra audit/*; no guarda registros

@@ -8,10 +8,12 @@ import shutil
 import sys
 from pathlib import Path
 
+from . import memoria
+from .bloqueo import asignar_bloqueo, cambios_auditor, contexto_ciclo
 from .closure import check_closure, cross_check
 from .demo import build_demo
-from .common import (PolicyError, ensure_outside_repo, purge_root_is_safe, load_json, max_rondas_of, remote_errors, round_warning,
-                     save_json, utc_now, workdir)
+from .common import (ROOT, PolicyError, ensure_outside_repo, purge_root_is_safe, load_json, load_profile, max_rondas_of,
+                     remote_errors, round_warning, save_json, utc_now, workdir)
 from .gitops import GitError, _run, cleanup, default_branch, fetch, publish, simulate_integration
 from .render import render_integrator_prompt, render_merge_prompt, render_prompts, render_report, render_revision_prompt
 from .scan import run_scan
@@ -19,7 +21,45 @@ from .skills import check_portability, check_sync, package_zip, sync as sync_ski
 from .validate import validate_run
 
 
+def auditor_errors(root: Path = ROOT) -> list[str]:
+    """P13: dlc.audit solo audita desde un estado reproducible: árbol limpio y commit presente en una rama
+    remota (decisión 20261210-estado-del-auditor). Lista vacía si se puede auditar."""
+    from .common import _git
+    root = Path(root)
+    if _git(root, "rev-parse", "--is-inside-work-tree") != "true":
+        return [f"dlc.audit: {root} no es un repositorio git; el resultado no sería reproducible."]
+    errors = []
+    if _git(root, "status", "--porcelain"):
+        errors.append("dlc.audit: hay cambios sin commit en el auditor (reglas, perfil, skills o código). "
+                      "Haga commit y push de dlc.audit antes de auditar.")
+    if not _git(root, "remote"):
+        errors.append("dlc.audit: el clon del auditor no tiene remoto; su revisión no se puede reproducir.")
+    elif not _git(root, "branch", "-r", "--contains", "HEAD"):
+        errors.append("dlc.audit: el commit del auditor no está en ninguna rama remota. Haga push de dlc.audit "
+                      "antes de auditar.")
+    return errors
+
+
+def _preparar(run: dict, run_path: Path) -> dict:
+    """Asigna el campo `bloqueo` (P18) con las decisiones guardadas junto al run (P4)."""
+    asignar_bloqueo(run, load_profile(run["profile"]["name"]), memoria.cargar(run_path.parent))
+    return run
+
+
+def _avisos_ciclo(run: dict) -> None:
+    """P14: avisa si el auditor, el perfil o alguna regla cambiaron desde el inicio del ciclo."""
+    for aviso in cambios_auditor(run):
+        print(f"AVISO: {aviso}")
+        run["limitations"].append(f"Cambio del auditor en el ciclo: {aviso}")
+
+
 def cmd_scan(args: argparse.Namespace) -> int:
+    own = auditor_errors()
+    if own:
+        for p in own:
+            print(f"ERROR: {p}")
+        print("No se generaron hallazgos.")
+        return 1
     problems = remote_errors(Path(args.target))
     if problems:
         for p in problems:
@@ -28,8 +68,11 @@ def cmd_scan(args: argparse.Namespace) -> int:
         return 1
     baseline = load_json(Path(args.baseline)) if args.baseline else None
     run = run_scan(Path(args.target), args.profile, ref=args.ref, baseline=baseline)
+    _avisos_ciclo(run)
     out = Path(args.out) if args.out else workdir() / "runs" / run["target"]["name"] / run["run_id"] / "hallazgos.json"
     save_json(out, run)
+    if args.baseline:
+        memoria.heredar(Path(args.baseline), out.parent)
     pending = [r["id"] for r in run["rules"] if r["status"] == "pending"]
     print(f"Run: {run['run_id']}")
     print(f"Archivo: {out}")
@@ -45,6 +88,8 @@ def cmd_validate(args: argparse.Namespace) -> int:
         run["finished_at"] = utc_now()
     errors, warnings = validate_run(run, Path(args.target) if args.target else None,
                                     final=args.final, assign_ids=args.assign_ids)
+    if args.assign_ids or args.final:
+        _preparar(run, path)
     for w in warnings:
         print(f"AVISO: {w}")
     for e in errors:
@@ -64,6 +109,7 @@ def cmd_render(args: argparse.Namespace) -> int:
         print("No se renderiza un run que no pasa 'validate --final' (use --force solo para borradores).")
         return 1
     out_dir = Path(args.out_dir) if args.out_dir else Path(args.run).parent
+    _preparar(run, Path(args.run))
     baseline = load_json(Path(args.baseline)) if args.baseline else None
     closure = load_json(Path(args.closure)) if args.closure else None
     index = render_prompts(run, out_dir)
@@ -138,16 +184,25 @@ def _git_output(repo: Path, *args: str) -> str:
         return ""
 
 
-def _integration_run(run: dict, res: dict, source: str, base: str, branch: str) -> dict:
+def _integration_run(run: dict, res: dict, source: str, base: str, branch: str,
+                     baseline: dict | None = None) -> dict:
     """Convierte el run del árbol combinado en el run de la rama: la revisión registrada es la de la rama,
     que es la que se corrige y se publica; el árbol auditado queda declarado en `integration`."""
     target = run["target"]
     local = Path(source).is_dir()
-    target.update(path=str(Path(source).resolve()) if local else "(local)", revision=res["branch_revision"],
-                  dirty=False, ref=branch)
+    if res.get("tree"):
+        # P17: el árbol combinado se conserva y es exactamente lo auditado.
+        path = res["tree"]
+    else:
+        path = str(Path(source).resolve()) if local else "(local)"
+    target.update(path=path, revision=res["branch_revision"], dirty=False, ref=branch)
     run["integration"] = {"base": base, "branch": branch, "base_revision": res["base_revision"],
                           "branch_revision": res["branch_revision"], "merged": res["merged"],
-                          "behind": res["behind"], "simulated": True}
+                          "behind": res["behind"], "simulated": True,
+                          "branch_files": sorted(res.get("branch_files", []))}
+    if baseline is not None and res.get("tree"):
+        # P1: el diff de la ronda se mide en la rama (baseline..punta de la rama), no en el árbol combinado.
+        contexto_ciclo(run, baseline, Path(res["tree"]), res["branch_revision"])
     if res["merged"] != res["branch_revision"]:
         run["limitations"].append(
             f"Auditoría del árbol combinado {res['merged'][:12]} ({base} + {branch}); la revisión registrada es "
@@ -168,10 +223,26 @@ def _integration_run(run: dict, res: dict, source: str, base: str, branch: str) 
 
 
 def cmd_simulate(args: argparse.Namespace) -> int:
-    on_merged = (lambda path: run_scan(path, args.profile, ref=f"{args.base}+{args.branch}")) if args.scan else None
+    if args.scan:
+        own = auditor_errors()
+        if own:
+            for p in own:
+                print(f"ERROR: {p}")
+            print("No se generaron hallazgos.")
+            return 1
+    baseline = load_json(Path(args.baseline)) if args.baseline else None
+    on_merged = (lambda path: run_scan(path, args.profile, ref=f"{args.base}+{args.branch}", baseline=baseline)) \
+        if args.scan else None
+    keep_dir = None
+    if args.scan:
+        from .gitops import repo_name
+        import tempfile
+        parent = workdir() / "integracion" / repo_name(args.source)
+        parent.mkdir(parents=True, exist_ok=True)
+        keep_dir = Path(tempfile.mkdtemp(prefix=utc_now().replace("-", "").replace(":", "") + "-", dir=parent))
     try:
         res = simulate_integration(args.source, args.base, args.branch, allow_behind=args.allow_behind,
-                                   on_merged=on_merged)
+                                   on_merged=on_merged, keep_dir=keep_dir)
     except GitError as exc:
         print(f"ERROR: {exc}")
         return 1
@@ -192,11 +263,16 @@ def cmd_simulate(args: argparse.Namespace) -> int:
     save_json(out, res)
     print(f"Salida: {out}")
     if run is not None:
-        run = _integration_run(run, res, args.source, args.base, args.branch)
+        run = _integration_run(run, res, args.source, args.base, args.branch, baseline)
+        _avisos_ciclo(run)
         run_out = workdir() / "runs" / run["target"]["name"] / run["run_id"] / "hallazgos.json"
         save_json(run_out, run)
+        if args.baseline:
+            memoria.heredar(Path(args.baseline), run_out.parent)
         pending = [r["id"] for r in run["rules"] if r["status"] == "pending"]
-        print(f"Run de integración: {run['run_id']} | hallazgos: {len(run['findings'])} | archivo: {run_out}")
+        print(f"Run de integración: {run['run_id']} | ronda {run['round']} | hallazgos: {len(run['findings'])} | "
+              f"archivo: {run_out}")
+        print(f"Árbol combinado (lo auditado; se elimina con purge): {res.get('tree')}")
         if pending:
             print(f"Reglas pendientes de juicio ({len(pending)}): {', '.join(pending)}")
         if res["behind"]:
@@ -255,6 +331,35 @@ def cmd_revision(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_baseline(args: argparse.Namespace) -> int:
+    """P4: trae de la rama audit/<run_id> el hallazgos.json (baseline) y el decisiones.json de la ronda anterior."""
+    from .gitops import repo_name
+    repo = Path(args.repo)
+    dest_dir = workdir() / "runs" / repo_name(str(repo)) / f"baseline-{args.run_id}"
+    try:
+        path = memoria.MemoriaRamaAuditoria(repo).descargar(args.run_id, dest_dir)
+    except ValueError as exc:
+        print(f"ERROR: {exc}")
+        return 1
+    n = len(memoria.cargar(dest_dir))
+    print(f"Baseline: {path}")
+    print(f"Decisiones del ciclo: {n} (en {dest_dir / memoria.FILE})")
+    return 0
+
+
+def cmd_decide(args: argparse.Namespace) -> int:
+    """P8: registra una decisión que el usuario aprobó en esta conversación, antes de la nueva ronda."""
+    try:
+        entry = memoria.registrar(Path(args.baseline), args.finding, args.tipo, args.motivo, args.aprobado_por)
+    except ValueError as exc:
+        print(f"ERROR: {exc}")
+        return 1
+    print(f"Decisión registrada: {entry['huella']} -> {entry['tipo']} (aprobada por {entry['approved_by']}, "
+          f"{entry['approved_at']}).")
+    print(f"Archivo: {Path(args.baseline).parent / memoria.FILE}")
+    return 0
+
+
 def cmd_skills(args: argparse.Namespace) -> int:
     if args.action == "check":
         problems = [f"portabilidad: {e}" for e in check_portability()] + [f"sincronía: {e}" for e in check_sync()]
@@ -301,7 +406,7 @@ def cmd_workdir(args: argparse.Namespace) -> int:
     return 0
 
 
-WORKDIR_SUBDIRS = ("runs", "clones", "demo", "simulations", "packages")
+WORKDIR_SUBDIRS = ("runs", "clones", "demo", "simulations", "packages", "integracion")
 
 
 def cmd_purge(args: argparse.Namespace) -> int:
@@ -319,7 +424,8 @@ def cmd_purge(args: argparse.Namespace) -> int:
         if not args.name or not re.fullmatch(r"[\w.-]+", args.name) or args.name in (".", ".."):
             print("ERROR: indique el nombre del repositorio auditado (o --all).")
             return 2
-        targets = [base / "runs" / args.name, base / "clones" / args.name, base / "demo" / args.name]
+        targets = [base / "runs" / args.name, base / "clones" / args.name, base / "demo" / args.name,
+                   base / "integracion" / args.name]
     removed = 0
     for t in targets:
         if t.exists():
@@ -379,6 +485,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--scan", action="store_true",
                    help="Audita el árbol combinado y guarda el run de la rama en el directorio de trabajo.")
     p.add_argument("--profile", default="default", help="Perfil de reglas (por defecto default).")
+    p.add_argument("--baseline", help="hallazgos.json de la ronda anterior: el run sale como ronda N+1.")
     p.add_argument("--allow-behind", action="store_true",
                    help="Permite simular aunque la rama esté atrasada; solo si el usuario lo pide explícitamente.")
     p.add_argument("--out", help="Ruta del JSON de salida (por defecto, en el directorio de trabajo).")
@@ -414,6 +521,19 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--ref", help="Rama a auditar (por defecto, la del baseline).")
     p.add_argument("--out")
     p.set_defaults(func=cmd_revision)
+
+    p = sub.add_parser("baseline", help="Trae el baseline y las decisiones del ciclo desde la rama audit/<run_id>.")
+    p.add_argument("repo", help="Clon del repositorio auditado (ya traído con fetch).")
+    p.add_argument("--run-id", required=True, help="run_id de la ronda anterior.")
+    p.set_defaults(func=cmd_baseline)
+
+    p = sub.add_parser("decide", help="Registra un falso positivo o una limitación aprobados por el usuario.")
+    p.add_argument("baseline", help="hallazgos.json de la ronda anterior (baseline).")
+    p.add_argument("--finding", required=True, help="id (huella) del hallazgo.")
+    p.add_argument("--tipo", required=True, choices=memoria.TIPOS)
+    p.add_argument("--motivo", required=True)
+    p.add_argument("--aprobado-por", required=True, help="Quién aprobó (el usuario).")
+    p.set_defaults(func=cmd_decide)
 
     p = sub.add_parser("skills", help="Valida, sincroniza o empaqueta las skills portables (skills/ es la fuente).")
     p.add_argument("action", choices=("check", "sync", "package"))

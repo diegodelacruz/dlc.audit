@@ -4,6 +4,7 @@ from __future__ import annotations
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from dlc_audit.common import save_json
@@ -93,6 +94,11 @@ class BehindConfirmationTests(unittest.TestCase):
     """La CLI no audita una rama atrasada sin confirmación del usuario."""
 
     def setUp(self):
+        # P13: el estado de dlc.audit (limpio y subido) se prueba en test_estado_auditor; aquí no depende
+        # del checkout de quien ejecuta las pruebas.
+        guard = mock.patch("dlc_audit.__main__.auditor_errors", return_value=[])
+        guard.start()
+        self.addCleanup(guard.stop)
         self._tmp = tempfile.TemporaryDirectory()
         self.base = Path(self._tmp.name)
         self.repo = self.base / "demo-repo"
@@ -107,11 +113,20 @@ class BehindConfirmationTests(unittest.TestCase):
         self._tmp.cleanup()
 
     def cli(self, *extra: str) -> subprocess.CompletedProcess:
-        root = Path(__file__).resolve().parents[1]
-        return subprocess.run(
-            ["python3", "-m", "dlc_audit", "simulate", str(self.repo), "--base", "main", "--branch", "B",
-             "--scan", "--out", str(self.base / "sim.json"), *extra],
-            cwd=root, capture_output=True, text=True)
+        """Ejecuta la CLI en el mismo proceso (el control P13 se sustituye en setUp)."""
+        import contextlib
+        import io
+        import os
+        from dlc_audit.__main__ import main
+        out = io.StringIO()
+        os.environ["DLC_AUDIT_WORKDIR"] = str(self.base / "wd")
+        try:
+            with contextlib.redirect_stdout(out):
+                code = main(["simulate", str(self.repo), "--base", "main", "--branch", "B",
+                             "--scan", "--out", str(self.base / "sim.json"), *extra])
+        finally:
+            os.environ.pop("DLC_AUDIT_WORKDIR", None)
+        return subprocess.CompletedProcess([], code, out.getvalue(), "")
 
     def test_behind_branch_stops_and_asks_for_confirmation(self):
         proc = self.cli()
