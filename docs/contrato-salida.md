@@ -109,7 +109,7 @@ En `--final` no puede quedar ninguna regla en `pending`.
 	 "motivo": "...", "approved_by": "...", "approved_at": "AAAA-MM-DDThh:mm:ssZ", "run_id": "...",
 	 "evidence": {"type": "file", "path": "...", "line_start": 1, "line_end": 1, "excerpt": "..."},
 	 "occurrences": [{"line": 1, "key": "<line_key>"}],
-	 "extiende": "<huella>"}
+	 "extiende": "<huella>", "confirmo_grave": true}
 ]}
 ```
 
@@ -117,6 +117,7 @@ En `--final` no puede quedar ninguna regla en `pending`.
 - Una decisión vale para la misma huella y solo si `approved_at` es anterior a `started_at` de la ronda; si `started_at` no es válido, no se aplica ninguna.
 - `evidence` y `occurrences` son la evidencia y todas las líneas aprobadas. La decisión cubre también un hallazgo de la misma regla y ruta con otra huella si todas sus líneas (extracto y `occurrences`) tienen una `key` aprobada.
 - `extiende` (opcional) marca una extensión registrada con `decide <hallazgos.json-actual> --extiende <huella>`: vale en la misma ronda (`run_id`) si la decisión extendida es válida. Es la única excepción a `approved_at` < `started_at`.
+- `confirmo_grave` (solo en falsos positivos sobre hallazgos de `approval.always_block`) lo escribe `decide --confirmo-grave`. Sin esa marca, un falso positivo no silencia un hallazgo grave. `informe.md` los lista al inicio, en "Hallazgos graves marcados como falso positivo por el usuario".
 - `validate` avisa `posible decisión no aplicada` cuando un hallazgo coincide con una decisión vigente solo por regla y ruta.
 - `decide` rechaza una limitación sobre `critical`, `high` o una regla de `approval.no_limitation_rules`.
 

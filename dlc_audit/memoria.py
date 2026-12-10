@@ -50,8 +50,22 @@ def heredar(baseline_path: Path, run_dir: Path) -> list[dict]:
     return data
 
 
+CONFIRMO_GRAVE_ERROR = ("{fid} es un hallazgo grave ({sev}, {conf}; approval.always_block). Marcarlo como falso "
+                        "positivo exige --confirmo-grave, y solo puede usarse con la confirmación literal del usuario "
+                        "en la conversación para este hallazgo concreto. Pregúnteselo explícitamente antes de repetir.")
+
+
+def _exigir_confirmacion_grave(finding: dict, tipo: str, profile: dict, confirmo_grave: bool) -> None:
+    """Salvaguarda: un falso positivo sobre un hallazgo de always_block no se registra sin --confirmo-grave
+    (decisión 20261210-memoria-del-ciclo-y-aprobaciones, punto 10)."""
+    from .bloqueo import always_blocks
+    if tipo == "falso_positivo" and always_blocks(finding, profile) and not confirmo_grave:
+        raise ValueError(CONFIRMO_GRAVE_ERROR.format(fid=finding["id"], sev=finding["severity"],
+                                                     conf=finding["confidence"]))
+
+
 def registrar(baseline_path: Path, finding_id: str, tipo: str, motivo: str, approved_by: str,
-              profile: dict | None = None, now: str | None = None) -> dict:
+              profile: dict | None = None, now: str | None = None, confirmo_grave: bool = False) -> dict:
     """Registra una decisión del usuario sobre un hallazgo del baseline. `approved_at` lo calcula el código (P8)."""
     from .bloqueo import limitation_rejection
     if tipo not in TIPOS:
@@ -64,13 +78,16 @@ def registrar(baseline_path: Path, finding_id: str, tipo: str, motivo: str, appr
     finding = next((f for f in baseline["findings"] if f.get("id") == finding_id), None)
     if finding is None:
         raise ValueError(f"{finding_id} no existe en el baseline {baseline.get('run_id')}.")
+    profile = profile or load_profile(baseline["profile"]["name"])
     if tipo == "limitacion":
-        why = limitation_rejection(finding, profile or load_profile(baseline["profile"]["name"]))
+        why = limitation_rejection(finding, profile)
         if why:
             raise ValueError(f"{finding_id}: {why}.")
+    _exigir_confirmacion_grave(finding, tipo, profile, confirmo_grave)
     entry = {"huella": finding_id, "rule_id": finding["rule_id"], "path": finding["evidence"][0]["path"],
              "tipo": tipo, "motivo": str(motivo).strip(), "approved_by": str(approved_by).strip(),
              "approved_at": now or utc_now(), "run_id": baseline["run_id"],
+             **({"confirmo_grave": True} if confirmo_grave and tipo == "falso_positivo" else {}),
              **evidencia_aprobada(finding)}
     run_dir = Path(baseline_path).parent
     guardar(run_dir, _merge(cargar(run_dir), [entry]))
@@ -90,7 +107,7 @@ def evidencia_aprobada(finding: dict) -> dict:
 
 
 def extender(run_path: Path, finding_id: str, huella: str, approved_by: str, motivo: str | None = None,
-             now: str | None = None) -> dict:
+             now: str | None = None, confirmo_grave: bool = False) -> dict:
     """Caso e, punto 3: el usuario extiende, en la misma conversación, una decisión vigente a un hallazgo de la
     ronda actual que coincide con ella solo por regla y ruta. La extensión vale ya en esta ronda (excepción
     acotada de approved_at < started_at; decisión 20261210-decision-por-huella-y-extracto-distinto)."""
@@ -107,14 +124,18 @@ def extender(run_path: Path, finding_id: str, huella: str, approved_by: str, mot
         raise ValueError(f"no hay una decisión vigente para {huella} en este run (debe ser anterior a la ronda).")
     if (original["rule_id"], original["path"]) != (finding["rule_id"], finding["evidence"][0]["path"]):
         raise ValueError(f"{finding_id} no coincide en regla y ruta con la decisión {huella}.")
+    profile = load_profile(run["profile"]["name"])
     if original["tipo"] == "limitacion":
-        why = limitation_rejection(finding, load_profile(run["profile"]["name"]))
+        why = limitation_rejection(finding, profile)
         if why:
             raise ValueError(f"{finding_id}: {why}.")
+    _exigir_confirmacion_grave(finding, original["tipo"], profile, confirmo_grave)
     entry = {"huella": finding_id, "rule_id": finding["rule_id"], "path": finding["evidence"][0]["path"],
              "tipo": original["tipo"], "motivo": str(motivo or original["motivo"]).strip(),
              "approved_by": str(approved_by).strip(), "approved_at": now or utc_now(), "run_id": run["run_id"],
-             "extiende": huella, **evidencia_aprobada(finding)}
+             "extiende": huella,
+             **({"confirmo_grave": True} if confirmo_grave and original["tipo"] == "falso_positivo" else {}),
+             **evidencia_aprobada(finding)}
     guardar(run_dir, _merge(cargar(run_dir), [entry]))
     return entry
 

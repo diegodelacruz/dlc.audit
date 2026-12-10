@@ -357,6 +357,32 @@ def _compliance_section(run: dict, catalog: dict, root: Path) -> str:
 SOSPECHA_GRAVE = ("critical", "high")
 
 
+def _grave_fp_section(run: dict, profile: dict, decisiones: list[dict] | None) -> str:
+    """Hallazgos de approval.always_block que el usuario aprobó como falso positivo: se muestran al inicio del
+    informe con regla, ruta, motivo, quién y cuándo (decisión 20261210-memoria-del-ciclo-y-aprobaciones)."""
+    from .bloqueo import always_blocks, decision_para, decisiones_validas
+    validas = decisiones_validas(decisiones or [], run.get("started_at"), run.get("run_id"))
+    def cell(value: object) -> str:
+        return str(value or "(sin registro)").replace("|", "\\|").replace("\n", " ")
+
+    rows = []
+    for f in _sorted_findings(run["findings"]):
+        if motivo_de(f, profile) != "falso_positivo" or not always_blocks(f, profile):
+            continue
+        d = decision_para(f, validas) or {}
+        ev = f["evidence"][0]
+        loc = f"{ev['path']}:{ev['line_start']}" if ev.get("line_start") else ev["path"]
+        rows.append(f"| `{f['id']}` | `{f['rule_id']}` | {SEV_ES[f['severity']]} | `{loc}` | {cell(d.get('motivo'))} | "
+                    f"{cell(d.get('approved_by'))} | {cell(d.get('approved_at'))} |")
+    if not rows:
+        return ""
+    head = ["## Hallazgos graves marcados como falso positivo por el usuario", "",
+            "Hallazgos de `approval.always_block` que no bloquean porque el usuario los aprobó como falso positivo "
+            "con confirmación explícita (`decide --confirmo-grave`). Revísalos antes de integrar.", "",
+            "| Id | Regla | Severidad | Ubicación | Motivo | Aprobado por | Fecha (UTC) |", "|---|---|---|---|---|---|---|"]
+    return "\n".join(head + rows) + "\n\n"
+
+
 def _suspicions_section(findings: list[dict]) -> str:
     """critical y high `unverified`: no bloquean (regla vigente), pero se destacan al inicio para que decida el
     usuario (decisión 20261210-bloqueo-calculado-y-dictamen)."""
@@ -407,7 +433,8 @@ def _grupos_md(grupos: dict[str, list[dict]]) -> str:
 
 
 def render_report(run: dict, out_dir: Path, index: list, baseline: dict | None = None, root: Path = ROOT,
-                  closure: dict | None = None, has_integrator_prompt: bool = False) -> Path:
+                  closure: dict | None = None, has_integrator_prompt: bool = False,
+                  decisiones: list[dict] | None = None) -> Path:
     out_dir = ensure_outside_repo(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     findings = run["findings"]
@@ -489,7 +516,7 @@ def render_report(run: dict, out_dir: Path, index: list, baseline: dict | None =
         auditor_version=run["auditor"]["version"], auditor_revision=run["auditor"]["revision"][:12],
         round=run.get("round", 1),
         baseline_note=f" (baseline `{run['baseline_run_id']}`)" if run.get("baseline_run_id") else "",
-        verdict=dictamen, verdict_detail=detail, suspicions_section=_suspicions_section(findings),
+        verdict=dictamen, verdict_detail=detail, suspicions_section=_grave_fp_section(run, profile, decisiones) + _suspicions_section(findings),
         closure_section=_closure_section(closure) if closure else "",
         compliance_section=_compliance_section(run, catalog, root),
         started_at=run["started_at"], finished_at=run.get("finished_at") or "-",

@@ -157,7 +157,8 @@ def clasificar(finding: dict, profile: dict, run: dict | None = None, decisiones
     def no(motivo: str) -> dict:
         return {"bloquea": False, "motivo": motivo}
 
-    if decision and decision.get("tipo") == "falso_positivo":
+    if decision and decision.get("tipo") == "falso_positivo" and (
+            decision.get("confirmo_grave") is True or not always_blocks(finding, profile)):
         return no("falso_positivo")
     if finding["severity"] not in cfg.get("block_on", ["critical", "high", "medium"]):
         return no("severidad")

@@ -133,6 +133,7 @@ python -m dlc_audit publish <hallazgos.json> --push
 python -m dlc_audit baseline <ruta-clon> --run-id <run_id>             # baseline y decisiones desde audit/<run_id>
 python -m dlc_audit decide <baseline.json> --finding <id> --tipo falso_positivo --motivo "<motivo>" --aprobado-por "<usuario>"
 python -m dlc_audit decide <hallazgos.json> --finding <id> --extiende <huella> --aprobado-por "<usuario>"   # misma ronda
+# Falso positivo sobre un hallazgo grave (critical o high verified): añade --confirmo-grave, solo con tu confirmación literal.
 python -m dlc_audit closure --baseline <baseline.json> --cierre <cierre.json> --repo <ruta-clon>
 python -m dlc_audit simulate <ruta-clon> --base main --branch <rama> --scan --baseline <baseline.json>
 # cierre del ciclo (dictamen APROBADO)

@@ -120,7 +120,8 @@ def cmd_render(args: argparse.Namespace) -> int:
     closure = load_json(Path(args.closure)) if args.closure else None
     index = render_prompts(run, out_dir)
     integrator = render_integrator_prompt(run, out_dir)
-    report = render_report(run, out_dir, index, baseline, closure=closure, has_integrator_prompt=integrator is not None)
+    report = render_report(run, out_dir, index, baseline, closure=closure, has_integrator_prompt=integrator is not None,
+                           decisiones=memoria.cargar(Path(args.run).parent))
     print(f"Informe: {report}")
     print(f"Prompts: {len(index)} en {out_dir / 'prompts'}")
     print(f"Prompt del integrador: {integrator or 'no aplica (sin hallazgos)'}")
@@ -406,11 +407,13 @@ def cmd_decide(args: argparse.Namespace) -> int:
     """P8: registra una decisión que el usuario aprobó en esta conversación, antes de la nueva ronda."""
     try:
         if args.extiende:
-            entry = memoria.extender(Path(args.baseline), args.finding, args.extiende, args.aprobado_por, args.motivo)
+            entry = memoria.extender(Path(args.baseline), args.finding, args.extiende, args.aprobado_por, args.motivo,
+                                     confirmo_grave=args.confirmo_grave)
         elif not args.tipo or not args.motivo:
             raise ValueError("indique --tipo y --motivo (o --extiende con la huella de una decisión vigente).")
         else:
-            entry = memoria.registrar(Path(args.baseline), args.finding, args.tipo, args.motivo, args.aprobado_por)
+            entry = memoria.registrar(Path(args.baseline), args.finding, args.tipo, args.motivo, args.aprobado_por,
+                                      confirmo_grave=args.confirmo_grave)
     except ValueError as exc:
         print(f"ERROR: {exc}")
         return 1
@@ -600,6 +603,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--motivo", help="Obligatorio salvo con --extiende (hereda el motivo).")
     p.add_argument("--extiende", help="Huella de una decisión vigente que se extiende a este hallazgo de la ronda "
                                       "actual (misma regla y ruta). Vale en esta ronda; solo con aprobación del usuario.")
+    p.add_argument("--confirmo-grave", action="store_true",
+                   help="Falso positivo sobre un hallazgo de approval.always_block. Solo con la confirmación literal "
+                        "del usuario en la conversación para ese hallazgo concreto.")
     p.add_argument("--aprobado-por", required=True, help="Quién aprobó (el usuario).")
     p.set_defaults(func=cmd_decide)
 

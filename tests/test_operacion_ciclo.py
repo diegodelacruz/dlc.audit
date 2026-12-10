@@ -11,10 +11,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from dlc_audit import memoria
 from dlc_audit.__main__ import main
 from dlc_audit.bloqueo import DEFAULT_ALWAYS_BLOCK, DEFAULT_NO_LIMITATION, asignar_bloqueo
 from dlc_audit.closure import check_closure
-from dlc_audit.common import load_profile
+from dlc_audit.common import load_profile, save_json
 from dlc_audit.gitops import fetch, open_cycles
 from dlc_audit.render import render_integrator_prompt, render_report
 from apoyo_ciclo import commit, git, hallazgo, remoto_con_rama, run_sintetico
@@ -86,6 +87,93 @@ class ConteoObservacionesTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             text = render_report(run, Path(tmp), []).read_text(encoding="utf-8")
         self.assertIn("No hay observaciones pendientes ni hallazgos bloqueantes.", text)
+
+
+class ConfirmacionGraveTests(unittest.TestCase):
+    """Un falso positivo sobre un hallazgo de always_block exige --confirmo-grave y se destaca en el informe
+    (decisión 20261210-memoria-del-ciclo-y-aprobaciones, punto 10)."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.base = Path(self._tmp.name)
+        self.profile = load_profile("default")
+        grave = hallazgo("TRN-001-aaaaaaaaaa", "config.py", severity="critical", rule_id="TRN-001",
+                         excerpt="TOKEN = (redactado)")
+        self.baseline_path = self.base / "baseline" / "hallazgos.json"
+        save_json(self.baseline_path, run_sintetico([grave], started_at="2026-12-09T10:00:00Z",
+                                                    rule_versions={"TRN-001": "1.0.0"}))
+
+    def ronda2(self) -> dict:
+        f = hallazgo("TRN-001-aaaaaaaaaa", "config.py", severity="critical", rule_id="TRN-001",
+                     excerpt="TOKEN = (redactado)")
+        run = run_sintetico([f], round_no=2, rule_versions={"TRN-001": "1.0.0"})
+        run["executive_summary"], run["limitations"] = "r", ["l"]
+        asignar_bloqueo(run, self.profile, memoria.cargar(self.baseline_path.parent))
+        return run
+
+    def test_false_positive_on_always_block_requires_explicit_flag(self):
+        with self.assertRaises(ValueError) as ctx:
+            memoria.registrar(self.baseline_path, "TRN-001-aaaaaaaaaa", "falso_positivo", "token de ejemplo",
+                              "usuario", now="2026-12-10T09:00:00Z")
+        self.assertIn("--confirmo-grave", str(ctx.exception))
+        self.assertIn("Pregúnteselo explícitamente", str(ctx.exception))
+        self.assertEqual(memoria.cargar(self.baseline_path.parent), [])
+
+    def test_cli_decide_without_flag_fails_and_with_flag_records(self):
+        buf = io.StringIO()
+        args = ["decide", str(self.baseline_path), "--finding", "TRN-001-aaaaaaaaaa", "--tipo", "falso_positivo",
+                "--motivo", "token de ejemplo", "--aprobado-por", "usuario"]
+        with contextlib.redirect_stdout(buf):
+            self.assertEqual(main(args), 1)
+            self.assertEqual(main([*args, "--confirmo-grave"]), 0)
+        self.assertIn("ERROR: TRN-001-aaaaaaaaaa es un hallazgo grave", buf.getvalue())
+        self.assertTrue(memoria.cargar(self.baseline_path.parent)[0]["confirmo_grave"])
+
+    def test_confirmed_false_positive_does_not_block_and_is_shown_first(self):
+        memoria.registrar(self.baseline_path, "TRN-001-aaaaaaaaaa", "falso_positivo", "token | de ejemplo",
+                          "usuario-ficticio", now="2026-12-10T09:00:00Z", confirmo_grave=True)
+        run = self.ronda2()
+        self.assertEqual(run["findings"][0]["bloqueo"], {"bloquea": False, "motivo": "falso_positivo"})
+        with tempfile.TemporaryDirectory() as tmp:
+            text = render_report(run, Path(tmp), [], decisiones=memoria.cargar(self.baseline_path.parent)
+                                 ).read_text(encoding="utf-8")
+        head = "## Hallazgos graves marcados como falso positivo por el usuario"
+        self.assertIn(head, text)
+        section = text.split(head)[1].split("\n## ")[0]
+        for dato in ("`TRN-001`", "`config.py:1`", "token \\| de ejemplo", "usuario-ficticio", "2026-12-10T09:00:00Z"):
+            self.assertIn(dato, section)
+        self.assertLess(text.index(head), text.index("## Resumen ejecutivo"))
+
+    def test_hand_written_decision_without_confirmation_still_blocks(self):
+        entry = {"huella": "TRN-001-aaaaaaaaaa", "rule_id": "TRN-001", "path": "config.py", "tipo": "falso_positivo",
+                 "motivo": "m", "approved_by": "agente", "approved_at": "2026-12-10T09:00:00Z", "run_id": "x"}
+        memoria.guardar(self.baseline_path.parent, [entry])
+        run = self.ronda2()
+        self.assertEqual(run["findings"][0]["bloqueo"], {"bloquea": True, "motivo": None})
+        with tempfile.TemporaryDirectory() as tmp:
+            text = render_report(run, Path(tmp), [], decisiones=[entry]).read_text(encoding="utf-8")
+        self.assertNotIn("marcados como falso positivo", text)
+
+    def test_extension_of_a_serious_false_positive_also_requires_the_flag(self):
+        memoria.registrar(self.baseline_path, "TRN-001-aaaaaaaaaa", "falso_positivo", "m", "usuario",
+                          now="2026-12-10T09:00:00Z", confirmo_grave=True)
+        run_dir = self.base / "r2"
+        otro = hallazgo("TRN-001-bbbbbbbbbb", "config.py", severity="critical", rule_id="TRN-001",
+                        excerpt="OTRO = (redactado)", line=2)
+        save_json(run_dir / "hallazgos.json", run_sintetico([otro], round_no=2, rule_versions={"TRN-001": "1.0.0"}))
+        memoria.heredar(self.baseline_path, run_dir)
+        with self.assertRaises(ValueError):
+            memoria.extender(run_dir / "hallazgos.json", "TRN-001-bbbbbbbbbb", "TRN-001-aaaaaaaaaa", "usuario")
+        entry = memoria.extender(run_dir / "hallazgos.json", "TRN-001-bbbbbbbbbb", "TRN-001-aaaaaaaaaa", "usuario",
+                                 confirmo_grave=True)
+        self.assertTrue(entry["confirmo_grave"])
+
+    def test_medium_false_positive_needs_no_flag(self):
+        f = hallazgo("PYT-002-cccccccccc", "a.py")
+        path = self.base / "b2" / "hallazgos.json"
+        save_json(path, run_sintetico([f], started_at="2026-12-09T10:00:00Z"))
+        self.assertNotIn("confirmo_grave", memoria.registrar(path, "PYT-002-cccccccccc", "falso_positivo", "m", "u"))
 
 
 class PropuestaIntegradorTests(unittest.TestCase):

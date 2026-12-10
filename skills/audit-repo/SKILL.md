@@ -111,6 +111,7 @@ Con `--scan` se genera el run del árbol combinado `main + <rama>`, que sustituy
 
 ## Reporte al usuario (formato fijo y breve)
 
+0. **Nunca uses `--confirmo-grave`** (en `decide`) sin la confirmación literal del usuario en la conversación para ese hallazgo concreto: un falso positivo sobre un hallazgo grave silencia un bloqueo. Si el informe tiene la sección **Hallazgos graves marcados como falso positivo por el usuario**, menciónala antes que nada.
 1. Si el informe tiene la sección **Sospechas graves sin verificar: decide el usuario**, menciónala **primero**: son hallazgos `critical` o `high` `unverified` que no bloquean, y el usuario decide qué hacer con ellos.
 2. Dictamen, revisión auditada y el desglose del informe: bloqueantes, observaciones pendientes, resueltas por decisión, heredadas e informativas (no las sumes como "observaciones"). Después, los 3 hallazgos más relevantes. Marca los **[Inferencial]** y **[No verificado]**.
 3. Rama publicada: `audit/<run_id>`.

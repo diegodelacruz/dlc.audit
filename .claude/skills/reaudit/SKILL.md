@@ -43,6 +43,8 @@ Entrada: el prompt de cierre que el usuario pega en el mensaje, con la URL, la r
    python -m dlc_audit decide <baseline.json> --finding <id> --tipo falso_positivo|limitacion --motivo "<motivo>" --aprobado-por "<usuario>"
    ```
 
+   **Hallazgos graves.** Si `decide` falla con `es un hallazgo grave ... exige --confirmo-grave`, el hallazgo es de `approval.always_block` (por ejemplo, un `critical` o un secreto). No repitas con `--confirmo-grave` por tu cuenta: pregunta al usuario, citando el id, la regla y la ruta, si confirma que ese hallazgo concreto es un falso positivo. Solo con su confirmación literal en la conversación para ese hallazgo, repite `decide` con `--confirmo-grave`. Lo mismo vale para `decide --extiende`. Esos casos aparecen al inicio del informe ("Hallazgos graves marcados como falso positivo por el usuario"); menciónalos en el reporte.
+
    Hazlo **antes** del paso 5: una decisión solo vale para rondas que empiezan después de registrarla. `decide` rechaza limitaciones sobre `critical`, `high` o reglas de `approval.no_limitation_rules`; si falla, informa el motivo al usuario. Una `limitation` con `approved_by` escrita por el integrador solo produce un aviso: no cuenta.
 5. **Nueva auditoría completa** sobre la nueva revisión, enlazada al baseline. Si la rama no es `main` (o el baseline tiene `integration`), repite la simulación con la misma base:
 
@@ -104,7 +106,7 @@ El informe incluye dictamen, comparación y verificación del cierre, y entregas
 
 ## Reporte al usuario (formato fijo y breve)
 
-1. Si el informe tiene la sección **Sospechas graves sin verificar: decide el usuario**, menciónala primero. Después, si hay deriva o declaraciones contradichas, dilo.
+1. Si el informe tiene la sección **Hallazgos graves marcados como falso positivo por el usuario** o **Sospechas graves sin verificar: decide el usuario**, menciónalas primero. Después, si hay deriva o declaraciones contradichas, dilo.
 2. Dictamen de la ronda, conteo de resueltos, persistentes, nuevos, heredados y contradichos, y el desglose del informe: bloqueantes, observaciones pendientes, resueltas por decisión (falsos positivos y limitaciones aprobados), heredadas e informativas. Solo las pendientes son "observaciones".
 3. Si el dictamen es `NO APROBADO` o `APROBADO CON OBSERVACIONES` con observaciones por corregir: el informe, y la línea `Si quieres el nuevo prompt para el integrador, pídemelo.` Solo si el usuario lo solicita, el contenido **completo y sin modificar** de `prompt-integrador.md` en un bloque de **seis** acentos graves, con la línea `Pega esto en el integrador. Conversación: NUEVA` (el valor que indica el propio prompt). Recuerda que el siguiente cierre se pega en una conversación nueva de dlc.audit.
 4. Si es `APROBADO`: ramas eliminadas, la pregunta del merge y el aviso de que el informe final no se guarda: solo queda en la conversación.
