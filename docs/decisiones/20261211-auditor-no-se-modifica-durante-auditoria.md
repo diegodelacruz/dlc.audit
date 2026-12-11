@@ -22,3 +22,7 @@ Separar el rol de auditor del de desarrollador de la herramienta: un cambio al a
 ## Límites [Inferencial]
 
 La regla es de procedimiento: el código no impide que una conversación edite dlc.audit. La señal técnica existente es el `AVISO` que emite una ronda cuando la versión del auditor cambió durante el ciclo.
+
+## Mejora futura (no implementada)
+
+Bloqueo técnico de la regla 13: que `scan` rechace ejecutarse si el commit de dlc.audit no está en la rama acordada para auditar (rama parametrizada en el perfil). El responsable del proyecto decidió el 2026-12-11 no implementarlo por ahora. Se retoma solo si el caso se repite, es decir, si una conversación de auditoría vuelve a modificar dlc.audit.

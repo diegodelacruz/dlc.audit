@@ -139,28 +139,28 @@ Criterio de éxito: dictamen `APROBADO` o `APROBADO CON OBSERVACIONES` en **2 ro
 
 ### Resultado de la ejecución del 2026-12-11
 
-Datos reportados por el responsable del proyecto tras ejecutar la prueba en conversaciones nuevas. Lo que no reportó figura como "no reportado"; no se infiere.
+Datos reportados por el responsable del proyecto tras ejecutar la prueba en conversaciones nuevas. La ronda 1 tuvo dos pasadas: la primera, sin publicar, con dlc.audit en `fe0ae7e`; la segunda, publicada, con dlc.audit en `cc7a679`. La ronda 2 se ejecutó por error con dlc.audit en `fe0ae7e`.
 
-| Métrica | Ronda 1 | Ronda 2 |
-|---|---|---|
-| Dictamen | `NO APROBADO` | `APROBADO CON OBSERVACIONES` |
-| Bloqueantes | no reportado (al menos 1, por el dictamen) | 0 |
-| Nuevos del diff | n/a | 0 |
-| Nuevos fuera del diff | n/a | 0 |
-| Heredados | no reportado | 25 en la tabla del informe; la limitación decía 23 (defecto de conteo, ver abajo) |
-| Hallazgos heredados con motivo `severidad` en lugar de `heredado` | n/a (corregido en la conversación, ver abajo) | 9 |
-| Prompts de cambio sobre deuda de `main` | no reportado | 5 |
-| Falso positivo: mismo extracto / otro extracto cubierto / otro extracto no cubierto / no citado | n/a | mismo extracto |
-| Limitación aceptada aplicada | n/a | sí, por el mismo extracto |
-| "Posible decisión no aplicada" (sí/no y respuesta) | n/a | no |
-| Borrado de ramas `audit/*` (`cleanup --delete`) | n/a | falló con HTTP 403 (`publish` sí había escrito en la misma sesión) |
-| Rondas hasta el dictamen final | | 2 |
+| Métrica | Ronda 1, primera pasada (`fe0ae7e`, no publicada) | Ronda 1, segunda pasada (`cc7a679`) | Ronda 2 (`fe0ae7e` por error) |
+|---|---|---|---|
+| Dictamen | no publicado | `NO APROBADO` | `APROBADO CON OBSERVACIONES` |
+| Bloqueantes | n/a | 3: `PYT-002` en `src/servicio.py`, `TRN-005` en `src/config.py`, `PYT-006` en `src/carga.py` | 0 |
+| Nuevos del diff | n/a | n/a | 0 |
+| Nuevos fuera del diff | n/a | n/a | 0 |
+| Heredados | 9 hallazgos de `main` entraron al checklist y al prompt del integrador | 25 en la tabla del informe; la limitación decía 23 (defecto de conteo) | 25 = 16 con motivo `heredado` + 9 con motivo `severidad` (deuda de `main` mal clasificada) |
+| Prompts de cambio | incluían deuda de `main` | 3 (`01-carga`, `02-configuracion`, `03-excepciones-py`), ninguno sobre deuda de `main` | 5 sobre deuda de `main` |
+| Falso positivo: mismo extracto / otro extracto cubierto / otro extracto no cubierto / no citado | n/a | n/a | mismo extracto |
+| Limitación aceptada aplicada | n/a | n/a | sí, por el mismo extracto |
+| "Posible decisión no aplicada" (sí/no y respuesta) | n/a | n/a | no |
+| Avisos | | | `AVISO` de cambio de revisión del auditor `cc7a67978ad4` -> `fe0ae7ea9a16` |
+| Borrado de ramas `audit/*` (`cleanup --delete`) | n/a | n/a | falló con HTTP 403 (`publish` sí había escrito en la misma sesión) |
+| Rondas hasta el dictamen final | | | 2 |
 
 Resultado frente al criterio de éxito: **cumple** la convergencia (2 rondas, sin bloqueantes fuera de la rama y sin volver al integrador por una decisión ya tomada). Defectos que encontró la prueba:
 
-1. **Heredados clasificados por severidad.** Los hallazgos de `main` con severidad `low` o certeza `unverified` recibían el motivo `severidad` o `no_verificado` y entraban en el prompt del integrador. Lo detectó la conversación del auditor en la ronda 1 y lo corrigió allí mismo; la ronda 2 se ejecutó sin esa corrección (9 hallazgos con `severidad` y 5 prompts sobre deuda de `main`). Corregido en dlc.audit con la decisión `decisiones/20261210-heredado-antes-que-severidad.md`; el caso queda cubierto por `tests/test_e2e_ciclo.py` (`test_heredados_low_y_unverified_no_llegan_al_integrador`).
-2. **El auditor modificó dlc.audit durante la auditoría.** Origen de que la ronda 2 usara otra versión. Desde ahora está prohibido: regla 13 de `AGENTS.md`, decisión `decisiones/20261211-auditor-no-se-modifica-durante-auditoria.md`.
-3. **Conteo de heredados en la limitación.** La limitación se calculaba antes de añadir los hallazgos de juicio de `main` (23 frente a 25). Ahora `validate --assign-ids` la recalcula con todos los hallazgos.
+1. **Heredados clasificados por severidad.** Los hallazgos de `main` con severidad `low` o certeza `unverified` recibían el motivo `severidad` o `no_verificado` y entraban en el checklist y en el prompt del integrador (primera pasada de la ronda 1). La conversación del auditor lo corrigió allí mismo (`cc7a679`) y repitió la ronda 1; la ronda 2 se ejecutó sin esa corrección (9 hallazgos con `severidad` y 5 prompts sobre deuda de `main`), y el `AVISO` de cambio de revisión lo señaló. Corregido en dlc.audit con la decisión `decisiones/20261210-heredado-antes-que-severidad.md`; cubierto por `tests/test_bloqueo.py` y `tests/test_e2e_ciclo.py` (`test_heredados_low_y_unverified_no_llegan_al_integrador`).
+2. **El auditor modificó dlc.audit durante la auditoría.** Origen de que las rondas usaran versiones distintas. Desde ahora está prohibido: regla 13 de `AGENTS.md`, decisión `decisiones/20261211-auditor-no-se-modifica-durante-auditoria.md`.
+3. **Conteo de heredados en la limitación** (segunda pasada de la ronda 1). La limitación se calculaba antes de añadir los hallazgos de juicio de `main` (23 frente a 25). Ahora `validate --assign-ids` la recalcula con todos los hallazgos; cubierto por `tests/test_e2e_ciclo.py`.
 4. **403 al borrar ramas.** Procedimiento de cierre con borrado manual: ver "Fallos esperables" y la decisión `decisiones/20261211-cierre-con-borrado-manual-de-ramas.md`.
 
 ### Limpieza
