@@ -7,6 +7,14 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 ### Corregido
 
 - **`heredado` antes que `severidad`.** Los hallazgos de la base con severidad `low` o certeza `unverified` se clasificaban como `severidad` o `no_verificado` y entraban en el checklist y en el prompt del integrador como si fueran de la rama. Ahora `heredado` se evalúa justo después de `falso_positivo`. Decisión `docs/decisiones/20261210-heredado-antes-que-severidad.md`; prueba `tests/test_bloqueo.py`.
+- **Conteo de heredados en la limitación.** La limitación "N hallazgo(s) heredado(s)" se calculaba en `simulate` antes de añadir los hallazgos de juicio de `main`, y no coincidía con la tabla del informe (23 frente a 25 en la prueba manual). Ahora `validate --assign-ids` la recalcula con todos los hallazgos (`validate.limitacion_heredados`).
+- Prueba E2E con un heredado `low` y otro `unverified`: quedan como `heredado`, no generan prompts de cambio ni aparecen en el prompt del integrador (`tests/test_e2e_ciclo.py`).
+
+### Añadido (2026-12-11)
+
+- **Regla 13 de `AGENTS.md` (1.14): el auditor no modifica dlc.audit durante una auditoría.** Un defecto del propio auditor se reporta, el ciclo se detiene y se corrige en una conversación de desarrollo aparte. Skills `audit-repo` y `reaudit` actualizadas. Decisión `docs/decisiones/20261211-auditor-no-se-modifica-durante-auditoria.md`.
+- **Cierre con borrado manual de ramas.** Si `cleanup --delete` falla (por ejemplo, HTTP 403), el ciclo se cierra igual: el auditor lista las ramas exactas, el usuario las borra y `purge` se ejecuta solo tras su confirmación. Decisión `docs/decisiones/20261211-cierre-con-borrado-manual-de-ramas.md`.
+- Resultado de la prueba manual del ciclo con rama en `docs/prueba-extremo-a-extremo.md`. `docs/protocolo.md` y `docs/contrato-salida.md` reflejan el orden de motivos con `heredado` después de `falso_positivo`.
 
 ### Cambiado (ciclo auditor-integrador, 2026-12-10)
 

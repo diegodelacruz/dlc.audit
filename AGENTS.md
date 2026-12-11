@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Reglas para agentes que modifiquen u operen este repositorio. Versión 1.13.
+Reglas para agentes que modifiquen u operen este repositorio. Versión 1.14.
 
 ## 1. Propósito
 
@@ -27,6 +27,7 @@ Reglas para agentes que modifiquen u operen este repositorio. Versión 1.13.
 10. **Los prompts salen de `render`**, no se redactan a mano. Se entregan completos y sin modificar, con su indicación `CONVERSACIÓN: MISMA|NUEVA` (el perfil `default` indica `NUEVA` para ambos roles). Un prompt que el usuario copia y pega es **inmutable**: no contiene marcadores `<...>` ni datos que el usuario deba completar. Si falta un dato, el auditor lo pregunta antes de generarlo, y `render` y `revision` fallan en lugar de entregar un hueco. Solo la plantilla de cierre del prompt del integrador tiene huecos, y los rellena el integrador, no el usuario.
 11. **Solo validación estructural, de estándares y de seguridad estática.** No se evalúa si el repositorio funciona: no se ejecuta su código ni sus pruebas, y no se conecta a servidores, bases de datos ni APIs. Un hallazgo solo se registra si se ve en el código, nunca porque no se pudo probar. El tamaño de un archivo no es un hallazgo por sí mismo. ~~Si `publish --push` no puede escribir en el repositorio auditado, se entrega `informe.md` como archivo descargable, y `prompt-integrador.md` también cuando el usuario lo pide (decisión `20261203-validacion-estructural-checklist-y-entrega-md.md`).~~ **Reemplazado el 2026-12-10** por `20261210-rama-de-auditoria-obligatoria.md`: en modo remoto la rama `audit/<run_id>` es obligatoria. Si `publish --push` no puede escribir, se detiene con error y el auditor pide al usuario permiso de escritura; no hay entrega ni reauditoría sin rama.
 12. **Exclusión mutua.** Mientras una rama está en auditoría, nadie la modifica; mientras el integrador trabaja en una rama, esa rama no se audita. El cierre declara la punta exacta (`head_revision`) y `closure` la compara con la punta actual de la rama en el remoto: si cambió, el cierre se rechaza. Solo se audita lo commiteado y presente en el remoto: `scan` se detiene sin hallazgos si hay cambios sin commit, si no hay remoto o si el commit no está en una rama remota. Antes de auditar una rama que va a `main`, se comprueba con `simulate` que no está atrasada y que se integra sin conflictos; la aprobación vale mientras el resultado de `main + rama` no cambie.
+13. **El auditor no modifica dlc.audit durante una auditoría.** En una conversación de auditoría (`audit-repo` o `reaudit`) no se edita, no se commitea ni se publica nada de este repositorio: ni código, ni reglas, ni perfiles, ni skills, ni documentación. Si el auditor encuentra un defecto del propio auditor (clasificación, conteo, informe o prompts incorrectos), lo reporta al usuario con la evidencia, **detiene el ciclo** sin publicar ni entregar el resultado afectado y le pide que se corrija en una conversación de desarrollo aparte. El ciclo se reanuda en una conversación nueva con dlc.audit ya corregido (decisión `20261211-auditor-no-se-modifica-durante-auditoria.md`).
 
 ## 3. Reglas de desarrollo de este repositorio
 
@@ -64,12 +65,14 @@ Cierre del ciclo (dictamen `APROBADO`, skill `reaudit`):
 2. **Preguntar al usuario** si genera el prompt de merge. Solo con respuesta afirmativa: `merge-prompt`.
 3. `purge <repo>`: elimina los archivos de trabajo (informes, prompts, clones). Es siempre el último paso, después de la respuesta del usuario.
 
+Si `cleanup --delete` falla (por ejemplo, HTTP 403), el ciclo se cierra igual: el auditor lista las ramas exactas para que el usuario las borre a mano y ejecuta `purge` solo cuando el usuario confirma el borrado, porque `cleanup` necesita el `hallazgos.json` final (decisión `20261211-cierre-con-borrado-manual-de-ramas.md`).
+
 ## 5. Definition of Done de una ronda
 
 - `validate --final` sin errores y ninguna regla aplicable en `pending`.
 - `executive_summary` y `limitations` completos.
 - Informe entregado y (si hay hallazgos) rama `audit/<run_id>` publicada. El prompt del integrador se genera siempre con `render`, pero se entrega solo si el usuario lo pide.
-- Al aprobar: ramas del ciclo eliminadas, pregunta del merge formulada y archivos de trabajo purgados. No queda ningún informe en este repositorio.
+- Al aprobar: ramas del ciclo eliminadas (o, si `cleanup --delete` falla, listadas al usuario y su borrado manual confirmado), pregunta del merge formulada y archivos de trabajo purgados. No queda ningún informe en este repositorio.
 - Dictamen explícito en el informe y en el reporte al usuario.
 
 ## Code Review Rules

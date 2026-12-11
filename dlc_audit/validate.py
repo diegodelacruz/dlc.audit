@@ -1,6 +1,7 @@
 """Validación del run: estructura, catálogo y evidencia contra el archivo real."""
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from .common import (
@@ -130,6 +131,23 @@ def _assign_origin(run: dict) -> None:
     for f in run["findings"]:
         if f.get("evidence"):
             f["origen"] = "rama" if any(e.get("path") in ramas for e in f["evidence"]) else "base"
+    limitacion_heredados(run)
+
+
+HEREDADOS_RE = re.compile(r"^\d+ hallazgo\(s\) heredado\(s\) de '")
+
+
+def limitacion_heredados(run: dict) -> None:
+    """Mantiene una sola limitación con el número ACTUAL de hallazgos heredados (de scan y de juicio). Se
+    recalcula cada vez que se asigna el origen, para que coincida con la tabla del informe."""
+    integ = run.get("integration") or {}
+    run["limitations"] = [l for l in run.get("limitations", []) if not HEREDADOS_RE.match(str(l))]
+    n = sum(1 for f in run["findings"] if f.get("origen") == "base")
+    if n:
+        run["limitations"].append(
+            f"{n} hallazgo(s) heredado(s) de '{integ.get('base', 'main')}' en archivos que "
+            f"'{integ.get('branch', '?')}' no modifica: son informativos, no bloquean la rama y no se incluyen en "
+            "los prompts de corrección.")
 
 
 def validate_run(run: dict, target: Path | None = None, final: bool = False,

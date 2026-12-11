@@ -18,7 +18,7 @@ from .gitops import GitError, _run, cleanup, default_branch, fetch, publish, sim
 from .render import render_integrator_prompt, render_merge_prompt, render_prompts, render_report, render_revision_prompt
 from .scan import run_scan
 from .skills import check_portability, check_sync, package_zip, sync as sync_skills
-from .validate import validate_run
+from .validate import limitacion_heredados, validate_run
 
 
 def auditor_errors(root: Path = ROOT) -> list[str]:
@@ -227,11 +227,7 @@ def _integration_run(run: dict, res: dict, source: str, base: str, branch: str,
     ramas = set(res.get("branch_files", []))
     for f in run["findings"]:
         f["origen"] = "rama" if any(e["path"] in ramas for e in f["evidence"]) else "base"
-    heredados = sum(1 for f in run["findings"] if f["origen"] == "base")
-    if heredados:
-        run["limitations"].append(
-            f"{heredados} hallazgo(s) heredado(s) de '{base}' en archivos que '{branch}' no modifica: "
-            "son informativos, no bloquean la rama y no se incluyen en los prompts de corrección.")
+    limitacion_heredados(run)  # se recalcula en validate --assign-ids, con los hallazgos de juicio
     if res["behind"]:
         run["limitations"].append(
             f"'{branch}' está atrasada {res['behind']} commit(s) respecto a '{base}': resultado informativo. "

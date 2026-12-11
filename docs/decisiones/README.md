@@ -48,6 +48,8 @@ Una decisión de diseño por archivo, con nombre `AAAAMMDD-slug.md`, un `Estado:
 | [20261210-cierre-con-limitaciones-sin-cero-nuevos.md](20261210-cierre-con-limitaciones-sin-cero-nuevos.md) | Cierre con limitaciones sin exigir cero hallazgos nuevos | aceptada | 2026-12-10 |
 | [20261210-decision-por-huella-y-extracto-distinto.md](20261210-decision-por-huella-y-extracto-distinto.md) | Decisión aprobada y hallazgo citado con otro extracto (caso e del E2E) | aceptada | 2026-12-10 |
 | [20261210-limpieza-de-ciclos-abandonados.md](20261210-limpieza-de-ciclos-abandonados.md) | Limpieza de ramas de ciclos abandonados de la misma rama (`cleanup --abandoned`) | aceptada | 2026-12-10 |
+| [20261211-auditor-no-se-modifica-durante-auditoria.md](20261211-auditor-no-se-modifica-durante-auditoria.md) | El auditor no modifica dlc.audit durante una auditoría (regla 13) | aceptada | 2026-12-11 |
+| [20261211-cierre-con-borrado-manual-de-ramas.md](20261211-cierre-con-borrado-manual-de-ramas.md) | Cierre del ciclo cuando falla el borrado de ramas | aceptada | 2026-12-11 |
 
 ## No portada
 

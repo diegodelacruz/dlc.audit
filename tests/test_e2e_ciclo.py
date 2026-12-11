@@ -96,16 +96,17 @@ class CicloExtremoAExtremoTests(unittest.TestCase):
         self.cli("validate", run_path, "--assign-ids")
         self.cli("validate", run_path, "--final")
 
-    def ronda1(self, fp: dict = FP) -> dict:
+    def ronda1(self, fp: dict = FP, extra: list[dict] | None = None) -> dict:
         out = self.cli("fetch", str(self.bare), "--ref", "A")
         clone = self.campo(out, "Ruta")
         out = self.cli("simulate", clone, "--base", "main", "--branch", "A", "--scan")
         run_path = self.campo(out, "archivo")
         self.arbol1 = Path(self.campo(out, r"Árbol combinado \(lo auditado; se elimina con purge\)"))
-        self.evaluar(run_path, [fp, LIM])
+        self.evaluar(run_path, [fp, LIM, *(extra or [])])
         self.cli("render", run_path)
         self.cli("publish", run_path, "--push")
-        self.prompt1 = (Path(run_path).parent / "prompt-integrador.md").read_text(encoding="utf-8")
+        self.dir1 = Path(run_path).parent
+        self.prompt1 = (self.dir1 / "prompt-integrador.md").read_text(encoding="utf-8")
         return load_json(Path(run_path))
 
     def integrador(self, r1: dict) -> dict:
@@ -215,6 +216,27 @@ class CicloExtremoAExtremoTests(unittest.TestCase):
         self.assertNotIn("refs/heads/audit/", remoto)
         restos = [p for p in self.wd.rglob("*") if p.is_file()]
         self.assertEqual(restos, [], "purge debe eliminar todos los archivos de trabajo del repositorio")
+
+    # ------------------------------------------------------------ heredados de baja severidad o no verificados
+    def test_heredados_low_y_unverified_no_llegan_al_integrador(self):
+        """Prueba manual (2026-12-10): hallazgos de main con severidad low o certeza unverified se clasificaban
+        por severidad y generaban prompts de cambio sobre deuda de main (decisión
+        20261210-heredado-antes-que-severidad). Además, la limitación de heredados debe coincidir con la tabla."""
+        bajo = agente("PYT-008", "legado.py", 1, "def viejo():", severity="low", version="1.1.0")
+        sospecha = agente("TRN-005", "legado.py", 3, "        return 1", confidence="unverified")
+        r1 = self.ronda1(extra=[bajo, sospecha])
+        for rule in ("PYT-008", "TRN-005"):
+            self.assertEqual(self.por_ruta(r1, "legado.py", rule)["bloqueo"], {"bloquea": False, "motivo": "heredado"})
+        self.assertNotIn("legado.py", self.prompt1)
+        for prompt in (self.dir1 / "prompts").glob("*.md"):
+            self.assertNotIn("legado.py", prompt.read_text(encoding="utf-8"), prompt.name)
+        heredados = [f for f in r1["findings"] if f["bloqueo"]["motivo"] == "heredado"]
+        self.assertEqual(len(heredados), 4)  # PYT-002 y TRN-002 de scan, más los dos de juicio
+        limit = [l for l in r1["limitations"] if "heredado(s) de 'main'" in l]
+        self.assertEqual(len(limit), 1)
+        self.assertTrue(limit[0].startswith("4 hallazgo(s) heredado(s)"), limit[0])
+        informe = (self.dir1 / "informe.md").read_text(encoding="utf-8")
+        self.assertIn("| Heredadas de la base | 4 |", informe)
 
     # ------------------------------------------------------------ e
     def test_e_otro_extracto_en_una_linea_aprobada_no_bloquea(self):

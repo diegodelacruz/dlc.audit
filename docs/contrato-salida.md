@@ -71,7 +71,7 @@ En `--final` no puede quedar ninguna regla en `pending`.
 | `detected_by` | enum | `scan` o `agent` |
 | `origen` | enum | Solo en simulaciones de integración, para **todos** los hallazgos (también los de juicio; lo asigna `validate --assign-ids`): `rama` (archivo que modifica la rama) o `base` (heredado de la base; informativo, no bloquea ni se corrige en la rama) |
 | `occurrences` | lista | Opcional: `[{line, key}]`, todas las líneas del archivo de la primera evidencia donde ocurre el mismo problema. `key` = sha1 de la línea normalizada (10 caracteres), `null` si la evidencia está redactada; `validate --assign-ids` la calcula y `validate` la comprueba. El hallazgo persiste mientras quede alguna `key` |
-| `bloqueo` | objeto | Calculado por el código, nunca a mano: `{bloquea, motivo}`. `motivo` (si no bloquea): `falso_positivo`, `severidad`, `no_verificado`, `heredado`, `limitacion_aceptada`, `regla_cambiada`, `fuera_del_diff`, `max_rondas`. Dictamen, informe y prompts usan solo este campo (decisión `decisiones/20261210-bloqueo-calculado-y-dictamen.md`) |
+| `bloqueo` | objeto | Calculado por el código, nunca a mano: `{bloquea, motivo}`. `motivo` (si no bloquea): `falso_positivo`, `heredado`, `severidad`, `no_verificado`, `limitacion_aceptada`, `regla_cambiada`, `fuera_del_diff`, `max_rondas`. Dictamen, informe y prompts usan solo este campo (decisión `decisiones/20261210-bloqueo-calculado-y-dictamen.md`) |
 | `status` | enum | `open` en Fase 1 |
 
 ### `evidence[]`

@@ -98,9 +98,9 @@ Un ciclo puede cerrarse con hallazgos remanentes solo si se cumplen **todos**:
 
 Con dictamen `APROBADO`:
 
-1. **Limpieza (automática):** el auditor elimina del remoto las ramas `audit/*` del ciclo. No guarda ningún registro. Las ramas se identifican siguiendo `baseline_run_id` desde el run final; no se borra ninguna otra. Antes de borrar cada una se comprueba que contiene únicamente `.audit/<run_id>/`; si alguien le añadió código, se rechaza y se informa.
+1. **Limpieza (automática):** el auditor elimina del remoto las ramas `audit/*` del ciclo. No guarda ningún registro. Las ramas se identifican siguiendo `baseline_run_id` desde el run final; no se borra ninguna otra. Antes de borrar cada una se comprueba que contiene únicamente `.audit/<run_id>/`; si alguien le añadió código, se rechaza y se informa. **Si el borrado falla** (por ejemplo, HTTP 403), el ciclo se cierra igual: el auditor lista las ramas exactas para que el usuario las borre a mano (decisión `decisiones/20261211-cierre-con-borrado-manual-de-ramas.md`).
 2. **Pregunta al usuario:** ¿genera el prompt de merge a la rama principal?
-3. **Purga:** al final, `purge` elimina de este equipo los archivos de trabajo (informes, prompts, clones). Es el último paso y solo se ejecuta después de la respuesta del usuario, para poder mostrar el informe final en la conversación si lo pide.
+3. **Purga:** al final, `purge` elimina de este equipo los archivos de trabajo (informes, prompts, clones). Es el último paso y solo se ejecuta después de la respuesta del usuario, para poder mostrar el informe final en la conversación si lo pide. Si el borrado falló, `purge` espera además a que el usuario confirme que borró las ramas: `cleanup` necesita el `hallazgos.json` final para comprobarlo, y `purge` lo elimina.
 4. **Prompt C (merge), solo si se acepta:** lo ejecuta el integrador. Se detiene si la rama tiene commits posteriores a la auditoría o si la rama principal avanzó (el resultado del merge no habría sido auditado), no fuerza el push, y retira worktrees y ramas locales de la auditoría.
 
 Con `APROBADO CON OBSERVACIONES` se pregunta antes: cerrar aceptándolas u otra ronda. Con `NO APROBADO` no se borra nada.
@@ -177,9 +177,9 @@ Motivos por los que un hallazgo **no** bloquea, en orden de evaluación:
 | Motivo | Significado |
 |---|---|
 | `falso_positivo` | El usuario lo aprobó como falso positivo (`decide`) |
+| `heredado` | Ya estaba en la base (`main`); es deuda previa, no de la rama. Se evalúa antes que `severidad` y `no_verificado` (decisión `20261210-heredado-antes-que-severidad.md`) |
 | `severidad` | Su severidad no está en `approval.block_on` |
 | `no_verificado` | Certeza `unverified` con `approval.unverified_blocks: false` (no bloquea ni siquiera si es `critical`) |
-| `heredado` | Ya estaba en la base (`main`); es deuda previa, no de la rama |
 | `limitacion_aceptada` | El usuario aceptó la limitación (`decide`) |
 | `regla_cambiada` | La versión de su regla cambió durante el ciclo (`AVISO`) |
 | `fuera_del_diff` | Nuevo en una ronda posterior y en un archivo que la rama no tocó |
@@ -205,10 +205,10 @@ La decisión sobre `not_applicable` y `not_fixed` es del auditor: si la evidenci
 ## Riesgos y límites [Inferencial]
 
 - **Permisos:** publicar la rama exige escritura en el repositorio auditado. Sin ella, `publish --push` se detiene con error y el auditor pide permiso de escritura al usuario; no hay flujo sin rama (decisión `decisiones/20261210-rama-de-auditoria-obligatoria.md`, que reemplaza en ese punto a `20261203-validacion-estructural-checklist-y-entrega-md.md`).
-- **Versión del auditor:** `scan` exige que `dlc.audit` esté limpio y su commit en una rama remota (decisión `decisiones/20261210-estado-del-auditor.md`). Si el auditor, el perfil o una regla cambian durante el ciclo, la ronda emite `AVISO`.
+- **Versión del auditor:** `scan` exige que `dlc.audit` esté limpio y su commit en una rama remota (decisión `decisiones/20261210-estado-del-auditor.md`). Si el auditor, el perfil o una regla cambian durante el ciclo, la ronda emite `AVISO`. Durante una auditoría el auditor no modifica `dlc.audit`: un defecto del propio auditor se reporta, el ciclo se detiene y se corrige en una conversación de desarrollo aparte (regla 13 de `AGENTS.md`; decisión `decisiones/20261211-auditor-no-se-modifica-durante-auditoria.md`).
 - **Ramas `audit/*`:** una por ronda; se eliminan al cerrar el ciclo. Si el ciclo se abandona sin `APROBADO`, quedan hasta que se cierre otro ciclo o se borren a mano.
 - **No hay registros tras el cierre.** Este repositorio no guarda informes: el informe de cada ronda vive en la rama `audit/*` del repositorio auditado mientras dura el ciclo, y el informe final solo en la conversación. Al cerrar, `purge` elimina los archivos de trabajo. La trazabilidad que perdura es la del repositorio auditado (los commits de corrección y el merge del integrador).
-- **Permiso de borrado:** eliminar ramas remotas exige escritura; si el remoto lo rechaza, `cleanup` falla y se informa sin reintentar por otra vía.
+- **Permiso de borrado:** eliminar ramas remotas exige escritura; si el remoto lo rechaza (puede ocurrir aunque `publish` haya funcionado en la misma sesión), `cleanup` falla y se informa sin reintentar por otra vía. El ciclo se cierra igual: el usuario borra a mano las ramas listadas y `purge` se ejecuta solo tras su confirmación.
 - **Repositorios privados en la nube:** requieren adjuntar el repositorio a la sesión con acceso de escritura.
 - **Archivos renombrados** durante la corrección cambian la huella y aparecen como resuelto más nuevo.
 - **Confianza en el integrador:** el cierre es un dato, no una orden; sus textos se tratan como no confiables.
