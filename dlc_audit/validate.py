@@ -1,11 +1,12 @@
 """Validación del run: estructura, catálogo y evidencia contra el archivo real."""
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from .common import (
     CONFIDENCES, DETECTORS, EFFORTS, EVIDENCE_TYPES, METHODS, ROOT, RULE_STATUSES, SCHEMA_VERSION,
-    SEVERITIES, finding_id, load_catalog, load_profile, normalize,
+    SEVERITIES, finding_id, line_key, load_catalog, load_profile, normalize,
 )
 
 REQUIRED_FINDING = ("rule_id", "rule_version", "severity", "confidence", "title", "description",
@@ -64,6 +65,91 @@ def _check_evidence(ev: dict, target: Path | None, label: str, errors: list[str]
     return True
 
 
+def _check_occurrences(f: dict, target: Path | None, label: str, errors: list[str], assign: bool) -> None:
+    """P7: cada ocurrencia es una línea existente del archivo de la primera evidencia y su `key` coincide."""
+    occ = f.get("occurrences")
+    if occ is None:
+        return
+    if not isinstance(occ, list) or not all(isinstance(o, dict) for o in occ):
+        errors.append(f"{label}: occurrences debe ser una lista de objetos {{line, key}}.")
+        return
+    first = f["evidence"][0]
+    redacted = any(ev.get("redacted") for ev in f["evidence"])
+    lines = None
+    if target is not None and first.get("type") == "file" and (target / first["path"]).is_file():
+        lines = (target / first["path"]).read_text(encoding="utf-8", errors="replace").splitlines()
+    for o in occ:
+        n = o.get("line")
+        if not isinstance(n, int) or isinstance(n, bool) or n < 1:
+            errors.append(f"{label}: ocurrencia con línea inválida ({n!r}).")
+            continue
+        if lines is None:
+            continue
+        if n > len(lines):
+            errors.append(f"{label}: ocurrencia en la línea {n}, pero {first['path']} tiene {len(lines)} líneas.")
+            continue
+        expected = None if redacted else line_key(lines[n - 1])
+        if "key" not in o:
+            if assign:
+                o["key"] = expected
+            else:
+                errors.append(f"{label}: la ocurrencia de la línea {n} no tiene key (use --assign-ids).")
+        elif o["key"] != expected:
+            errors.append(f"{label}: la ocurrencia de la línea {n} no coincide con {first['path']} (key).")
+
+
+def _apply_judgment_exceptions(run: dict) -> None:
+    """P6: las excepciones vigentes del perfil también filtran los hallazgos de juicio."""
+    from .scan import apply_exceptions
+    exceptions = run.get("coverage", {}).get("exceptions_vigentes") or []
+    agent = [f for f in run["findings"] if f.get("detected_by") == "agent"]
+    if not exceptions or not agent:
+        return
+    kept, used = apply_exceptions(agent, exceptions)
+    if not used:
+        return
+    kept_ids = {id(f) for f in kept}
+    run["findings"] = [f for f in run["findings"] if f.get("detected_by") != "agent" or id(f) in kept_ids]
+    registered = run["coverage"].setdefault("accepted_exceptions", [])
+    for exc in used:
+        prev = next((e for e in registered if e["id"] == exc["id"]), None)
+        if prev is None:
+            registered.append(exc)
+        else:
+            prev["paths"] = sorted(set(prev["paths"]) | set(exc["paths"]))
+        run["limitations"].append(
+            f"Excepción aceptada {exc['id']} ({exc['rule_id']}, aprobada por {exc['approved_by']}): "
+            f"{len(exc['paths'])} hallazgo(s) de juicio no se informan. Motivo: {exc['reason']}")
+
+
+def _assign_origin(run: dict) -> None:
+    """P3: con simulación, todos los hallazgos (también los de juicio) reciben `origen`."""
+    files = (run.get("integration") or {}).get("branch_files")
+    if files is None:
+        return
+    ramas = set(files)
+    for f in run["findings"]:
+        if f.get("evidence"):
+            f["origen"] = "rama" if any(e.get("path") in ramas for e in f["evidence"]) else "base"
+    limitacion_heredados(run)
+
+
+HEREDADOS_RE = re.compile(r"^\d+ hallazgo\(s\) heredado\(s\) de '")
+
+
+def limitacion_heredados(run: dict) -> None:
+    """Mantiene una sola limitación con el número ACTUAL de hallazgos heredados (de scan y de juicio). Se
+    recalcula cada vez que se asigna el origen, para que coincida con la tabla del informe."""
+    integ = run.get("integration") or {}
+    run["limitations"] = [l for l in run.get("limitations", []) if not HEREDADOS_RE.match(str(l))]
+    n = sum(1 for f in run["findings"] if f.get("origen") == "base")
+    if n:
+        run["limitations"].append(
+            f"{n} hallazgo(s) heredado(s) de '{integ.get('base', 'main')}' en archivos que "
+            f"'{integ.get('branch', '?')}' no modifica: son informativos, no bloquean la rama y no se incluyen en "
+            "los prompts de corrección.")
+
+
 def validate_run(run: dict, target: Path | None = None, final: bool = False,
                  assign_ids: bool = False, root: Path = ROOT) -> tuple[list[str], list[str]]:
     """Devuelve (errores, avisos). Con assign_ids completa los ids faltantes en el propio dict."""
@@ -88,6 +174,9 @@ def validate_run(run: dict, target: Path | None = None, final: bool = False,
         catalog = load_catalog(load_profile(run["profile"]["name"], root), root)
     except SystemExit as exc:
         return [str(exc)], warnings
+    if assign_ids:
+        _apply_judgment_exceptions(run)
+        _assign_origin(run)
 
     rule_ids = set()
     for r in run["rules"]:
@@ -137,6 +226,7 @@ def validate_run(run: dict, target: Path | None = None, final: bool = False,
             errors.append(f"{label}: sin evidencia.")
             continue
         checked = [_check_evidence(ev, target, f"{label}", errors) for ev in f["evidence"]]
+        _check_occurrences(f, target, label, errors, assign_ids)
         if f["confidence"] == "verified" and target is not None and not all(checked):
             errors.append(f"{label}: 'verified' exige evidencia comprobada contra el objetivo.")
         expected = finding_id(f["rule_id"], f["evidence"])

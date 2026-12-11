@@ -134,7 +134,7 @@ class ClosingTests(unittest.TestCase):
         run3 = copy.deepcopy(self.run3)
         run3["target"]["revision"] = self.head
         text = render_merge_prompt(run3, "fix/auditoria", "main")
-        for needle in (self.head, "fix/auditoria", "git merge --no-ff origin/fix/auditoria", "CONVERSACIÓN: MISMA",
+        for needle in (self.head, "fix/auditoria", "git merge --no-ff origin/fix/auditoria", "CONVERSACIÓN: NUEVA",
                        "git worktree list", 'git branch --list "audit/*"', "detente", "sin force"):
             self.assertIn(needle, text)
         self.assertIsNone(render_merge_prompt(run3, "main", "main"))

@@ -1,0 +1,184 @@
+"""Memoria del ciclo (P4): falsos positivos y limitaciones aprobadas por el usuario y registradas por el auditor.
+
+Decisión: docs/decisiones/20261210-memoria-del-ciclo-y-aprobaciones.md.
+
+- El archivo `decisiones.json` vive junto a `hallazgos.json` en el directorio de trabajo y se publica en
+  `.audit/<run_id>/decisiones.json` de la rama de auditoría. Nunca en este repositorio (regla 1).
+- La clave es la huella completa del hallazgo (su `id`): un caso nuevo de la misma regla no se silencia.
+- `MemoriaCiclo` es la interfaz reemplazable: hoy se lee de la rama `audit/<run_id>`; el futuro modo local podrá
+  guardarla en una carpeta implementando la misma interfaz.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from .common import load_json, load_profile, save_json, utc_now
+
+FILE = "decisiones.json"
+TIPOS = ("falso_positivo", "limitacion")
+SCHEMA = "1.0"
+
+
+def cargar(run_dir: Path) -> list[dict]:
+    """Decisiones guardadas junto a un run (lista vacía si no hay)."""
+    path = Path(run_dir) / FILE
+    if not path.is_file():
+        return []
+    data = load_json(path)
+    return list(data.get("decisiones", [])) if isinstance(data, dict) else []
+
+
+def guardar(run_dir: Path, decisiones: list[dict]) -> Path:
+    path = Path(run_dir) / FILE
+    save_json(path, {"schema_version": SCHEMA, "decisiones": decisiones})
+    return path
+
+
+def _merge(a: list[dict], b: list[dict]) -> list[dict]:
+    """Une dos listas por huella; ante dos decisiones de la misma huella prevalece la más reciente (`b`)."""
+    out = {d["huella"]: d for d in a if d.get("huella")}
+    out.update({d["huella"]: d for d in b if d.get("huella")})
+    return list(out.values())
+
+
+def heredar(baseline_path: Path, run_dir: Path) -> list[dict]:
+    """Copia al run nuevo las decisiones del baseline (incluidas las registradas con `decide` en esta ronda)."""
+    data = _merge(cargar(Path(run_dir)), cargar(Path(baseline_path).parent))
+    if data:
+        guardar(Path(run_dir), data)
+    return data
+
+
+CONFIRMO_GRAVE_ERROR = ("{fid} es un hallazgo grave ({sev}, {conf}; approval.always_block). Marcarlo como falso "
+                        "positivo exige --confirmo-grave, y solo puede usarse con la confirmación literal del usuario "
+                        "en la conversación para este hallazgo concreto. Pregúnteselo explícitamente antes de repetir.")
+
+
+def _exigir_confirmacion_grave(finding: dict, tipo: str, profile: dict, confirmo_grave: bool) -> None:
+    """Salvaguarda: un falso positivo sobre un hallazgo de always_block no se registra sin --confirmo-grave
+    (decisión 20261210-memoria-del-ciclo-y-aprobaciones, punto 10)."""
+    from .bloqueo import always_blocks
+    if tipo == "falso_positivo" and always_blocks(finding, profile) and not confirmo_grave:
+        raise ValueError(CONFIRMO_GRAVE_ERROR.format(fid=finding["id"], sev=finding["severity"],
+                                                     conf=finding["confidence"]))
+
+
+def registrar(baseline_path: Path, finding_id: str, tipo: str, motivo: str, approved_by: str,
+              profile: dict | None = None, now: str | None = None, confirmo_grave: bool = False) -> dict:
+    """Registra una decisión del usuario sobre un hallazgo del baseline. `approved_at` lo calcula el código (P8)."""
+    from .bloqueo import limitation_rejection
+    if tipo not in TIPOS:
+        raise ValueError(f"tipo inválido ({tipo!r}); use {', '.join(TIPOS)}.")
+    if not str(motivo).strip():
+        raise ValueError("la decisión requiere un motivo.")
+    if not str(approved_by).strip():
+        raise ValueError("la decisión requiere quién la aprobó (approved_by).")
+    baseline = load_json(Path(baseline_path))
+    finding = next((f for f in baseline["findings"] if f.get("id") == finding_id), None)
+    if finding is None:
+        raise ValueError(f"{finding_id} no existe en el baseline {baseline.get('run_id')}.")
+    profile = profile or load_profile(baseline["profile"]["name"])
+    if tipo == "limitacion":
+        why = limitation_rejection(finding, profile)
+        if why:
+            raise ValueError(f"{finding_id}: {why}.")
+    _exigir_confirmacion_grave(finding, tipo, profile, confirmo_grave)
+    entry = {"huella": finding_id, "rule_id": finding["rule_id"], "path": finding["evidence"][0]["path"],
+             "tipo": tipo, "motivo": str(motivo).strip(), "approved_by": str(approved_by).strip(),
+             "approved_at": now or utc_now(), "run_id": baseline["run_id"],
+             **({"confirmo_grave": True} if confirmo_grave and tipo == "falso_positivo" else {}),
+             **evidencia_aprobada(finding)}
+    run_dir = Path(baseline_path).parent
+    guardar(run_dir, _merge(cargar(run_dir), [entry]))
+    return entry
+
+
+def evidencia_aprobada(finding: dict) -> dict:
+    """Caso e: la decisión guarda la primera evidencia y TODAS las ocurrencias aprobadas (línea y `key`).
+
+    Las ocurrencias salen de `occurrences` y, además, de cada línea del extracto de la primera evidencia."""
+    from .bloqueo import claves_de
+    ev = dict(finding["evidence"][0])
+    occ = {o["line"]: o.get("key") for o in finding.get("occurrences") or [] if isinstance(o, dict)}
+    for line, key in claves_de(finding, por_linea=True):
+        occ.setdefault(line, key)
+    return {"evidence": ev, "occurrences": [{"line": n, "key": occ[n]} for n in sorted(occ)]}
+
+
+def extender(run_path: Path, finding_id: str, huella: str, approved_by: str, motivo: str | None = None,
+             now: str | None = None, confirmo_grave: bool = False) -> dict:
+    """Caso e, punto 3: el usuario extiende, en la misma conversación, una decisión vigente a un hallazgo de la
+    ronda actual que coincide con ella solo por regla y ruta. La extensión vale ya en esta ronda (excepción
+    acotada de approved_at < started_at; decisión 20261210-decision-por-huella-y-extracto-distinto)."""
+    from .bloqueo import decisiones_validas, limitation_rejection
+    if not str(approved_by).strip():
+        raise ValueError("la decisión requiere quién la aprobó (approved_by).")
+    run = load_json(Path(run_path))
+    run_dir = Path(run_path).parent
+    finding = next((f for f in run["findings"] if f.get("id") == finding_id), None)
+    if finding is None:
+        raise ValueError(f"{finding_id} no existe en el run {run.get('run_id')}.")
+    original = decisiones_validas(cargar(run_dir), run.get("started_at")).get(huella)
+    if original is None:
+        raise ValueError(f"no hay una decisión vigente para {huella} en este run (debe ser anterior a la ronda).")
+    if (original["rule_id"], original["path"]) != (finding["rule_id"], finding["evidence"][0]["path"]):
+        raise ValueError(f"{finding_id} no coincide en regla y ruta con la decisión {huella}.")
+    profile = load_profile(run["profile"]["name"])
+    if original["tipo"] == "limitacion":
+        why = limitation_rejection(finding, profile)
+        if why:
+            raise ValueError(f"{finding_id}: {why}.")
+    _exigir_confirmacion_grave(finding, original["tipo"], profile, confirmo_grave)
+    entry = {"huella": finding_id, "rule_id": finding["rule_id"], "path": finding["evidence"][0]["path"],
+             "tipo": original["tipo"], "motivo": str(motivo or original["motivo"]).strip(),
+             "approved_by": str(approved_by).strip(), "approved_at": now or utc_now(), "run_id": run["run_id"],
+             "extiende": huella,
+             **({"confirmo_grave": True} if confirmo_grave and original["tipo"] == "falso_positivo" else {}),
+             **evidencia_aprobada(finding)}
+    guardar(run_dir, _merge(cargar(run_dir), [entry]))
+    return entry
+
+
+class MemoriaCiclo:
+    """Interfaz reemplazable de la memoria del ciclo."""
+
+    def leer(self, run_id: str) -> list[dict]:
+        """Decisiones registradas en la ronda `run_id`."""
+        raise NotImplementedError
+
+    def descargar(self, run_id: str, dest_dir: Path) -> Path:
+        """Deja en `dest_dir` el `hallazgos.json` (baseline) y el `decisiones.json` de la ronda. Devuelve la ruta
+        del baseline."""
+        raise NotImplementedError
+
+
+class MemoriaRamaAuditoria(MemoriaCiclo):
+    """Modo remoto: la memoria se lee de la rama `audit/<run_id>` del clon del repositorio auditado."""
+
+    def __init__(self, repo: Path):
+        self.repo = Path(repo)
+
+    def _show(self, run_id: str, name: str) -> str | None:
+        from .gitops import RUN_ID_RE, _run
+        if not RUN_ID_RE.match(run_id):
+            raise ValueError(f"run_id no válido: {run_id[:60]!r}")
+        proc = _run(["show", f"origin/audit/{run_id}:.audit/{run_id}/{name}"], cwd=self.repo, check=False)
+        return proc.stdout if proc.returncode == 0 else None
+
+    def leer(self, run_id: str) -> list[dict]:
+        text = self._show(run_id, FILE)
+        if not text:
+            return []
+        data = json.loads(text)
+        return list(data.get("decisiones", [])) if isinstance(data, dict) else []
+
+    def descargar(self, run_id: str, dest_dir: Path) -> Path:
+        text = self._show(run_id, "hallazgos.json")
+        if text is None:
+            raise ValueError(f"No existe la rama audit/{run_id} con su hallazgos.json en el remoto "
+                             "(ejecute fetch antes; sin rama publicada no hay baseline).")
+        dest = Path(dest_dir) / "hallazgos.json"
+        save_json(dest, json.loads(text))
+        guardar(Path(dest_dir), self.leer(run_id))
+        return dest

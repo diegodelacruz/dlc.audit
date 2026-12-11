@@ -6,11 +6,11 @@ import json
 from pathlib import Path
 from string import Template
 
+from .bloqueo import MOTIVO_ES
 from .requisitos import load_requirements
 from .common import (
-    CONFIDENCE_LABEL, ROOT, SEVERITIES, corregibles, ensure_outside_repo, es_heredado, is_blocking, load_catalog,
-    load_profile, match_findings, normalize,
-    verdict,
+    CONFIDENCE_LABEL, GRUPOS_OBSERVACION, ROOT, SEVERITIES, corregibles, ensure_outside_repo, es_heredado,
+    grupos_observacion, is_blocking, load_catalog, load_profile, match_findings, motivo_de, normalize, verdict,
 )
 
 SEV_ES = {"critical": "Crítica", "high": "Alta", "medium": "Media", "low": "Baja", "info": "Informativa"}
@@ -56,6 +56,24 @@ def _evidence_md(finding: dict) -> str:
     return "\n".join(lines)
 
 
+def _bloquea_txt(finding: dict, profile: dict) -> str:
+    """P18: 'sí' o 'no (motivo)', leído del campo calculado `bloqueo`."""
+    if is_blocking(finding, profile):
+        return "sí"
+    motivo = motivo_de(finding, profile)
+    return f"no ({MOTIVO_ES.get(motivo, motivo)})" if motivo else "no"
+
+
+def _occurrences_md(finding: dict) -> str:
+    """P7: todas las ocurrencias del archivo, aunque solo se citen 3 extractos."""
+    occ = finding.get("occurrences") or []
+    if not occ:
+        return ""
+    path = finding["evidence"][0]["path"]
+    lines = ", ".join(str(o["line"]) for o in occ)
+    return f"- Ocurrencias ({len(occ)}): líneas {lines} de `{path}`. Corrige todas: la verificación se mide contra esta lista.\n"
+
+
 def _sorted_findings(findings: list[dict]) -> list[dict]:
     return sorted(findings, key=lambda f: (SEVERITIES.index(f["severity"]), f["rule_id"], f["id"]))
 
@@ -97,7 +115,9 @@ def render_prompts(run: dict, out_dir: Path, root: Path = ROOT) -> list[tuple[st
                 f"### {f['id']}: {f['title']}\n\n"
                 f"- Severidad: {SEV_ES[f['severity']]}. Certeza: {CONFIDENCE_LABEL[f['confidence']]}. Esfuerzo: {EFFORT_ES[f['effort']]}.\n"
                 f"- Problema: {f['description']}\n"
-                f"- Qué hacer: {f['recommendation']}\n\n"
+                f"- Qué hacer: {f['recommendation']}\n"
+                f"- Bloquea: {_bloquea_txt(f, profile)}\n"
+                f"{_occurrences_md(f)}\n"
                 f"Evidencia:\n\n{_evidence_md(f)}\n"
             )
             acceptance.append(f"- `{f['id']}`: {rule.get('acceptance', 'La evidencia citada ya no existe y el comportamiento es correcto.')}")
@@ -133,26 +153,14 @@ def _conversation(profile: dict, role: str) -> tuple[str, str]:
     return cfg["conversation"], cfg["reason"][0].upper() + cfg["reason"][1:] + "."
 
 
-def _detail_texts(run: dict, sin_rama: bool) -> dict:
-    """Dónde lee el integrador el detalle: la rama de auditoría o, si no se publicó, el informe entregado."""
+def _detail_texts(run: dict) -> dict:
+    """Dónde lee el integrador el detalle: la rama de auditoría, obligatoria en modo remoto (P15)."""
     branch, run_id = f"audit/{run['run_id']}", run["run_id"]
-    if sin_rama:
-        return {
-            "detail_location": "el detalle y la evidencia están en `informe.md`, que el usuario te entrega como archivo",
-            "read_line": "el repositorio de trabajo, este prompt e `informe.md` (entregado como archivo; la rama de "
-                         "auditoría no se pudo publicar).",
-            "step_read": ("1. Lee `informe.md`, que el usuario te entrega junto con este prompt. La rama de auditoría no "
-                          "existe: el auditor no tuvo permiso de escritura. Cada hallazgo del informe trae evidencia "
-                          "(`ruta:línea` y extracto), recomendación y criterio de aceptación, y la sección "
-                          "\"Checklist para el integrador\" lista los ids que debes cerrar."),
-            "baseline_line": (f"run `{run_id}` sin rama publicada; usa `hallazgos.json` de ese run en el directorio "
-                              "de trabajo del auditor (`python -m dlc_audit workdir`)"),
-        }
     short = run_id.split("-")[0]
     return {
         "detail_location": "el detalle y la evidencia están en la rama del auditor",
         "read_line": (f"el repositorio de trabajo, este prompt y la rama `{branch}` (solo para leer el detalle: "
-                      "`informe.md`, `hallazgos.json` y `prompts/`)."),
+                      "`informe.md`, `hallazgos.json`, `decisiones.json` y `prompts/`)."),
         "step_read": ("1. Lee el detalle sin fusionar la rama del auditor:\n\n"
                       "   ```\n"
                       f"   git fetch origin {branch}\n"
@@ -165,10 +173,8 @@ def _detail_texts(run: dict, sin_rama: bool) -> dict:
     }
 
 
-def render_integrator_prompt(run: dict, out_dir: Path, root: Path = ROOT, sin_rama: bool = False) -> Path | None:
-    """Prompt único para el integrador, con plantilla de cierre prellenada. None si no hay hallazgos.
-
-    Con sin_rama, el prompt remite a `informe.md` entregado como archivo (la rama de auditoría no se publicó)."""
+def render_integrator_prompt(run: dict, out_dir: Path, root: Path = ROOT) -> Path | None:
+    """Prompt único para el integrador, con plantilla de cierre prellenada. None si no hay hallazgos."""
     findings = _sorted_findings(corregibles(run["findings"]))
     if not findings:
         return None
@@ -179,7 +185,7 @@ def render_integrator_prompt(run: dict, out_dir: Path, root: Path = ROOT, sin_ra
     for f in findings:
         paths = ", ".join(f"`{p}`" for p in dict.fromkeys(e["path"] for e in f["evidence"]))
         rows.append(f"| `{f['id']}` | {SEV_ES[f['severity']]} | {CONFIDENCE_LABEL[f['confidence']]} | "
-                    f"{'sí' if is_blocking(f, profile) else 'no'} | {f['title']} | {paths} |")
+                    f"{_bloquea_txt(f, profile)} | {f['title']} | {paths} |")
     entry = {"status": "<fixed|not_applicable|not_fixed|partial>", "commits": ["<sha>"], "files": ["<ruta>"],
              "verification": "<qué comprobaste y cómo>", "note": "<obligatorio si no es fixed>"}
     items = ",\n".join("    " + json.dumps({"id": f["id"], **entry}, ensure_ascii=False) for f in findings)
@@ -203,7 +209,7 @@ def render_integrator_prompt(run: dict, out_dir: Path, root: Path = ROOT, sin_ra
         verdict=verdict(run["findings"], profile), n_total=len(findings),
         n_blocking=sum(1 for f in findings if is_blocking(f, profile)),
         summary_table="\n".join(rows), closure_json=closure_json,
-        conv_i=conv_i, why_i=why_i, conv_a=conv_a, why_a=why_a, **_detail_texts(run, sin_rama),
+        conv_i=conv_i, why_i=why_i, conv_a=conv_a, why_a=why_a, **_detail_texts(run),
     )
     path = out_dir / "prompt-integrador.md"
     path.write_text(text, encoding="utf-8", newline="\n")
@@ -348,6 +354,54 @@ def _compliance_section(run: dict, catalog: dict, root: Path) -> str:
     return "\n".join(lines) + "\n"
 
 
+SOSPECHA_GRAVE = ("critical", "high")
+
+
+def _grave_fp_section(run: dict, profile: dict, decisiones: list[dict] | None) -> str:
+    """Hallazgos de approval.always_block que el usuario aprobó como falso positivo: se muestran al inicio del
+    informe con regla, ruta, motivo, quién y cuándo (decisión 20261210-memoria-del-ciclo-y-aprobaciones)."""
+    from .bloqueo import always_blocks, decision_para, decisiones_validas
+    validas = decisiones_validas(decisiones or [], run.get("started_at"), run.get("run_id"))
+    def cell(value: object) -> str:
+        return str(value or "(sin registro)").replace("|", "\\|").replace("\n", " ")
+
+    rows = []
+    for f in _sorted_findings(run["findings"]):
+        if motivo_de(f, profile) != "falso_positivo" or not always_blocks(f, profile):
+            continue
+        d = decision_para(f, validas) or {}
+        ev = f["evidence"][0]
+        loc = f"{ev['path']}:{ev['line_start']}" if ev.get("line_start") else ev["path"]
+        rows.append(f"| `{f['id']}` | `{f['rule_id']}` | {SEV_ES[f['severity']]} | `{loc}` | {cell(d.get('motivo'))} | "
+                    f"{cell(d.get('approved_by'))} | {cell(d.get('approved_at'))} |")
+    if not rows:
+        return ""
+    head = ["## Hallazgos graves marcados como falso positivo por el usuario", "",
+            "Hallazgos de `approval.always_block` que no bloquean porque el usuario los aprobó como falso positivo "
+            "con confirmación explícita (`decide --confirmo-grave`). Revísalos antes de integrar.", "",
+            "| Id | Regla | Severidad | Ubicación | Motivo | Aprobado por | Fecha (UTC) |", "|---|---|---|---|---|---|---|"]
+    return "\n".join(head + rows) + "\n\n"
+
+
+def _suspicions_section(findings: list[dict]) -> str:
+    """critical y high `unverified`: no bloquean (regla vigente), pero se destacan al inicio para que decida el
+    usuario (decisión 20261210-bloqueo-calculado-y-dictamen)."""
+    items = [f for f in _sorted_findings(findings)
+             if f["severity"] in SOSPECHA_GRAVE and f["confidence"] == "unverified"]
+    if not items:
+        return ""
+    rows = ["## Sospechas graves sin verificar: decide el usuario", "",
+            "Hallazgos `critical` o `high` marcados **[No verificado]**. No bloquean el dictamen, pero el auditor no pudo "
+            "confirmarlos ni descartarlos: el usuario decide si se corrigen, se verifican o se aprueban como falso "
+            "positivo (`decide`).", "",
+            "| Id | Severidad | Título | Ubicación |", "|---|---|---|---|"]
+    for f in items:
+        ev = f["evidence"][0]
+        loc = f"{ev['path']}:{ev['line_start']}" if ev.get("line_start") else ev["path"]
+        rows.append(f"| `{f['id']}` | {SEV_ES[f['severity']]} | {f['title']} | `{loc}` |")
+    return "\n".join(rows) + "\n\n"
+
+
 def _closure_section(check: dict) -> str:
     rows = ["## Verificación del cierre del integrador", "",
             "| Declarado | Cantidad |", "|---|---|"]
@@ -357,6 +411,10 @@ def _closure_section(check: dict) -> str:
         rows.append("**Correcciones declaradas como `fixed` que la nueva auditoría sigue detectando:** "
                     + ", ".join(f"`{i}`" for i in check["contradicted"]))
         rows.append("")
+    if check.get("proposals"):
+        rows.append("**Propuestas del integrador (requieren aprobación del usuario con `decide`):**")
+        rows += [f"- `{p['id']}`: {p['tipo']}. Motivo declarado: {normalize(p['motivo'])}" for p in check["proposals"]]
+        rows.append("")
     for title, key in (("Errores", "errors"), ("Advertencias (discrepancias y deriva)", "warnings")):
         if check.get(key):
             rows.append(f"**{title}:**")
@@ -365,19 +423,32 @@ def _closure_section(check: dict) -> str:
     return "\n".join(rows) + "\n"
 
 
+def _grupos_md(grupos: dict[str, list[dict]]) -> str:
+    """Desglose del dictamen: bloqueantes y los cuatro grupos de observaciones (solo si hay hallazgos)."""
+    if not any(grupos.values()):
+        return ""
+    rows = ["", "", "| Grupo | Hallazgos |", "|---|---|", f"| Bloqueantes | {len(grupos['bloqueantes'])} |"]
+    rows += [f"| {titulo} | {len(grupos[k])} |" for k, titulo, _ in GRUPOS_OBSERVACION]
+    return "\n".join(rows)
+
+
 def render_report(run: dict, out_dir: Path, index: list, baseline: dict | None = None, root: Path = ROOT,
-                  closure: dict | None = None, has_integrator_prompt: bool = False) -> Path:
+                  closure: dict | None = None, has_integrator_prompt: bool = False,
+                  decisiones: list[dict] | None = None) -> Path:
     out_dir = ensure_outside_repo(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     findings = run["findings"]
     profile = load_profile(run["profile"]["name"], root)
     dictamen = verdict(findings, profile)
-    n_block = sum(1 for f in findings if is_blocking(f, profile))
+    grupos = grupos_observacion(findings, profile)
+    n_block, n_pend = len(grupos["bloqueantes"]), len(grupos["pendientes"])
     detail = {
         "APROBADO": "No hay hallazgos abiertos. No se requiere nueva ronda.",
-        "APROBADO CON OBSERVACIONES": f"Hay {len(findings)} observación(es), ninguna bloqueante. Corregirlas es opcional.",
-        "NO APROBADO": f"Hay {n_block} hallazgo(s) bloqueante(s) de {len(findings)}. Se requiere una nueva ronda tras corregirlos.",
-    }[dictamen]
+        "APROBADO CON OBSERVACIONES": (f"Hay {n_pend} observación(es) pendiente(s), ninguna bloqueante. Corregirlas "
+                                       "es opcional." if n_pend else
+                                       "No hay observaciones pendientes ni hallazgos bloqueantes."),
+        "NO APROBADO": f"Hay {n_block} hallazgo(s) bloqueante(s). Se requiere una nueva ronda tras corregirlos.",
+    }[dictamen] + _grupos_md(grupos)
     counts = {s: sum(1 for f in findings if f["severity"] == s) for s in SEVERITIES}
     table = ["| Severidad | Hallazgos |", "|---|---|"] + [f"| {SEV_ES[s]} | {counts[s]} |" for s in SEVERITIES]
     table.append(f"| **Total** | **{len(findings)}** |")
@@ -397,7 +468,9 @@ def render_report(run: dict, out_dir: Path, index: list, baseline: dict | None =
                     f"Esfuerzo: {EFFORT_ES[f['effort']]}. Detectado por: {f['detected_by']}. Grupo de cambio: `{f['change_group']}`.\n"
                     f"- Descripción: {f['description']}\n"
                     f"- Recomendación: {f['recommendation']}\n"
-                    f"- Criterio de aceptación: {catalog.get(f['rule_id'], {}).get('acceptance', 'La evidencia citada ya no existe.')}\n\n"
+                    f"- Criterio de aceptación: {catalog.get(f['rule_id'], {}).get('acceptance', 'La evidencia citada ya no existe.')}\n"
+                    f"- Bloquea: {_bloquea_txt(f, profile)}\n"
+                    f"{_occurrences_md(f)}\n"
                     f"Evidencia:\n\n{_evidence_md(f)}\n"
                 )
         return out
@@ -443,7 +516,7 @@ def render_report(run: dict, out_dir: Path, index: list, baseline: dict | None =
         auditor_version=run["auditor"]["version"], auditor_revision=run["auditor"]["revision"][:12],
         round=run.get("round", 1),
         baseline_note=f" (baseline `{run['baseline_run_id']}`)" if run.get("baseline_run_id") else "",
-        verdict=dictamen, verdict_detail=detail,
+        verdict=dictamen, verdict_detail=detail, suspicions_section=_grave_fp_section(run, profile, decisiones) + _suspicions_section(findings),
         closure_section=_closure_section(closure) if closure else "",
         compliance_section=_compliance_section(run, catalog, root),
         started_at=run["started_at"], finished_at=run.get("finished_at") or "-",

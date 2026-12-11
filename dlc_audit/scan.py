@@ -10,7 +10,7 @@ from pathlib import Path
 
 from . import __version__
 from .common import (
-    SCHEMA_VERSION, ROOT, _git, current_ref, finding_id, git_info, load_catalog, load_profile,
+    SCHEMA_VERSION, ROOT, _git, current_ref, finding_id, git_info, line_key, load_catalog, load_profile,
     normalize, sanitize_url, utc_now,
 )
 
@@ -152,8 +152,27 @@ def file_size_ev(path: str, size_bytes: int, note: str = "") -> dict:
     return ev
 
 
+def occurrences(text: str, line_numbers, redacted: bool = False) -> list[dict]:
+    """P7: todas las ocurrencias de un hallazgo por archivo (línea y huella), aunque se citen solo 3 extractos."""
+    lines = text.splitlines()
+    out = []
+    for n in sorted(set(line_numbers)):
+        if 1 <= n <= len(lines):
+            out.append({"line": n, "key": None if redacted else line_key(lines[n - 1])})
+    return out
+
+
 def make_finding(rule: dict, evidence: list[dict], description: str | None = None,
-                 confidence: str = "verified", group: str | None = None) -> dict:
+                 confidence: str = "verified", group: str | None = None,
+                 occ: list[dict] | None = None) -> dict:
+    finding = _base_finding(rule, evidence, description, confidence, group)
+    if occ:
+        finding["occurrences"] = occ
+    return finding
+
+
+def _base_finding(rule: dict, evidence: list[dict], description: str | None,
+                  confidence: str, group: str | None) -> dict:
     return {
         "rule_id": rule["id"], "rule_version": rule["version"], "severity": rule["severity"],
         "confidence": confidence, "title": rule["title"],
@@ -264,7 +283,8 @@ def d_secrets(ctx: Ctx, rule: dict) -> list[dict]:
                     for ln, spans in sorted(by_line.items())[:MAX_EVIDENCE]]
         out.append(make_finding(rule, evidence,
                                 f"Se detectaron {total} posibles credenciales ({', '.join(sorted(labels))}). "
-                                "El valor se omite en el informe.", group="secretos"))
+                                "El valor se omite en el informe.", group="secretos",
+                                occ=occurrences(text, by_line, redacted=True)))
     return out
 
 
@@ -641,7 +661,8 @@ def _per_file(ctx: Ctx, rule: dict, line_pred, desc: str, confidence: str, group
         hits = [i for i, ml in enumerate(masked.splitlines(), 1) if line_pred(ml)]
         if hits:
             ev = [file_ev(rel, i, i, raw_lines[i - 1]) for i in hits[:MAX_EVIDENCE]]
-            out.append(make_finding(rule, ev, f"{rel}: {len(hits)} línea(s). {desc}", confidence=confidence, group=group))
+            out.append(make_finding(rule, ev, f"{rel}: {len(hits)} línea(s). {desc}", confidence=confidence, group=group,
+                                    occ=occurrences(text, hits)))
     return out
 
 
@@ -673,7 +694,8 @@ def _regex_per_file(ctx: Ctx, rule: dict, pattern: re.Pattern, desc: str, confid
         if matches:
             ev = [span_evidence(rel, text, m.start(), m.end()) for m in matches[:MAX_EVIDENCE]]
             out.append(make_finding(rule, ev, f"{rel}: {len(matches)} ocurrencia(s). {desc}",
-                                    confidence=confidence, group=group))
+                                    confidence=confidence, group=group,
+                                    occ=occurrences(text, [line_of(text, m.start()) for m in matches])))
     return out
 
 
@@ -732,7 +754,8 @@ def d_py_requirements(ctx: Ctx, rule: dict) -> list[dict]:
             bad.append((i, line))
         if bad:
             out.append(make_finding(rule, [file_ev(rel, i, i, l) for i, l in bad[:MAX_EVIDENCE]],
-                                    f"{rel}: {len(bad)} dependencia(s) sin versión exacta.", group="dependencias"))
+                                    f"{rel}: {len(bad)} dependencia(s) sin versión exacta.", group="dependencias",
+                                    occ=occurrences(text, [i for i, _ in bad])))
     return out
 
 
@@ -743,7 +766,8 @@ def d_py_except(ctx: Ctx, rule: dict) -> list[dict]:
                 and (n.type is None or all(isinstance(b, ast.Pass) for b in n.body))]
         if hits:
             out.append(make_finding(rule, [_py_ev(rel, text, n) for n in hits[:MAX_EVIDENCE]],
-                                    f"{rel}: {len(hits)} manejador(es) genérico(s) o vacío(s).", group="excepciones-py"))
+                                    f"{rel}: {len(hits)} manejador(es) genérico(s) o vacío(s).", group="excepciones-py",
+                                    occ=occurrences(text, [n.lineno for n in hits])))
     return out
 
 
@@ -761,7 +785,8 @@ def d_py_sql_interpolation(ctx: Ctx, rule: dict) -> list[dict]:
         if hits:
             out.append(make_finding(rule, [_py_ev(rel, text, n) for n in hits[:MAX_EVIDENCE]],
                                     f"{rel}: {len(hits)} consulta(s) con texto interpolado.",
-                                    confidence="inferential", group="seguridad-py"))
+                                    confidence="inferential", group="seguridad-py",
+                                    occ=occurrences(text, [n.lineno for n in hits])))
     return out
 
 
@@ -777,7 +802,7 @@ def d_py_s3_hardcode(ctx: Ctx, rule: dict) -> list[dict]:
         if hits:
             out.append(make_finding(rule, [file_ev(rel, i, i, l) for i, l in hits[:MAX_EVIDENCE]],
                                     f"{rel}: {len(hits)} ruta(s) S3 fija(s).", confidence="inferential",
-                                    group="parametrizacion-py"))
+                                    group="parametrizacion-py", occ=occurrences(text, [i for i, _ in hits])))
     return out
 
 
@@ -800,7 +825,8 @@ def d_py_dangerous_calls(ctx: Ctx, rule: dict) -> list[dict]:
                     hits.append(n)
         if hits:
             out.append(make_finding(rule, [_py_ev(rel, text, n) for n in hits[:MAX_EVIDENCE]],
-                                    f"{rel}: {len(hits)} llamada(s) peligrosa(s).", group="seguridad-py"))
+                                    f"{rel}: {len(hits)} llamada(s) peligrosa(s).", group="seguridad-py",
+                                    occ=occurrences(text, [n.lineno for n in hits])))
     return out
 
 
@@ -822,8 +848,9 @@ def _js_code_lines(text: str):
 
 def _js_finding(rule: dict, rel: str, hits: list[tuple[int, str]], desc: str,
                 confidence: str = "inferential", group: str | None = None) -> dict:
+    occ = [{"line": i, "key": line_key(l)} for i, l in sorted(set(hits))]
     return make_finding(rule, [file_ev(rel, i, i, l.strip()) for i, l in hits[:MAX_EVIDENCE]],
-                        f"{rel}: {len(hits)} línea(s). {desc}", confidence=confidence, group=group)
+                        f"{rel}: {len(hits)} línea(s). {desc}", confidence=confidence, group=group, occ=occ)
 
 
 JS_DYNAMIC = re.compile(r"""\beval\s*\(|\bnew\s+Function\s*\(|\bset(?:Timeout|Interval)\s*\(\s*['"`]""")
@@ -1400,7 +1427,7 @@ def run_scan(target: Path, profile_name: str = "default", root: Path = ROOT,
     stamp = started.replace("-", "").replace(":", "")[:15] + "Z"
     round_no = (baseline.get("round", 1) + 1) if baseline else 1
     run_id = f"{stamp}-{name}" if round_no == 1 else f"{stamp}-r{round_no}-{name}"
-    return {
+    run = {
         "schema_version": SCHEMA_VERSION,
         "run_id": run_id,
         "auditor": {"name": "dlc.audit", "version": __version__,
@@ -1413,9 +1440,13 @@ def run_scan(target: Path, profile_name: str = "default", root: Path = ROOT,
                    "ref": ref or current_ref(target)},
         "started_at": started, "finished_at": None,
         "coverage": {"files_total": len(files), "files_by_domain": dict(sorted(by_domain.items())),
-                     "excluded": excluded, "accepted_exceptions": exceptions_used},
+                     "excluded": excluded, "accepted_exceptions": exceptions_used,
+                     "exceptions_vigentes": exceptions},
         "rules": rules_status,
         "executive_summary": "",
         "limitations": limitations,
         "findings": findings,
     }
+    from .bloqueo import contexto_ciclo
+    contexto_ciclo(run, baseline, target if baseline else None)
+    return run

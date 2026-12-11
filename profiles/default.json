@@ -1,6 +1,6 @@
 {
   "name": "default",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "description": "Perfil base: todos los catálogos de Fase 1 con severidades por defecto.",
   "catalogs": [
     "transversal",
@@ -55,16 +55,36 @@
       "medium"
     ],
     "unverified_blocks": false,
-    "description": "Hallazgos de estas severidades bloquean la aprobación. Los no verificados nunca bloquean."
+    "description": "Hallazgos de estas severidades bloquean la aprobación; los no verificados nunca bloquean. always_block: hallazgos que siguen bloqueando aunque estén fuera del diff, en max_rondas o con su regla cambiada en el ciclo. no_limitation_rules: reglas (globs) que no admiten limitación aceptada. Decisión 20261210-bloqueo-calculado-y-dictamen.",
+    "always_block": [
+      {
+        "severity": "critical",
+        "confidence": [
+          "verified",
+          "inferential",
+          "unverified"
+        ]
+      },
+      {
+        "severity": "high",
+        "confidence": [
+          "verified"
+        ]
+      }
+    ],
+    "no_limitation_rules": [
+      "STB-*",
+      "TRN-001"
+    ]
   },
   "handoff": {
     "integrator": {
-      "conversation": "MISMA",
-      "reason": "conserva el contexto de lo construido; si esa conversación ya no existe o fue compactada, usa una NUEVA: el prompt es autosuficiente y no requiere contexto previo"
+      "conversation": "NUEVA",
+      "reason": "el prompt es autosuficiente: abre una conversación nueva en el repositorio de trabajo, con acceso a la rama auditada y a la rama del auditor"
     },
     "auditor": {
-      "conversation": "MISMA",
-      "reason": "conserva la ronda anterior y ahorra pasos; si ya no existe, abre una NUEVA sesión en el repositorio dlc.audit: el prompt es autosuficiente"
+      "conversation": "NUEVA",
+      "reason": "abre una conversación nueva en el repositorio dlc.audit: el baseline y las decisiones del ciclo viajan en la rama del auditor (python -m dlc_audit baseline)"
     }
   },
   "merge": {

@@ -130,7 +130,7 @@ def publish(run_path: Path, push: bool = False, remote_url: str | None = None) -
 
     # Solo los entregables conocidos: nunca archivos sueltos que haya en la carpeta del run.
     files = [p for p in run_dir.rglob("*") if p.is_file() and (
-        p.relative_to(run_dir).as_posix() in ("hallazgos.json", "informe.md", "prompt-integrador.md")
+        p.relative_to(run_dir).as_posix() in ("hallazgos.json", "informe.md", "prompt-integrador.md", "decisiones.json")
         or (p.parent == run_dir / "prompts" and p.suffix == ".md"))]
     work = Path(tempfile.mkdtemp(prefix="dlc-audit-publish-"))
     try:
@@ -161,15 +161,67 @@ def publish(run_path: Path, push: bool = False, remote_url: str | None = None) -
 
         result = {"branch": branch, "base_revision": revision, "files": changed, "pushed": False, "url": sanitize_url(url)}
         if push:
+            # P15: en modo remoto la rama audit/<run_id> es obligatoria (lleva el baseline y la memoria del ciclo).
+            # Sin permiso de escritura se detiene: no hay flujo sin rama publicada.
             try:
                 _run([*NO_HOOKS, "push", "-q", url, f"{branch}:refs/heads/{branch}"], cwd=clone)
-                result["pushed"] = True
             except GitError as exc:
-                # Sin permiso de escritura (o error de red) no se pierde la auditoría: se entrega el informe .md.
-                result["push_error"] = str(exc)[:300]
+                raise GitError(
+                    f"No se pudo publicar {branch}: {str(exc)[:300]}. La rama de auditoría es obligatoria en modo "
+                    "remoto: pida al usuario permiso de escritura en el repositorio auditado y repita publish --push "
+                    "(decisión 20261210-rama-de-auditoria-obligatoria).") from exc
+            result["pushed"] = True
         return result
     finally:
         shutil.rmtree(work, ignore_errors=True)
+
+
+# ---------------------------------------------------------------- ciclos abiertos (P12)
+
+def open_cycles(repo: Path) -> list[dict]:
+    """Ramas audit/* presentes en el remoto y la rama que auditaron (P12: una sola rama en ciclo a la vez).
+
+    Lee `.audit/<run_id>/hallazgos.json` de cada rama sin cambiar el árbol. La rama auditada es
+    `integration.branch` o, si no hay simulación, `target.ref`."""
+    refs = _run(["for-each-ref", "--format=%(refname:strip=3)", "refs/remotes/origin/audit/"], cwd=repo,
+                check=False).stdout.split()
+    out = []
+    for branch in sorted(refs):
+        rid = branch.removeprefix("audit/")
+        if not RUN_ID_RE.match(rid):
+            continue
+        proc = _run(["show", f"origin/{branch}:.audit/{rid}/hallazgos.json"], cwd=repo, check=False)
+        try:
+            data = json.loads(proc.stdout) if proc.returncode == 0 else {}
+        except json.JSONDecodeError:
+            data = {}
+        ref = (data.get("integration") or {}).get("branch") or (data.get("target") or {}).get("ref") or "?"
+        out.append({"branch": branch, "ref": ref, "run_id": rid, "baseline_run_id": data.get("baseline_run_id")})
+    return out
+
+
+def classify_cycles(cycles: list[dict], ref: str, run_id: str | None = None) -> dict[str, list[dict]]:
+    """P12: separa las ramas audit/* del remoto respecto a la rama `ref` que se va a auditar.
+
+    - `otras`: ciclo abierto de otra rama (o de rama ilegible, por prudencia). Bloquea.
+    - `abandonadas`: de la misma rama, pero fuera del ciclo en curso. Sin `run_id` (ronda 1) son todas;
+      con `run_id` (reauditoría), las que no están en su cadena de `baseline_run_id`. Solo avisan.
+    - `en_curso`: la cadena del ciclo en curso."""
+    by_id = {c["run_id"]: c for c in cycles}
+    chain: set[str] = set()
+    rid = run_id
+    while rid and rid in by_id and rid not in chain:
+        chain.add(rid)
+        rid = by_id[rid].get("baseline_run_id")
+    out: dict[str, list[dict]] = {"otras": [], "abandonadas": [], "en_curso": []}
+    for c in cycles:
+        if c["ref"] != ref:
+            out["otras"].append(c)
+        elif c["run_id"] in chain:
+            out["en_curso"].append(c)
+        else:
+            out["abandonadas"].append(c)
+    return out
 
 
 # ---------------------------------------------------------------- cierre del ciclo
@@ -214,6 +266,64 @@ def cycle_branches(repo: Path, final_run: dict) -> tuple[list[dict], list[str]]:
     return found, notes
 
 
+def _branch_refusal(repo: Path, branch: str, rid: str, base_revision: str) -> str | None:
+    """Motivo por el que una rama audit/* no se puede borrar; None si contiene solo `.audit/<run_id>/`."""
+    if not BRANCH_RE.match(branch):
+        return "nombre fuera del patrón audit/<run_id>"
+    tip = _run(["rev-parse", f"origin/{branch}"], cwd=repo).stdout.strip()
+    # publish crea exactamente un commit cuyo padre es la revisión auditada.
+    parents = _run(["rev-list", "--parents", "-n", "1", tip], cwd=repo).stdout.split()[1:]
+    changed = _run(["diff", "--name-only", base_revision, tip], cwd=repo, check=False).stdout.split()
+    outside = [c for c in changed if not c.startswith(f".audit/{rid}/")][:3]
+    why = []
+    if parents != [base_revision]:
+        why.append("no es un único commit sobre la revisión auditada (hay commits adicionales o historia distinta)")
+    if outside:
+        why.append(f"cambios fuera de .audit/{rid}/: {outside}")
+    if not changed:
+        why.append("sin cambios")
+    return "; ".join(why) or None
+
+
+def cleanup_abandoned(repo: Path, ref: str, run_id: str | None = None, delete: bool = False,
+                      confirmed: list[str] | None = None) -> dict:
+    """Borra (con delete=True) las ramas audit/* de ciclos abandonados de la MISMA rama `ref`.
+
+    Nunca toca ciclos de otras ramas ni el ciclo en curso (la cadena de `run_id`). Con delete=True exige la lista
+    `confirmed`, idéntica a la que lista la simulación y que el usuario confirmó de forma explícita
+    (decisión 20261210-limpieza-de-ciclos-abandonados). No guarda ningún registro."""
+    _run([*NO_HOOKS, "fetch", "--all", "--prune", "-q"], cwd=repo)
+    url = _run(["remote", "get-url", "origin"], cwd=repo).stdout.strip()
+    grupos = classify_cycles(open_cycles(repo), ref, run_id)
+    report = {"deleted": [], "refused": [], "kept": [], "dry_run": not delete,
+              "not_touched": sorted(c["branch"] for c in grupos["otras"] + grupos["en_curso"])}
+    candidatas = []
+    for c in grupos["abandonadas"]:
+        try:
+            data = json.loads(read_remote_file(repo, c["branch"], f".audit/{c['run_id']}/hallazgos.json"))
+            base = data["target"]["revision"]
+        except (GitError, ValueError, KeyError, TypeError):
+            report["refused"].append({"branch": c["branch"], "reason": "sin hallazgos.json legible"})
+            continue
+        why = _branch_refusal(repo, c["branch"], c["run_id"], base)
+        if why:
+            report["refused"].append({"branch": c["branch"], "reason": why})
+        else:
+            candidatas.append(c["branch"])
+    if delete:
+        if sorted(confirmed or []) != sorted(candidatas):
+            raise GitError("La lista confirmada no coincide con la simulación ("
+                           f"simulación: {', '.join(sorted(candidatas)) or 'ninguna'}). Repita la simulación y "
+                           "confirme con el usuario la lista exacta. No se borró nada.")
+        for b in candidatas:
+            _run([*NO_HOOKS, "push", "-q", url, "--delete", b], cwd=repo)
+            report["deleted"].append(b)
+        _run([*NO_HOOKS, "fetch", "--prune", "-q"], cwd=repo, check=False)
+    else:
+        report["kept"] = candidatas
+    return report
+
+
 def cleanup(repo: Path, final_run: dict, delete: bool = False, allow_observations: bool = False) -> dict:
     """Borra del remoto (con delete=True) las ramas audit/* del ciclo aprobado. No guarda ningún registro."""
     from .common import load_profile, verdict
@@ -234,23 +344,9 @@ def cleanup(repo: Path, final_run: dict, delete: bool = False, allow_observation
               "dry_run": not delete}
     for e in entries:
         branch, rid = e["branch"], e["run_id"]
-        if not BRANCH_RE.match(branch):
-            report["refused"].append({"branch": branch, "reason": "nombre fuera del patrón audit/<run_id>"})
-            continue
-        tip = _run(["rev-parse", f"origin/{branch}"], cwd=repo).stdout.strip()
-        # publish crea exactamente un commit cuyo padre es la revisión auditada.
-        parents = _run(["rev-list", "--parents", "-n", "1", tip], cwd=repo).stdout.split()[1:]
-        changed = _run(["diff", "--name-only", e["base_revision"], tip], cwd=repo, check=False).stdout.split()
-        outside = [c for c in changed if not c.startswith(f".audit/{rid}/")][:3]
-        if parents != [e["base_revision"]] or not changed or outside:
-            why = []
-            if parents != [e["base_revision"]]:
-                why.append("no es un único commit sobre la revisión auditada (hay commits adicionales o historia distinta)")
-            if outside:
-                why.append(f"cambios fuera de .audit/{rid}/: {outside}")
-            if not changed:
-                why.append("sin cambios")
-            report["refused"].append({"branch": branch, "reason": "; ".join(why)})
+        why = _branch_refusal(repo, branch, rid, e["base_revision"])
+        if why:
+            report["refused"].append({"branch": branch, "reason": why})
             continue
         if delete:
             _run([*NO_HOOKS, "push", "-q", url, "--delete", branch], cwd=repo)
@@ -268,32 +364,56 @@ def cleanup(repo: Path, final_run: dict, delete: bool = False, allow_observation
 # ---------------------------------------------------------------- simulación de integración
 
 def _resolve_branch(clone: Path, name: str) -> str:
-    """Resuelve una rama del clon: primero la remota (origin/<name>), luego la local."""
-    for candidate in (f"origin/{name}", name):
+    """Resuelve una rama del clon de simulación (P16), en este orden: la rama de seguimiento remoto del
+    origen (`upstream/<name>`, lo subido al remoto), la rama del origen (`origin/<name>`) y la local."""
+    for candidate in (f"upstream/{name}", f"origin/{name}", name):
         if _run(["rev-parse", "--verify", "-q", f"{candidate}^{{commit}}"], cwd=clone, check=False).returncode == 0:
             return candidate
     raise GitError(f"La rama '{name}' no existe en el repositorio.")
 
 
+def _real_remote(source: str) -> str:
+    """URL del repositorio real: el `origin` del origen si es un clon local; si no, el propio origen."""
+    if Path(source).is_dir():
+        url = _run(["remote", "get-url", "origin"], cwd=Path(source), check=False).stdout.strip()
+        if url and safe_source(url):
+            return url
+        return str(Path(source).resolve())
+    return source
+
+
 def simulate_integration(source: str, base: str, branch: str, allow_behind: bool = False,
-                         on_merged=None) -> dict:
+                         on_merged=None, keep_dir: Path | None = None) -> dict:
     """Simula `base` + `branch` en un directorio temporal, sin escribir en el origen.
 
     Devuelve un dict con `ok`, `reason`, los commits implicados y, si hay merge, el commit
     resultante (`merged`) y los archivos que cambia la integración. Nunca hace push.
     Bloquea de forma inmediata si `branch` no contiene todo `base` (rama atrasada), salvo
     que `allow_behind` sea True (el usuario lo ha pedido explícitamente).
+
+    Con `keep_dir` (P17), el árbol combinado se conserva en `keep_dir/<repo>` (`result["tree"]`) para que el
+    evaluador de juicio y `validate` lean exactamente lo auditado; su `origin` apunta al repositorio real.
     """
     if not safe_source(source):
         raise GitError("Origen no válido.")
     for name in (base, branch):
         if not SAFE_REF.match(name) or name.startswith("-"):
             raise GitError(f"Nombre de rama no válido: {name!r}")
-    work = Path(tempfile.mkdtemp(prefix="dlc-audit-sim-"))
+    if keep_dir is not None:
+        keep_dir = ensure_outside_repo(keep_dir)
+        keep_dir.mkdir(parents=True, exist_ok=True)
+    work = keep_dir if keep_dir is not None else Path(tempfile.mkdtemp(prefix="dlc-audit-sim-"))
+    keep = False
     try:
         # El directorio se llama como el repositorio: run_scan toma de ahí el nombre del objetivo.
         clone = work / repo_name(source)
+        if clone.exists():
+            raise GitError(f"{clone} ya existe; cada simulación usa una carpeta nueva.")
         _run([*NO_HOOKS, "clone", "-q", "--", source, str(clone)])
+        # P16: las ramas que el origen solo conoce como remotas (clon de fetch) también se resuelven.
+        _run([*NO_HOOKS, "fetch", "-q", source, "+refs/remotes/origin/*:refs/remotes/upstream/*"],
+             cwd=clone, check=False)
+        _run(["remote", "set-url", "origin", _real_remote(source)], cwd=clone)
         base_ref = _resolve_branch(clone, base)
         branch_ref = _resolve_branch(clone, branch)
         base_sha = _run(["rev-parse", base_ref], cwd=clone).stdout.strip()
@@ -323,9 +443,15 @@ def simulate_integration(source: str, base: str, branch: str, allow_behind: bool
                       files=_run(["diff", "--name-only", base_sha, merged], cwd=clone).stdout.split())
         # Archivos que aporta la rama: sirven para separar hallazgos de la rama y heredados de la base.
         result["branch_files"] = _run(["diff", "--name-only", f"{base_sha}...{branch_sha}"], cwd=clone).stdout.split()
+        if keep_dir is not None:
+            result["tree"] = str(clone)
+            keep = True
         if on_merged is not None:
-            # El análisis se hace dentro del directorio temporal, antes de borrarlo.
+            # El análisis se hace dentro del árbol combinado (conservado con keep_dir o temporal).
             result["run"] = on_merged(clone)
         return result
     finally:
-        shutil.rmtree(work, ignore_errors=True)
+        if keep_dir is None:
+            shutil.rmtree(work, ignore_errors=True)
+        elif not keep:
+            shutil.rmtree(work / repo_name(source), ignore_errors=True)

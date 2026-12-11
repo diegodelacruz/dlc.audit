@@ -7,6 +7,7 @@ import os
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from dlc_audit.__main__ import main
@@ -39,6 +40,11 @@ def clone(origin: Path, base: Path) -> Path:
 
 class RemoteGuardTests(unittest.TestCase):
     def setUp(self):
+        # P13: el estado de dlc.audit (limpio y subido) se prueba en test_estado_auditor; aquí no depende
+        # del checkout de quien ejecuta las pruebas.
+        guard = mock.patch("dlc_audit.__main__.auditor_errors", return_value=[])
+        guard.start()
+        self.addCleanup(guard.stop)
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.base = Path(self._tmp.name)

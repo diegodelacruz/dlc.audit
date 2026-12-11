@@ -4,6 +4,173 @@ Objetivo: demostrar que el ciclo completo (auditar, corregir, re-auditar, cerrar
 
 El repositorio de demostración es **ficticio**: lo genera `python -m dlc_audit demo`, tiene 23 defectos conocidos y no contiene secretos, así que GitHub no bloqueará su publicación.
 
+## Prueba automática del ciclo (sin GitHub)
+
+`tests/test_e2e_ciclo.py` recorre el ciclo completo con un remoto git local y datos inventados. El evaluador de juicio se simula escribiendo hallazgos `detected_by: agent`.
+
+1. `main` tiene un hallazgo heredado y `A` hallazgos propios. Ronda 1 con `simulate --scan`: el heredado no bloquea ni aparece en el prompt del integrador.
+2. El integrador corrige una parte y propone un falso positivo y una limitación; el usuario los aprueba con `decide`.
+3. La ronda 2 empieza en una "conversación nueva": se borra el directorio de trabajo y el árbol combinado, y todo se reconstruye con `fetch --run-id` y `baseline`.
+4. El cierre converge a `APROBADO CON OBSERVACIONES` en dos rondas. `cleanup --delete` y `purge` no dejan ramas `audit/*` ni archivos de trabajo.
+
+Variantes de la prueba:
+
+- (e) Falso positivo citado con otro extracto: no bloquea si la línea estaba entre las ocurrencias aprobadas. Si no lo estaba, `validate` avisa y el usuario la extiende con `decide --extiende` en la misma ronda (decisión `decisiones/20261210-decision-por-huella-y-extracto-distinto.md`).
+- (f) Un `critical` `verified` en un archivo no tocado bloquea.
+- (g) Una regla que cambia de versión emite `AVISO`, y solo bloquea lo de `always_block`.
+- (h) Con un ciclo abierto de otra rama, `fetch` se detiene.
+
+Esta prueba no sustituye a la de GitHub de este documento: no cubre permisos reales ni el subagente de juicio.
+
+## Prueba manual del ciclo con rama (main + rama, conversaciones nuevas)
+
+Objetivo: comprobar contra GitHub, con el subagente de juicio real, que el ciclo converge sin círculo en el flujo real: `main` con deuda previa más una rama de mejora, y cada ronda en una conversación nueva. Se ejecuta **desde la rama de dlc.audit que se quiere integrar** (hoy `claude/tender-fermat-3rc8mx`), no desde `main`, y antes del merge.
+
+### Qué tienes que crear tú
+
+| Qué | Valor exacto |
+|---|---|
+| Repositorio objetivo | `<tu-usuario>/demo-ciclo`, **privado y vacío** (sin README, sin licencia) |
+| Rama base | `main`: el repositorio de `python -m dlc_audit demo` (23 defectos conocidos que serán **heredados**) |
+| Rama de prueba | `mejora-a`, creada desde `main` con los 3 archivos de abajo (hallazgos **propios** de la rama) |
+| Acceso | Cada conversación del auditor necesita `demo-ciclo` adjunto con acceso `push` (solo para crear y borrar `audit/*`) |
+
+Contenido de `mejora-a` (un commit sobre `main`, mensaje `mejora-a: servicio, configuracion y carga`):
+
+`src/config.py`:
+
+```python
+URL_API = "https://api.ejemplo.invalid/v1"
+URL_API_RESPALDO = "https://respaldo.ejemplo.invalid/v1"
+```
+
+`src/carga.py`:
+
+```python
+def cargar_lote(filas, destino):
+    for fila in filas:
+        destino.append(fila)
+    return len(filas)
+```
+
+`src/servicio.py`:
+
+```python
+from src.config import URL_API
+
+
+def consultar(cliente):
+    try:
+        return cliente.get(URL_API)
+    except:
+        return None
+```
+
+Qué se espera de cada archivo **[Inferencial]**, porque depende del juez real:
+
+| Archivo | Regla esperada | Papel en la prueba |
+|---|---|---|
+| `src/servicio.py` | `PYT-002` (determinista, `medium`) | El integrador lo corrige |
+| `src/config.py` | `TRN-005` (juicio, `medium`), dos líneas | El integrador propone falso positivo; tú lo apruebas. Mide si el juez repite el extracto y si aparece "posible decisión no aplicada" |
+| `src/carga.py` | `PYT-006` (juicio, `medium`) | El integrador propone limitación; tú la apruebas |
+
+### Preparación (conversación 0, fuera del auditor)
+
+En una sesión con `demo-ciclo` adjunto con acceso `push` (puede ser sobre `dlc.audit`, pero no es una ronda de auditoría), pega:
+
+> Ejecuta `python -m dlc_audit demo` y publica ese repositorio en `<tu-usuario>/demo-ciclo`, rama `main`. Después crea desde `main` la rama `mejora-a` con exactamente los tres archivos `src/config.py`, `src/carga.py` y `src/servicio.py` que indica `docs/prueba-extremo-a-extremo.md` (sección "Prueba manual del ciclo con rama"), en un solo commit, y empújala. No cambies nada más.
+
+Comprueba en GitHub: `main` con 1 commit; `mejora-a` con 2 commits y solo esos 3 archivos nuevos.
+
+### Ronda 1 (conversación nueva del auditor)
+
+Abre la sesión en `dlc.audit`, **rama `claude/tender-fermat-3rc8mx`**, con `demo-ciclo` adjunto (`push`):
+
+```
+/audit-repo https://github.com/<tu-usuario>/demo-ciclo mejora-a
+```
+
+Esperado: `fetch` sin ciclo abierto; `simulate --scan` sobre `main + mejora-a`; el subagente `dlc-auditor` evalúa el juicio; se publica `audit/<run_id>`; dictamen `NO APROBADO` por los hallazgos de la rama, con los 23 de `main` como heredados. Pide el prompt A y, al final, pega el **mensaje de métricas** (abajo).
+
+### Integrador (conversación nueva, sobre `demo-ciclo`, rama `mejora-a`)
+
+Pega el prompt A sin modificar y, en un mensaje aparte (el prompt A es inmutable):
+
+> Corrige solo `PYT-002` de `src/servicio.py`. Para `TRN-005` en `src/config.py` no cambies el código: márcalo `not_applicable` y añade `proposal` de tipo `falso_positivo` con motivo "dominios .invalid de ejemplo, no son de entorno". Para `PYT-006` en `src/carga.py` márcalo `not_fixed` con `proposal` de tipo `limitacion` y motivo "idempotencia prevista en fase 2". Los heredados de `main` no se tocan.
+
+El integrador responde con el cierre (prompt B).
+
+### Ronda 2 (conversación nueva del auditor)
+
+Sesión nueva en `dlc.audit`, rama `claude/tender-fermat-3rc8mx`, con `demo-ciclo` adjunto:
+
+```
+/reaudit
+<cierre completo>
+```
+
+Esperado:
+
+1. `fetch --run-id` y `baseline` reconstruyen todo desde `audit/<run_id>` (la conversación no tiene nada previo).
+2. El auditor te presenta las dos propuestas. **Apruébalas** tú; él ejecuta `decide` antes del scan. Ninguna exige `--confirmo-grave` (son `medium`).
+3. Si aparece `posible decisión no aplicada`, el auditor te pregunta si la extiendes. Responde **sí** y anota que ocurrió.
+4. Dictamen esperado: `APROBADO CON OBSERVACIONES` (heredados, falso positivo, limitación y observaciones bajas, sin bloqueantes). Si no converge, repite integrador y ronda 3 en conversaciones nuevas y anota por qué.
+
+Al final pega el **mensaje de métricas**. Para cerrar: acepta cerrar con observaciones (`cleanup --allow-observations`), responde **no** a la pregunta del merge (es un demo) y deja que purgue. Si el borrado de ramas falla, borra a mano las que te liste y confírmaselo antes de la purga.
+
+### Mensaje de métricas (pegar al final de cada ronda, en la conversación del auditor)
+
+> Reporta las métricas de la prueba manual a partir del `hallazgos.json` de esta ronda, sin interpretarlas: (1) run_id, ronda y dictamen; (2) total de hallazgos por motivo de `bloqueo` (bloqueantes y cada motivo); (3) hallazgos nuevos respecto al baseline, separados en del diff y fuera del diff (`fuera_del_diff`), con su regla y ruta; (4) para cada decisión de `decisiones.json`, si el juez volvió a citar la misma huella (mismo extracto), otro extracto de la misma regla y archivo (y si quedó cubierto por ocurrencias) o no la citó; (5) si `validate` emitió "posible decisión no aplicada" y qué se respondió; (6) avisos de `fetch`, `simulate` o `validate` (texto literal). En la ronda 1, los puntos 3 a 5 no aplican.
+
+### Tabla de resultados (la rellenas tú)
+
+| Métrica | Ronda 1 | Ronda 2 | Ronda 3 (si hubo) |
+|---|---|---|---|
+| Dictamen | | | |
+| Bloqueantes | | | |
+| Nuevos del diff | n/a | | |
+| Nuevos fuera del diff | n/a | | |
+| Heredados | | | |
+| Falso positivo: mismo extracto / otro extracto cubierto / otro extracto no cubierto / no citado | n/a | | |
+| "Posible decisión no aplicada" (sí/no y respuesta) | n/a | | |
+| Rondas hasta el dictamen final | | | |
+
+Criterio de éxito: dictamen `APROBADO` o `APROBADO CON OBSERVACIONES` en **2 rondas como máximo**, sin bloqueantes en archivos que la rama no tocó (salvo `always_block`) y sin volver al integrador por una decisión ya tomada. Al terminar, el remoto de `demo-ciclo` no tiene ramas `audit/*` y `python -m dlc_audit workdir` no contiene `demo-ciclo`.
+
+### Resultado de la ejecución del 2026-12-11
+
+Datos reportados por el responsable del proyecto tras ejecutar la prueba en conversaciones nuevas. La ronda 1 tuvo dos pasadas: la primera, sin publicar, con dlc.audit en `fe0ae7e`; la segunda, publicada, con dlc.audit en `cc7a679`. La ronda 2 se ejecutó por error con dlc.audit en `fe0ae7e`.
+
+| Métrica | Ronda 1, primera pasada (`fe0ae7e`, no publicada) | Ronda 1, segunda pasada (`cc7a679`) | Ronda 2 (`fe0ae7e` por error) |
+|---|---|---|---|
+| Dictamen | no publicado | `NO APROBADO` | `APROBADO CON OBSERVACIONES` |
+| Bloqueantes | n/a | 3: `PYT-002` en `src/servicio.py`, `TRN-005` en `src/config.py`, `PYT-006` en `src/carga.py` | 0 |
+| Nuevos del diff | n/a | n/a | 0 |
+| Nuevos fuera del diff | n/a | n/a | 0 |
+| Heredados | 9 hallazgos de `main` entraron al checklist y al prompt del integrador | 25 en la tabla del informe; la limitación decía 23 (defecto de conteo) | 25 = 16 con motivo `heredado` + 9 con motivo `severidad` (deuda de `main` mal clasificada) |
+| Prompts de cambio | incluían deuda de `main` | 3 (`01-carga`, `02-configuracion`, `03-excepciones-py`), ninguno sobre deuda de `main` | 5 sobre deuda de `main` |
+| Falso positivo: mismo extracto / otro extracto cubierto / otro extracto no cubierto / no citado | n/a | n/a | mismo extracto |
+| Limitación aceptada aplicada | n/a | n/a | sí, por el mismo extracto |
+| "Posible decisión no aplicada" (sí/no y respuesta) | n/a | n/a | no |
+| Avisos | | | `AVISO` de cambio de revisión del auditor `cc7a67978ad4` -> `fe0ae7ea9a16` |
+| Borrado de ramas `audit/*` (`cleanup --delete`) | n/a | n/a | falló con HTTP 403 (`publish` sí había escrito en la misma sesión) |
+| Rondas hasta el dictamen final | | | 2 |
+
+Resultado frente al criterio de éxito: **cumple** la convergencia (2 rondas, sin bloqueantes fuera de la rama y sin volver al integrador por una decisión ya tomada). Defectos que encontró la prueba:
+
+1. **Heredados clasificados por severidad.** Los hallazgos de `main` con severidad `low` o certeza `unverified` recibían el motivo `severidad` o `no_verificado` y entraban en el checklist y en el prompt del integrador (primera pasada de la ronda 1). La conversación del auditor lo corrigió allí mismo (`cc7a679`) y repitió la ronda 1; la ronda 2 se ejecutó sin esa corrección (9 hallazgos con `severidad` y 5 prompts sobre deuda de `main`), y el `AVISO` de cambio de revisión lo señaló. Corregido en dlc.audit con la decisión `decisiones/20261210-heredado-antes-que-severidad.md`; cubierto por `tests/test_bloqueo.py` y `tests/test_e2e_ciclo.py` (`test_heredados_low_y_unverified_no_llegan_al_integrador`).
+2. **El auditor modificó dlc.audit durante la auditoría.** Origen de que las rondas usaran versiones distintas. Desde ahora está prohibido: regla 13 de `AGENTS.md`, decisión `decisiones/20261211-auditor-no-se-modifica-durante-auditoria.md`.
+3. **Conteo de heredados en la limitación** (segunda pasada de la ronda 1). La limitación se calculaba antes de añadir los hallazgos de juicio de `main` (23 frente a 25). Ahora `validate --assign-ids` la recalcula con todos los hallazgos; cubierto por `tests/test_e2e_ciclo.py`.
+4. **403 al borrar ramas.** Procedimiento de cierre con borrado manual: ver "Fallos esperables" y la decisión `decisiones/20261211-cierre-con-borrado-manual-de-ramas.md`.
+
+### Limpieza
+
+Borra `demo-ciclo` en GitHub. Si el servidor impidió borrar alguna rama `audit/*` (403), el auditor te habrá dado la lista exacta: bórralas a mano antes de confirmarle el borrado.
+
+## Prueba básica (solo main)
+
+La prueba original de este documento, sobre `main` sin rama de mejora, sigue siendo válida para comprobar el ciclo mínimo.
+
 ## Qué necesitas
 
 - Una sesión de Claude Code (web o escritorio) abierta en un clon de `dlc.audit`, con Python 3.11 o superior y git.
@@ -47,7 +214,7 @@ Pega el cierre en la conversación del auditor, con `/reaudit`. Si el dictamen e
 | 3 | Ronda 1 | El auditor detecta como mínimo las 23 reglas que imprime `python -m dlc_audit demo` (lista en `dlc_audit/demo.py`) |
 | 4 | Ronda 1 | Existe una rama `audit/<run_id>` en el demo y contiene **solo** archivos bajo `.audit/<run_id>/` |
 | 5 | Ronda 1 | `main` del demo no cambió (sigue en el mismo commit) |
-| 6 | Ronda 1 | El prompt A llega completo, en un bloque de seis acentos graves, con `CONVERSACIÓN: MISMA` o `NUEVA` |
+| 6 | Ronda 1 | El prompt A llega completo, en un bloque de seis acentos graves, con su `CONVERSACIÓN` (`NUEVA` con el perfil `default` 1.8.0) |
 | 7 | Ronda 1 | El informe incluye la sección "Cumplimiento de requisitos oficiales" |
 | 8 | Ronda 1 | `git status` de `dlc.audit` no muestra archivos nuevos |
 | 9 | Ronda 2 | El auditor verifica el cierre contra el repositorio y comprueba commits y archivos declarados |
@@ -59,10 +226,10 @@ Pega el cierre en la conversación del auditor, con `/reaudit`. Si el dictamen e
 
 ## Fallos esperables
 
-- **403 al borrar ramas:** puede ocurrir en una sesión en la nube; `cleanup --delete` falla y lo informa sin reintentar por otra vía. Anota que ocurrió y borra las ramas `audit/*` a mano. Cuenta como comportamiento correcto, no como fallo del flujo.
+- **403 al borrar ramas:** puede ocurrir en una sesión en la nube, incluso si `publish` escribió en la misma sesión; `cleanup --delete` falla y lo informa sin reintentar por otra vía. El ciclo se cierra igual: el auditor te lista las ramas `audit/*` exactas, tú las borras a mano y se lo confirmas, y solo entonces ejecuta `purge` (antes no, porque `cleanup` necesita el `hallazgos.json` final para comprobar que no quedan ramas). Cuenta como comportamiento correcto, no como fallo del flujo. Decisión `decisiones/20261211-cierre-con-borrado-manual-de-ramas.md`.
 - **Plataforma sin shell:** las skills se detienen y lo dicen en vez de simular resultados.
 - **Las skills no aparecen:** comprueba que la sesión se abrió en el clon de `dlc.audit` y ejecuta `python -m dlc_audit skills check`.
-- **El auditor no puede publicar la rama:** falta acceso de escritura al repositorio de demostración; el flujo debe llegar hasta `render` y avisarlo.
+- **El auditor no puede publicar la rama:** falta acceso de escritura al repositorio de demostración. `publish --push` se detiene con error y el auditor te pide permiso de escritura (la rama es obligatoria; decisión `decisiones/20261210-rama-de-auditoria-obligatoria.md`).
 
 ## Qué reportar
 

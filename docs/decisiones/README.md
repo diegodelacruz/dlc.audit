@@ -37,6 +37,19 @@ Una decisión de diseño por archivo, con nombre `AAAAMMDD-slug.md`, un `Estado:
 | [20261204-lenguaje-no-declarado.md](20261204-lenguaje-no-declarado.md) | Regla TRN-011: lenguaje de programación no declarado | aceptada | 2026-12-04 |
 | [20261204-prompt-cierre-sin-rol-auditor.md](20261204-prompt-cierre-sin-rol-auditor.md) | El prompt del integrador no contiene instrucciones de auditor | aceptada | 2026-12-04 |
 | [20261204-prompts-inmutables.md](20261204-prompts-inmutables.md) | Los prompts que el usuario pega son inmutables | aceptada | 2026-12-04 |
+| [20261210-simulacion-en-reauditoria-y-arbol-combinado.md](20261210-simulacion-en-reauditoria-y-arbol-combinado.md) | Simulación en cada ronda y árbol combinado conservado (P16, P17, P2, P3) | aceptada | 2026-12-10 |
+| [20261210-bloqueo-calculado-y-dictamen.md](20261210-bloqueo-calculado-y-dictamen.md) | Bloqueo calculado por hallazgo y dictamen desde la ronda 2 (P18, P1, P5, P10, P14) | aceptada (punto 6 modificado por `20261210-heredado-antes-que-severidad.md`) | 2026-12-10 |
+| [20261210-heredado-antes-que-severidad.md](20261210-heredado-antes-que-severidad.md) | `heredado` se evalúa antes que `severidad` y `no_verificado` | aceptada | 2026-12-10 |
+| [20261210-memoria-del-ciclo-y-aprobaciones.md](20261210-memoria-del-ciclo-y-aprobaciones.md) | Memoria del ciclo y aprobaciones registradas por el auditor (P4, P8) | aceptada | 2026-12-10 |
+| [20261210-excepciones-en-juicio-y-ocurrencias.md](20261210-excepciones-en-juicio-y-ocurrencias.md) | Excepciones en el juicio y todas las ocurrencias por hallazgo (P6, P7) | aceptada | 2026-12-10 |
+| [20261210-estado-del-auditor.md](20261210-estado-del-auditor.md) | dlc.audit comprueba su propio estado antes de auditar (P13) | aceptada | 2026-12-10 |
+| [20261210-conversacion-nueva-y-una-rama-en-ciclo.md](20261210-conversacion-nueva-y-una-rama-en-ciclo.md) | Conversación nueva por defecto y una sola rama en ciclo (P9, P11, P12) | aceptada | 2026-12-10 |
+| [20261210-rama-de-auditoria-obligatoria.md](20261210-rama-de-auditoria-obligatoria.md) | Rama de auditoría obligatoria en modo remoto (P15) | aceptada | 2026-12-10 |
+| [20261210-cierre-con-limitaciones-sin-cero-nuevos.md](20261210-cierre-con-limitaciones-sin-cero-nuevos.md) | Cierre con limitaciones sin exigir cero hallazgos nuevos | aceptada | 2026-12-10 |
+| [20261210-decision-por-huella-y-extracto-distinto.md](20261210-decision-por-huella-y-extracto-distinto.md) | Decisión aprobada y hallazgo citado con otro extracto (caso e del E2E) | aceptada | 2026-12-10 |
+| [20261210-limpieza-de-ciclos-abandonados.md](20261210-limpieza-de-ciclos-abandonados.md) | Limpieza de ramas de ciclos abandonados de la misma rama (`cleanup --abandoned`) | aceptada | 2026-12-10 |
+| [20261211-auditor-no-se-modifica-durante-auditoria.md](20261211-auditor-no-se-modifica-durante-auditoria.md) | El auditor no modifica dlc.audit durante una auditoría (regla 13) | aceptada | 2026-12-11 |
+| [20261211-cierre-con-borrado-manual-de-ramas.md](20261211-cierre-con-borrado-manual-de-ramas.md) | Cierre del ciclo cuando falla el borrado de ramas | aceptada | 2026-12-11 |
 
 ## No portada
 

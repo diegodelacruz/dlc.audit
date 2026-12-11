@@ -232,29 +232,76 @@ def current_ref(path: Path) -> str:
     return _git(path, "rev-parse", "--abbrev-ref", "HEAD") or "no-git"
 
 
+def line_key(line: str) -> str:
+    """Huella de una línea (P7): sha1 del texto normalizado, truncado. Permite verificar una ocurrencia
+    sin copiar su texto al informe."""
+    return hashlib.sha1(normalize(line).encode("utf-8")).hexdigest()[:10]
+
+
 def es_heredado(finding: dict) -> bool:
     """Hallazgo en un archivo que la rama no toca (viene de la base). Es informativo para la rama."""
-    return finding.get("origen") == "base"
+    motivo = (finding.get("bloqueo") or {}).get("motivo")
+    return motivo == "heredado" or (motivo is None and finding.get("origen") == "base")
+
+
+# Motivos de no bloqueo que no se piden al integrador: no son de su rama, no son reales o ya se aceptaron.
+NO_CORREGIBLES = ("heredado", "falso_positivo", "limitacion_aceptada")
+
+
+def motivo_de(finding: dict, profile: dict | None = None) -> str | None:
+    """Motivo de no bloqueo del hallazgo (P18): el del campo calculado o, si falta, el clasificado al vuelo."""
+    if "bloqueo" in finding:
+        return finding["bloqueo"].get("motivo")
+    from .bloqueo import clasificar
+    return clasificar(finding, profile or {})["motivo"]
 
 
 def corregibles(findings: list[dict]) -> list[dict]:
-    """Hallazgos que el integrador debe corregir en la rama: se excluyen los heredados de la base."""
-    return [f for f in findings if not es_heredado(f)]
+    """Hallazgos que el integrador debe atender en la rama: se excluyen los heredados de la base, los falsos
+    positivos aprobados y las limitaciones aceptadas."""
+    return [f for f in findings if not es_heredado(f) and motivo_de(f) not in NO_CORREGIBLES]
+
+
+# Grupos de observaciones (no bloqueantes) del informe, por motivo de `bloqueo`.
+GRUPOS_OBSERVACION = (
+    ("pendientes", "Observaciones pendientes (no bloquean, pero siguen abiertas)", ("severidad", "no_verificado", "max_rondas")),
+    ("decididas", "Resueltas por decisión del usuario (falso positivo aprobado, limitación aceptada)",
+     ("falso_positivo", "limitacion_aceptada")),
+    ("heredadas", "Heredadas de la base", ("heredado",)),
+    ("informativas", "Informativas (fuera del diff, regla cambiada en el ciclo)", ("fuera_del_diff", "regla_cambiada")),
+)
+
+
+def grupos_observacion(findings: list[dict], profile: dict) -> dict[str, list[dict]]:
+    """Separa los hallazgos en `bloqueantes` y en los cuatro grupos de observaciones. Solo `pendientes` cuenta
+    como "observación" en el texto del dictamen."""
+    out: dict[str, list[dict]] = {"bloqueantes": []}
+    out.update({k: [] for k, _, _ in GRUPOS_OBSERVACION})
+    for f in findings:
+        if is_blocking(f, profile):
+            out["bloqueantes"].append(f)
+            continue
+        motivo = motivo_de(f, profile)
+        key = next((k for k, _, motivos in GRUPOS_OBSERVACION if motivo in motivos), "pendientes")
+        out[key].append(f)
+    return out
 
 
 def is_blocking(finding: dict, profile: dict) -> bool:
-    cfg = profile.get("approval", {})
-    if es_heredado(finding):
-        return False
-    if finding["confidence"] == "unverified" and not cfg.get("unverified_blocks", False):
-        return False
-    return finding["severity"] in cfg.get("block_on", ["critical", "high", "medium"])
+    """Lee el campo calculado `bloqueo` (P18). Un hallazgo sin el campo se clasifica al vuelo sin contexto
+    de ciclo (runs antiguos o construidos a mano)."""
+    if "bloqueo" in finding:
+        return bool(finding["bloqueo"]["bloquea"])
+    from .bloqueo import clasificar
+    return clasificar(finding, profile)["bloquea"]
 
 
 def verdict(findings: list[dict], profile: dict) -> str:
-    if not findings:
+    """Dictamen a partir del campo `bloqueo`. Un falso positivo aprobado no cuenta como observación."""
+    reales = [f for f in findings if motivo_de(f, profile) != "falso_positivo"]
+    if not reales:
         return "APROBADO"
-    if any(is_blocking(f, profile) for f in findings):
+    if any(is_blocking(f, profile) for f in reales):
         return "NO APROBADO"
     return "APROBADO CON OBSERVACIONES"
 

@@ -1,6 +1,6 @@
 # 2026-12-02 Fecha de aprobación de una limitación: ancla y precisión
 
-Estado: aceptada
+Estado: aceptada. Anotación (2026-12-10): reemplazada parcialmente por `20261210-memoria-del-ciclo-y-aprobaciones.md`: la aprobación la registra el auditor con `decide` (approved_at calculado por código); la del cierre del integrador es solo una propuesta.
 
 ## Contexto
 

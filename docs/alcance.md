@@ -66,8 +66,8 @@ Cada ciclo tiene un máximo de rondas (`max_rondas`) y criterios de cierre cuand
 | Modo sobre el objetivo | No modifica el código. Únicas escrituras: crear ramas `audit/<run_id>` con archivos bajo `.audit/<run_id>/` (guardián en `publish`) y borrar las de un ciclo aprobado (guardián en `cleanup`). Reemplaza la decisión inicial de "solo lectura estricta" porque el flujo exige una rama con las observaciones |
 | Formatos | `.md`, `.json`, prompts `.md` |
 | Entrada | Enlace del repositorio (URL https/ssh) y rama o commit opcional |
-| Conversación | Cada prompt indica `MISMA` o `NUEVA`; ambos son autosuficientes. Confirmado por el usuario |
-| Dictamen | `critical`, `high` y `medium` bloquean; los no verificados no. Confirmado por el usuario |
+| Conversación | Cada prompt indica `MISMA` o `NUEVA`; ambos son autosuficientes. Confirmado por el usuario. Desde el perfil 1.8.0, `NUEVA` para ambos roles (decisión `decisiones/20261210-conversacion-nueva-y-una-rama-en-ciclo.md`) |
+| Dictamen | `critical`, `high` y `medium` bloquean; los no verificados no. Confirmado por el usuario. Desde 2026-12-10, según el campo calculado `bloqueo` (heredados, fuera del diff, falsos positivos y limitaciones aprobadas no bloquean; decisión `decisiones/20261210-bloqueo-calculado-y-dictamen.md`) |
 | Cierre del ciclo | Al aprobar: borrar ramas `audit/*` del ciclo y preguntar al usuario si genera el prompt de merge. Confirmado por el usuario |
 | Almacenamiento de resultados | **Ninguno en este repositorio.** Archivos de trabajo en el directorio temporal del sistema, purgados al cerrar el ciclo; el informe final solo en la conversación. Decisión del usuario, 2026-11-26 |
 

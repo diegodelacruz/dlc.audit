@@ -84,7 +84,7 @@ class ProtocolTests(unittest.TestCase):
         run, run_path = self.round1()
         text = (run_path.parent / "prompt-integrador.md").read_text(encoding="utf-8")
         for needle in (run["target"]["revision"], f"audit/{run['run_id']}", run["run_id"],
-                       "CONVERSACIÓN: MISMA", "NO APROBADO", "git worktree add", "cierre", "TRN-001"):
+                       "CONVERSACIÓN: NUEVA", "NO APROBADO", "git worktree add", "cierre", "TRN-001"):
             self.assertIn(needle, text)
         self.assertNotIn("<" + "undefined", text)
         self.assertNotIn("ABCDEFGHIJKLMNOP", text)

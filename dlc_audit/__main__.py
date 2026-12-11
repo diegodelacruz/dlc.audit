@@ -8,18 +8,58 @@ import shutil
 import sys
 from pathlib import Path
 
+from . import memoria
+from .bloqueo import asignar_bloqueo, cambios_auditor, contexto_ciclo, decisiones_no_aplicadas
 from .closure import check_closure, cross_check
 from .demo import build_demo
-from .common import (PolicyError, ensure_outside_repo, purge_root_is_safe, load_json, max_rondas_of, remote_errors, round_warning,
-                     save_json, utc_now, workdir)
+from .common import (ROOT, PolicyError, ensure_outside_repo, purge_root_is_safe, load_json, load_profile, max_rondas_of,
+                     remote_errors, round_warning, save_json, utc_now, workdir)
 from .gitops import GitError, _run, cleanup, default_branch, fetch, publish, simulate_integration
 from .render import render_integrator_prompt, render_merge_prompt, render_prompts, render_report, render_revision_prompt
 from .scan import run_scan
 from .skills import check_portability, check_sync, package_zip, sync as sync_skills
-from .validate import validate_run
+from .validate import limitacion_heredados, validate_run
+
+
+def auditor_errors(root: Path = ROOT) -> list[str]:
+    """P13: dlc.audit solo audita desde un estado reproducible: árbol limpio y commit presente en una rama
+    remota (decisión 20261210-estado-del-auditor). Lista vacía si se puede auditar."""
+    from .common import _git
+    root = Path(root)
+    if _git(root, "rev-parse", "--is-inside-work-tree") != "true":
+        return [f"dlc.audit: {root} no es un repositorio git; el resultado no sería reproducible."]
+    errors = []
+    if _git(root, "status", "--porcelain"):
+        errors.append("dlc.audit: hay cambios sin commit en el auditor (reglas, perfil, skills o código). "
+                      "Haga commit y push de dlc.audit antes de auditar.")
+    if not _git(root, "remote"):
+        errors.append("dlc.audit: el clon del auditor no tiene remoto; su revisión no se puede reproducir.")
+    elif not _git(root, "branch", "-r", "--contains", "HEAD"):
+        errors.append("dlc.audit: el commit del auditor no está en ninguna rama remota. Haga push de dlc.audit "
+                      "antes de auditar.")
+    return errors
+
+
+def _preparar(run: dict, run_path: Path) -> dict:
+    """Asigna el campo `bloqueo` (P18) con las decisiones guardadas junto al run (P4)."""
+    asignar_bloqueo(run, load_profile(run["profile"]["name"]), memoria.cargar(run_path.parent))
+    return run
+
+
+def _avisos_ciclo(run: dict) -> None:
+    """P14: avisa si el auditor, el perfil o alguna regla cambiaron desde el inicio del ciclo."""
+    for aviso in cambios_auditor(run):
+        print(f"AVISO: {aviso}")
+        run["limitations"].append(f"Cambio del auditor en el ciclo: {aviso}")
 
 
 def cmd_scan(args: argparse.Namespace) -> int:
+    own = auditor_errors()
+    if own:
+        for p in own:
+            print(f"ERROR: {p}")
+        print("No se generaron hallazgos.")
+        return 1
     problems = remote_errors(Path(args.target))
     if problems:
         for p in problems:
@@ -28,8 +68,11 @@ def cmd_scan(args: argparse.Namespace) -> int:
         return 1
     baseline = load_json(Path(args.baseline)) if args.baseline else None
     run = run_scan(Path(args.target), args.profile, ref=args.ref, baseline=baseline)
+    _avisos_ciclo(run)
     out = Path(args.out) if args.out else workdir() / "runs" / run["target"]["name"] / run["run_id"] / "hallazgos.json"
     save_json(out, run)
+    if args.baseline:
+        memoria.heredar(Path(args.baseline), out.parent)
     pending = [r["id"] for r in run["rules"] if r["status"] == "pending"]
     print(f"Run: {run['run_id']}")
     print(f"Archivo: {out}")
@@ -45,6 +88,14 @@ def cmd_validate(args: argparse.Namespace) -> int:
         run["finished_at"] = utc_now()
     errors, warnings = validate_run(run, Path(args.target) if args.target else None,
                                     final=args.final, assign_ids=args.assign_ids)
+    if args.assign_ids or args.final:
+        _preparar(run, path)
+        # Caso e, punto 3: coincide con una decisión solo por regla y ruta: se pregunta al usuario, no se silencia.
+        for n in decisiones_no_aplicadas(run, memoria.cargar(path.parent)):
+            warnings.append(
+                f"posible decisión no aplicada: {n['id']} coincide en regla y ruta con {n['huella']} ({n['tipo']}), "
+                "pero cita una línea no aprobada. Pregunte al usuario si la extiende: python -m dlc_audit decide "
+                f"{path} --finding {n['id']} --extiende {n['huella']} --aprobado-por <usuario>")
     for w in warnings:
         print(f"AVISO: {w}")
     for e in errors:
@@ -64,11 +115,13 @@ def cmd_render(args: argparse.Namespace) -> int:
         print("No se renderiza un run que no pasa 'validate --final' (use --force solo para borradores).")
         return 1
     out_dir = Path(args.out_dir) if args.out_dir else Path(args.run).parent
+    _preparar(run, Path(args.run))
     baseline = load_json(Path(args.baseline)) if args.baseline else None
     closure = load_json(Path(args.closure)) if args.closure else None
     index = render_prompts(run, out_dir)
-    integrator = render_integrator_prompt(run, out_dir, sin_rama=args.sin_rama)
-    report = render_report(run, out_dir, index, baseline, closure=closure, has_integrator_prompt=integrator is not None)
+    integrator = render_integrator_prompt(run, out_dir)
+    report = render_report(run, out_dir, index, baseline, closure=closure, has_integrator_prompt=integrator is not None,
+                           decisiones=memoria.cargar(Path(args.run).parent))
     print(f"Informe: {report}")
     print(f"Prompts: {len(index)} en {out_dir / 'prompts'}")
     print(f"Prompt del integrador: {integrator or 'no aplica (sin hallazgos)'}")
@@ -85,6 +138,21 @@ def cmd_fetch(args: argparse.Namespace) -> int:
         print(f"ERROR: {exc}")
         return 1
     print(f"Ruta: {info['path']}\nRama: {info['ref']}\nRevisión: {info['revision']}\nURL: {info['url']}")
+    # P12: una sola rama en ciclo de auditoría a la vez (bloqueo duro; decisión 20261210-conversacion-nueva-y-una-rama-en-ciclo).
+    from .gitops import classify_cycles, open_cycles
+    grupos = classify_cycles(open_cycles(Path(info["path"])), info["ref"], args.run_id)
+    for c in grupos["abandonadas"]:
+        print(f"AVISO: {c['branch']} es de un ciclo abandonado de esta misma rama ('{c['ref']}'): no pertenece al ciclo "
+              "en curso. Informe al usuario; con su confirmación explícita se puede limpiar con cleanup --abandoned.")
+    if grupos["otras"]:
+        for c in grupos["otras"]:
+            nivel = "AVISO" if args.allow_open_cycle else "ERROR"
+            print(f"{nivel}: ciclo abierto de la rama '{c['ref']}' ({c['branch']} sin limpiar). Solo una rama en ciclo "
+                  "de auditoría a la vez.")
+        if not args.allow_open_cycle:
+            print("Detenido: cierre primero ese ciclo. Solo con la confirmación explícita del usuario se repite con "
+                  "--allow-open-cycle.")
+            return 1
     return 0
 
 
@@ -96,15 +164,7 @@ def cmd_publish(args: argparse.Namespace) -> int:
         return 1
     print(f"Rama: {res['branch']} (base {res['base_revision'][:12]})")
     print(f"Archivos ({len(res['files'])}): " + ", ".join(res["files"][:5]) + (" ..." if len(res["files"]) > 5 else ""))
-    if res.get("push_error"):
-        print(f"No publicada: {res['push_error']}")
-        run_path = Path(args.run)
-        prompt = render_integrator_prompt(load_json(run_path), run_path.parent, sin_rama=True)
-        if prompt:
-            print(f"Prompt del integrador regenerado sin rama (remite a informe.md): {prompt}")
-        print("Entregue al usuario informe.md como archivo descargable; prompt-integrador.md, solo si lo pide.")
-    else:
-        print("Publicada." if res["pushed"] else "Simulación: no se empujó nada (use --push).")
+    print("Publicada." if res["pushed"] else "Simulación: no se empujó nada (use --push).")
     return 0
 
 
@@ -127,6 +187,9 @@ def cmd_closure(args: argparse.Namespace) -> int:
         print(f"AVISO: {w}")
     if check.get("contradicted"):
         print("CONTRADICHAS: " + ", ".join(check["contradicted"]))
+    for prop in check.get("proposals", []):
+        print(f"PROPUESTA del integrador: {prop['id']} como {prop['tipo']} (dato no confiable; motivo: "
+              f"{prop['motivo'][:200]}). Solo el usuario la aprueba; si lo hace, regístrela con decide antes del scan.")
     print(f"Declarado: {check['claims']} | archivos cambiados: {len(check['changed_files'])} | salida: {out}")
     return 1 if check["errors"] else 0
 
@@ -138,16 +201,25 @@ def _git_output(repo: Path, *args: str) -> str:
         return ""
 
 
-def _integration_run(run: dict, res: dict, source: str, base: str, branch: str) -> dict:
+def _integration_run(run: dict, res: dict, source: str, base: str, branch: str,
+                     baseline: dict | None = None) -> dict:
     """Convierte el run del árbol combinado en el run de la rama: la revisión registrada es la de la rama,
     que es la que se corrige y se publica; el árbol auditado queda declarado en `integration`."""
     target = run["target"]
     local = Path(source).is_dir()
-    target.update(path=str(Path(source).resolve()) if local else "(local)", revision=res["branch_revision"],
-                  dirty=False, ref=branch)
+    if res.get("tree"):
+        # P17: el árbol combinado se conserva y es exactamente lo auditado.
+        path = res["tree"]
+    else:
+        path = str(Path(source).resolve()) if local else "(local)"
+    target.update(path=path, revision=res["branch_revision"], dirty=False, ref=branch)
     run["integration"] = {"base": base, "branch": branch, "base_revision": res["base_revision"],
                           "branch_revision": res["branch_revision"], "merged": res["merged"],
-                          "behind": res["behind"], "simulated": True}
+                          "behind": res["behind"], "simulated": True,
+                          "branch_files": sorted(res.get("branch_files", []))}
+    if baseline is not None and res.get("tree"):
+        # P1: el diff de la ronda se mide en la rama (baseline..punta de la rama), no en el árbol combinado.
+        contexto_ciclo(run, baseline, Path(res["tree"]), res["branch_revision"])
     if res["merged"] != res["branch_revision"]:
         run["limitations"].append(
             f"Auditoría del árbol combinado {res['merged'][:12]} ({base} + {branch}); la revisión registrada es "
@@ -155,11 +227,7 @@ def _integration_run(run: dict, res: dict, source: str, base: str, branch: str) 
     ramas = set(res.get("branch_files", []))
     for f in run["findings"]:
         f["origen"] = "rama" if any(e["path"] in ramas for e in f["evidence"]) else "base"
-    heredados = sum(1 for f in run["findings"] if f["origen"] == "base")
-    if heredados:
-        run["limitations"].append(
-            f"{heredados} hallazgo(s) heredado(s) de '{base}' en archivos que '{branch}' no modifica: "
-            "son informativos, no bloquean la rama y no se incluyen en los prompts de corrección.")
+    limitacion_heredados(run)  # se recalcula en validate --assign-ids, con los hallazgos de juicio
     if res["behind"]:
         run["limitations"].append(
             f"'{branch}' está atrasada {res['behind']} commit(s) respecto a '{base}': resultado informativo. "
@@ -167,11 +235,33 @@ def _integration_run(run: dict, res: dict, source: str, base: str, branch: str) 
     return run
 
 
+def _simulation_out(args: argparse.Namespace) -> Path:
+    """Salida por defecto de simulate, por repositorio, para que `purge <repo>` la elimine."""
+    from .gitops import repo_name
+    return workdir() / "simulations" / repo_name(args.source) / f"{args.branch}-sobre-{args.base}.json"
+
+
 def cmd_simulate(args: argparse.Namespace) -> int:
-    on_merged = (lambda path: run_scan(path, args.profile, ref=f"{args.base}+{args.branch}")) if args.scan else None
+    if args.scan:
+        own = auditor_errors()
+        if own:
+            for p in own:
+                print(f"ERROR: {p}")
+            print("No se generaron hallazgos.")
+            return 1
+    baseline = load_json(Path(args.baseline)) if args.baseline else None
+    on_merged = (lambda path: run_scan(path, args.profile, ref=f"{args.base}+{args.branch}", baseline=baseline)) \
+        if args.scan else None
+    keep_dir = None
+    if args.scan:
+        from .gitops import repo_name
+        import tempfile
+        parent = workdir() / "integracion" / repo_name(args.source)
+        parent.mkdir(parents=True, exist_ok=True)
+        keep_dir = Path(tempfile.mkdtemp(prefix=utc_now().replace("-", "").replace(":", "") + "-", dir=parent))
     try:
         res = simulate_integration(args.source, args.base, args.branch, allow_behind=args.allow_behind,
-                                   on_merged=on_merged)
+                                   on_merged=on_merged, keep_dir=keep_dir)
     except GitError as exc:
         print(f"ERROR: {exc}")
         return 1
@@ -180,7 +270,7 @@ def cmd_simulate(args: argparse.Namespace) -> int:
         print(f"ATENCIÓN: {res['reason']}")
         print("Informe al usuario y pida confirmación. Si confirma, repita el comando con --allow-behind; "
               "el resultado será informativo y no se publicará.")
-        out = Path(args.out) if args.out else workdir() / "simulations" / f"{args.branch}-sobre-{args.base}.json"
+        out = Path(args.out) if args.out else _simulation_out(args)
         save_json(out, res)
         return 2
     print(f"{args.branch} + {args.base}: {res['reason']}")
@@ -188,15 +278,20 @@ def cmd_simulate(args: argparse.Namespace) -> int:
         print("Conflictos: " + ", ".join(res["conflicts"][:10]))
     if res["ok"]:
         print(f"Commit simulado: {res['merged']} | archivos: {len(res['files'])}")
-    out = Path(args.out) if args.out else workdir() / "simulations" / f"{args.branch}-sobre-{args.base}.json"
+    out = Path(args.out) if args.out else _simulation_out(args)
     save_json(out, res)
     print(f"Salida: {out}")
     if run is not None:
-        run = _integration_run(run, res, args.source, args.base, args.branch)
+        run = _integration_run(run, res, args.source, args.base, args.branch, baseline)
+        _avisos_ciclo(run)
         run_out = workdir() / "runs" / run["target"]["name"] / run["run_id"] / "hallazgos.json"
         save_json(run_out, run)
+        if args.baseline:
+            memoria.heredar(Path(args.baseline), run_out.parent)
         pending = [r["id"] for r in run["rules"] if r["status"] == "pending"]
-        print(f"Run de integración: {run['run_id']} | hallazgos: {len(run['findings'])} | archivo: {run_out}")
+        print(f"Run de integración: {run['run_id']} | ronda {run['round']} | hallazgos: {len(run['findings'])} | "
+              f"archivo: {run_out}")
+        print(f"Árbol combinado (lo auditado; se elimina con purge): {res.get('tree')}")
         if pending:
             print(f"Reglas pendientes de juicio ({len(pending)}): {', '.join(pending)}")
         if res["behind"]:
@@ -205,6 +300,11 @@ def cmd_simulate(args: argparse.Namespace) -> int:
 
 
 def cmd_cleanup(args: argparse.Namespace) -> int:
+    if args.abandoned:
+        return _cleanup_abandoned(args)
+    if not args.run:
+        print("ERROR: indique el hallazgos.json de la ronda final (o --abandoned con --branch).")
+        return 2
     final = load_json(Path(args.run))
     try:
         rep = cleanup(Path(args.repo), final, delete=args.delete, allow_observations=args.allow_observations)
@@ -222,6 +322,34 @@ def cmd_cleanup(args: argparse.Namespace) -> int:
         print(f"NO TOCADA (no pertenece a este ciclo): {b}")
     for n in rep["notes"]:
         print(f"AVISO: {n}")
+    return 1 if rep["refused"] else 0
+
+
+def _cleanup_abandoned(args: argparse.Namespace) -> int:
+    """Ramas audit/* de ciclos abandonados de la misma rama (decisión 20261210-limpieza-de-ciclos-abandonados)."""
+    from .gitops import cleanup_abandoned
+    if not args.branch:
+        print("ERROR: --abandoned exige --branch (la rama del objetivo).")
+        return 2
+    if args.delete and not args.ramas:
+        print("ERROR: --delete exige --ramas con la lista exacta de la simulación, confirmada por el usuario.")
+        return 2
+    confirmed = [b.strip() for b in (args.ramas or "").split(",") if b.strip()]
+    try:
+        rep = cleanup_abandoned(Path(args.repo), args.branch, args.run_id, delete=args.delete, confirmed=confirmed)
+    except GitError as exc:
+        print(f"ERROR: {exc}")
+        return 1
+    for b in rep["deleted"]:
+        print(f"ELIMINADA: {b}")
+    for b in rep["kept"]:
+        print(f"SE ELIMINARÍA (simulación; con la confirmación del usuario use --delete --ramas): {b}")
+    for r in rep["refused"]:
+        print(f"RECHAZADA: {r['branch']}: {r['reason']}")
+    for b in rep["not_touched"]:
+        print(f"NO TOCADA (otra rama o ciclo en curso): {b}")
+    if not (rep["deleted"] or rep["kept"] or rep["refused"]):
+        print("No hay ramas de ciclos abandonados de esta rama.")
     return 1 if rep["refused"] else 0
 
 
@@ -252,6 +380,42 @@ def cmd_revision(args: argparse.Namespace) -> int:
     out.write_text(text, encoding="utf-8", newline="\n")
     print(text)
     print(f"\n(Copia también en: {out})", file=sys.stderr)
+    return 0
+
+
+def cmd_baseline(args: argparse.Namespace) -> int:
+    """P4: trae de la rama audit/<run_id> el hallazgos.json (baseline) y el decisiones.json de la ronda anterior."""
+    from .gitops import repo_name
+    repo = Path(args.repo)
+    dest_dir = workdir() / "runs" / repo_name(str(repo)) / f"baseline-{args.run_id}"
+    try:
+        path = memoria.MemoriaRamaAuditoria(repo).descargar(args.run_id, dest_dir)
+    except ValueError as exc:
+        print(f"ERROR: {exc}")
+        return 1
+    n = len(memoria.cargar(dest_dir))
+    print(f"Baseline: {path}")
+    print(f"Decisiones del ciclo: {n} (en {dest_dir / memoria.FILE})")
+    return 0
+
+
+def cmd_decide(args: argparse.Namespace) -> int:
+    """P8: registra una decisión que el usuario aprobó en esta conversación, antes de la nueva ronda."""
+    try:
+        if args.extiende:
+            entry = memoria.extender(Path(args.baseline), args.finding, args.extiende, args.aprobado_por, args.motivo,
+                                     confirmo_grave=args.confirmo_grave)
+        elif not args.tipo or not args.motivo:
+            raise ValueError("indique --tipo y --motivo (o --extiende con la huella de una decisión vigente).")
+        else:
+            entry = memoria.registrar(Path(args.baseline), args.finding, args.tipo, args.motivo, args.aprobado_por,
+                                      confirmo_grave=args.confirmo_grave)
+    except ValueError as exc:
+        print(f"ERROR: {exc}")
+        return 1
+    print(f"Decisión registrada: {entry['huella']} -> {entry['tipo']} (aprobada por {entry['approved_by']}, "
+          f"{entry['approved_at']}).")
+    print(f"Archivo: {Path(args.baseline).parent / memoria.FILE}")
     return 0
 
 
@@ -301,7 +465,7 @@ def cmd_workdir(args: argparse.Namespace) -> int:
     return 0
 
 
-WORKDIR_SUBDIRS = ("runs", "clones", "demo", "simulations", "packages")
+WORKDIR_SUBDIRS = ("runs", "clones", "demo", "simulations", "packages", "integracion")
 
 
 def cmd_purge(args: argparse.Namespace) -> int:
@@ -319,7 +483,8 @@ def cmd_purge(args: argparse.Namespace) -> int:
         if not args.name or not re.fullmatch(r"[\w.-]+", args.name) or args.name in (".", ".."):
             print("ERROR: indique el nombre del repositorio auditado (o --all).")
             return 2
-        targets = [base / "runs" / args.name, base / "clones" / args.name, base / "demo" / args.name]
+        targets = [base / "runs" / args.name, base / "clones" / args.name, base / "demo" / args.name,
+                   base / "integracion" / args.name, base / "simulations" / args.name]
     removed = 0
     for t in targets:
         if t.exists():
@@ -356,14 +521,15 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--baseline", help="hallazgos.json de una auditoría anterior.")
     p.add_argument("--closure", help="closure-check.json generado por el comando closure.")
     p.add_argument("--force", action="store_true", help="Renderiza aunque falle la validación (borradores).")
-    p.add_argument("--sin-rama", action="store_true",
-                   help="La rama de auditoría no se publicó: el prompt remite a informe.md entregado como archivo.")
     p.set_defaults(func=cmd_render)
 
     p = sub.add_parser("fetch", help="Clona por enlace y deja el árbol en la rama o commit indicado.")
     p.add_argument("source", help="URL del repositorio (https/ssh) o ruta local.")
     p.add_argument("--ref", help="Rama, etiqueta o commit (por defecto, la rama por defecto del remoto).")
     p.add_argument("--dest", help="Carpeta de clones (por defecto, el directorio de trabajo temporal).")
+    p.add_argument("--run-id", help="Reauditoría: run_id del cierre. Sus ramas audit/* son el ciclo en curso.")
+    p.add_argument("--allow-open-cycle", action="store_true",
+                   help="Continúa aunque otra rama tenga un ciclo abierto. Solo con confirmación explícita del usuario.")
     p.set_defaults(func=cmd_fetch)
 
     p = sub.add_parser("publish", help="Publica la rama audit/<run_id> en el repositorio auditado.")
@@ -379,6 +545,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--scan", action="store_true",
                    help="Audita el árbol combinado y guarda el run de la rama en el directorio de trabajo.")
     p.add_argument("--profile", default="default", help="Perfil de reglas (por defecto default).")
+    p.add_argument("--baseline", help="hallazgos.json de la ronda anterior: el run sale como ronda N+1.")
     p.add_argument("--allow-behind", action="store_true",
                    help="Permite simular aunque la rama esté atrasada; solo si el usuario lo pide explícitamente.")
     p.add_argument("--out", help="Ruta del JSON de salida (por defecto, en el directorio de trabajo).")
@@ -394,10 +561,15 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(func=cmd_closure)
 
     p = sub.add_parser("cleanup", help="Elimina las ramas audit/* de un ciclo aprobado (no guarda registros).")
-    p.add_argument("run", help="hallazgos.json de la ronda final (dictamen APROBADO).")
+    p.add_argument("run", nargs="?", help="hallazgos.json de la ronda final (dictamen APROBADO). No con --abandoned.")
     p.add_argument("--repo", required=True, help="Clon del repositorio auditado.")
     p.add_argument("--delete", action="store_true", help="Elimina las ramas del remoto. Sin esto solo simula.")
     p.add_argument("--allow-observations", action="store_true", help="Acepta también APROBADO CON OBSERVACIONES.")
+    p.add_argument("--abandoned", action="store_true",
+                   help="Ramas audit/* de ciclos abandonados de la misma rama (--branch). Nunca otras ramas ni el ciclo en curso.")
+    p.add_argument("--branch", help="Con --abandoned: rama del objetivo.")
+    p.add_argument("--run-id", help="Con --abandoned: run_id del ciclo en curso (su cadena no se toca).")
+    p.add_argument("--ramas", help="Con --abandoned --delete: lista exacta (separada por comas) que el usuario confirmó.")
     p.set_defaults(func=cmd_cleanup)
 
     p = sub.add_parser("merge-prompt", help="Genera el prompt para que el integrador integre la rama aprobada.")
@@ -414,6 +586,24 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--ref", help="Rama a auditar (por defecto, la del baseline).")
     p.add_argument("--out")
     p.set_defaults(func=cmd_revision)
+
+    p = sub.add_parser("baseline", help="Trae el baseline y las decisiones del ciclo desde la rama audit/<run_id>.")
+    p.add_argument("repo", help="Clon del repositorio auditado (ya traído con fetch).")
+    p.add_argument("--run-id", required=True, help="run_id de la ronda anterior.")
+    p.set_defaults(func=cmd_baseline)
+
+    p = sub.add_parser("decide", help="Registra un falso positivo o una limitación aprobados por el usuario.")
+    p.add_argument("baseline", help="hallazgos.json de la ronda anterior (baseline); con --extiende, el de la ronda actual.")
+    p.add_argument("--finding", required=True, help="id (huella) del hallazgo.")
+    p.add_argument("--tipo", choices=memoria.TIPOS, help="Obligatorio salvo con --extiende (hereda el tipo).")
+    p.add_argument("--motivo", help="Obligatorio salvo con --extiende (hereda el motivo).")
+    p.add_argument("--extiende", help="Huella de una decisión vigente que se extiende a este hallazgo de la ronda "
+                                      "actual (misma regla y ruta). Vale en esta ronda; solo con aprobación del usuario.")
+    p.add_argument("--confirmo-grave", action="store_true",
+                   help="Falso positivo sobre un hallazgo de approval.always_block. Solo con la confirmación literal "
+                        "del usuario en la conversación para ese hallazgo concreto.")
+    p.add_argument("--aprobado-por", required=True, help="Quién aprobó (el usuario).")
+    p.set_defaults(func=cmd_decide)
 
     p = sub.add_parser("skills", help="Valida, sincroniza o empaqueta las skills portables (skills/ es la fuente).")
     p.add_argument("action", choices=("check", "sync", "package"))

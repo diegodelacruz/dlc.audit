@@ -4,6 +4,49 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Unreleased]
 
+### Corregido
+
+- **`heredado` antes que `severidad`.** Los hallazgos de la base con severidad `low` o certeza `unverified` se clasificaban como `severidad` o `no_verificado` y entraban en el checklist y en el prompt del integrador como si fueran de la rama. Ahora `heredado` se evalúa justo después de `falso_positivo`. Decisión `docs/decisiones/20261210-heredado-antes-que-severidad.md`; prueba `tests/test_bloqueo.py`.
+- **Conteo de heredados en la limitación.** La limitación "N hallazgo(s) heredado(s)" se calculaba en `simulate` antes de añadir los hallazgos de juicio de `main`, y no coincidía con la tabla del informe (23 frente a 25 en la prueba manual). Ahora `validate --assign-ids` la recalcula con todos los hallazgos (`validate.limitacion_heredados`).
+- Prueba E2E con un heredado `low` y otro `unverified`: quedan como `heredado`, no generan prompts de cambio ni aparecen en el prompt del integrador (`tests/test_e2e_ciclo.py`).
+
+### Añadido (2026-12-11)
+
+- **Regla 13 de `AGENTS.md` (1.14): el auditor no modifica dlc.audit durante una auditoría.** Un defecto del propio auditor se reporta, el ciclo se detiene y se corrige en una conversación de desarrollo aparte. Skills `audit-repo` y `reaudit` actualizadas. Decisión `docs/decisiones/20261211-auditor-no-se-modifica-durante-auditoria.md`.
+- **Cierre con borrado manual de ramas.** Si `cleanup --delete` falla (por ejemplo, HTTP 403), el ciclo se cierra igual: el auditor lista las ramas exactas, el usuario las borra y `purge` se ejecuta solo tras su confirmación. Decisión `docs/decisiones/20261211-cierre-con-borrado-manual-de-ramas.md`.
+- Resultado de la prueba manual del ciclo con rama en `docs/prueba-extremo-a-extremo.md`. `docs/protocolo.md` y `docs/contrato-salida.md` reflejan el orden de motivos con `heredado` después de `falso_positivo`.
+
+### Cambiado (ciclo auditor-integrador, 2026-12-10)
+
+- **Bloqueo calculado (P18, P1, P5, P10, P14).** Cada hallazgo lleva `bloqueo` = `{bloquea, motivo}`, calculado en `dlc_audit/bloqueo.py`; dictamen, informe y prompts usan solo ese campo. Motivos: `falso_positivo`, `severidad`, `no_verificado`, `heredado`, `limitacion_aceptada`, `regla_cambiada`, `fuera_del_diff`, `max_rondas`. `approval.always_block` (`critical` con cualquier certeza, `high` `verified`) sigue bloqueando fuera del diff, en `max_rondas` y con regla cambiada. Un `critical` `unverified` no bloquea. Si cambian dlc.audit, el perfil o una regla durante el ciclo, la ronda emite `AVISO`. Decisión `docs/decisiones/20261210-bloqueo-calculado-y-dictamen.md`; pruebas `tests/test_bloqueo.py`.
+- **Reauditoría sobre el árbol combinado (P16, P17, P2, P3).** `simulate --scan --baseline` repite la simulación en la ronda N+1; el árbol combinado se conserva en `integracion/<repo>/` para que el juicio lea lo mismo que `scan`; la rama se resuelve como `upstream/`, `origin/` o local; todos los hallazgos reciben `origen`. Decisión `docs/decisiones/20261210-simulacion-en-reauditoria-y-arbol-combinado.md`; pruebas `tests/test_simulacion_ciclo.py`.
+- **Memoria del ciclo y aprobaciones (P4, P8).** `decisiones.json` en la rama `audit/<run_id>`, heredado con `--baseline`; comandos `baseline` (trae baseline y decisiones desde la rama) y `decide` (el usuario aprueba falsos positivos y limitaciones). El integrador solo propone (`proposal` en el cierre); su `approved_by`/`approved_at` se degrada a aviso. El cierre solo exige los hallazgos corregibles. Decisión `docs/decisiones/20261210-memoria-del-ciclo-y-aprobaciones.md`; pruebas `tests/test_memoria_ciclo.py`, `tests/test_operacion_ciclo.py`.
+- **Excepciones y ocurrencias (P6, P7).** Las excepciones vigentes del perfil (`coverage.exceptions_vigentes`) también filtran los hallazgos de juicio; `occurrences` agrupa todas las líneas de un mismo problema y la persistencia se mide por ellas. Decisión `docs/decisiones/20261210-excepciones-en-juicio-y-ocurrencias.md`; pruebas `tests/test_excepciones_ocurrencias.py`.
+- **Estado del auditor (P13).** `scan` y `simulate --scan` exigen que dlc.audit esté limpio y su commit en una rama remota. Decisión `docs/decisiones/20261210-estado-del-auditor.md`; pruebas `tests/test_estado_auditor.py`.
+- **Rama de auditoría obligatoria (P15).** Si `publish --push` no puede escribir, se detiene con error y pide permiso de escritura. `AGENTS.md` 1.11: la frase de la regla 11 sobre la entrega sin rama queda anotada como reemplazada. Decisión `docs/decisiones/20261210-rama-de-auditoria-obligatoria.md`; pruebas en `tests/test_validacion_estructura.py`.
+- **Conversación nueva y una rama en ciclo (P9, P11, P12).** Perfil `default` 1.8.0: `handoff` `NUEVA` para ambos roles, y `approval.always_block` y `approval.no_limitation_rules` explícitos. `fetch` avisa si hay un ciclo abierto de otra rama (`gitops.open_cycles`). Decisión `docs/decisiones/20261210-conversacion-nueva-y-una-rama-en-ciclo.md`; pruebas `tests/test_operacion_ciclo.py`.
+- **Sospechas graves sin verificar.** `informe.md` muestra al inicio los hallazgos `critical` o `high` `unverified` ("Sospechas graves sin verificar: decide el usuario"); las skills los mencionan primero.
+- Plantilla del integrador: el integrador ya no escribe `approved_by`/`approved_at`; propone con `proposal` y el usuario decide con `decide`. Las tablas indican "Bloquea" con su motivo y las ocurrencias de cada hallazgo.
+- Skills `audit-repo` y `reaudit`, `references/evaluacion-juicio.md`, `docs/protocolo.md` y `docs/contrato-salida.md` actualizados con el flujo anterior.
+
+- **P12 con bloqueo duro.** `fetch` termina con error si otra rama del mismo repositorio tiene un ciclo abierto; solo continúa con `--allow-open-cycle` (tras confirmación explícita del usuario). Avisa sin bloquear de las ramas `audit/*` de ciclos abandonados de la misma rama; `--run-id` identifica la cadena del ciclo en curso en la reauditoría. Pruebas en `tests/test_operacion_ciclo.py`.
+- Cierre con limitaciones: ya no se exigen cero hallazgos nuevos. Decisión `docs/decisiones/20261210-cierre-con-limitaciones-sin-cero-nuevos.md`.
+- `AGENTS.md` 1.12: el punto 8 de "Code Review Rules" aclara que P0 a P3 son prioridades de comentarios de revisión de PR, sin relación con la severidad de los hallazgos.
+- Prueba de extremo a extremo automática del ciclo (`tests/test_e2e_ciclo.py`, Bloque 4).
+- **Decisiones por ocurrencias (caso e).** `decide` guarda la evidencia y todas las ocurrencias aprobadas. La decisión cubre otro extracto de la misma regla y archivo si sus líneas estaban aprobadas. Si coincide solo por regla y ruta, `validate` avisa `posible decisión no aplicada` y `decide --extiende` la extiende en la misma ronda. Decisión `docs/decisiones/20261210-decision-por-huella-y-extracto-distinto.md`; pruebas `tests/test_memoria_ciclo.py` y `tests/test_e2e_ciclo.py`.
+- **`cleanup --abandoned`.** Borra ramas `audit/*` de ciclos abandonados de la misma rama, con simulación, verificación de contenido y la lista confirmada por el usuario (`--ramas`). `AGENTS.md` 1.13 anota la regla 2 como modificada. Decisión `docs/decisiones/20261210-limpieza-de-ciclos-abandonados.md`; pruebas en `tests/test_operacion_ciclo.py`.
+- **Salvaguarda de hallazgos graves.** `decide` (y `--extiende`) de tipo falso positivo sobre un hallazgo de `approval.always_block` exige `--confirmo-grave`; sin esa marca en `decisiones.json`, el falso positivo no silencia el hallazgo. El informe los lista al inicio ("Hallazgos graves marcados como falso positivo por el usuario"). Decisión `docs/decisiones/20261210-memoria-del-ciclo-y-aprobaciones.md`, punto 10; pruebas `ConfirmacionGraveTests`.
+- **Conteo de observaciones.** El informe separa bloqueantes, observaciones pendientes, resueltas por decisión, heredadas e informativas. "Hay N observación(es)" solo cuenta las pendientes. Pruebas en `tests/test_operacion_ciclo.py` y `tests/test_e2e_ciclo.py`.
+
+### Corregido
+
+- `purge <repo>` no eliminaba la salida de `simulate` (`simulations/<rama>-sobre-<base>.json`). Ahora `simulate` la escribe en `simulations/<repo>/` y `purge` la elimina. Lo detectó la prueba de extremo a extremo.
+
+### Retirado
+
+- `render --sin-rama`, la regeneración del prompt en `publish` y `push_error` en la salida de `publish` (añadidos en este mismo ciclo de cambios, ver "Añadido"): sustituidos por la rama obligatoria (P15).
+- Error de `cross_check` por aprobación posterior al inicio de la ronda: las aprobaciones ya no vienen del cierre.
+
 ### Cambiado
 
 - Los prompts que el usuario pega son inmutables (`AGENTS.md` regla 10, v1.10): sin marcadores ni datos por completar. Decisión `docs/decisiones/20261204-prompts-inmutables.md`.

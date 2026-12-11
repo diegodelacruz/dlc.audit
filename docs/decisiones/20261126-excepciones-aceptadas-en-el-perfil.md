@@ -1,6 +1,6 @@
 # 2026-11-26 Excepciones aceptadas en el perfil del auditor
 
-Estado: aceptada. Anotación (2026-12-04): EXC-001, EXC-002 y EXC-003 se retiran del perfil `default` 1.7.0 porque apuntaban a rutas que no existen en este repositorio. El mecanismo `accepted_exceptions` sigue vigente.
+Estado: aceptada. Anotación (2026-12-04): EXC-001, EXC-002 y EXC-003 se retiran del perfil `default` 1.7.0 porque apuntaban a rutas que no existen en este repositorio. El mecanismo `accepted_exceptions` sigue vigente. Anotación (2026-12-10): las excepciones también filtran los hallazgos de juicio (`20261210-excepciones-en-juicio-y-ocurrencias.md`).
 
 ## Contexto
 

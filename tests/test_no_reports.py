@@ -9,6 +9,7 @@ import re
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from dlc_audit.__main__ import main
@@ -43,6 +44,12 @@ def snapshot() -> set[str]:
 
 
 class NoReportsPolicyTests(unittest.TestCase):
+    def setUp(self):
+        # P13: el estado de dlc.audit se prueba en test_estado_auditor; aquí no depende del checkout local.
+        guard = mock.patch("dlc_audit.__main__.auditor_errors", return_value=[])
+        guard.start()
+        self.addCleanup(guard.stop)
+
     def test_repository_tracks_no_reports(self):
         bad = [f for f in tracked_files()
                if f.startswith(FORBIDDEN_DIRS) or REPORT_NAMES.search(f)]
