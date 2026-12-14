@@ -243,3 +243,116 @@ Responde en la conversación con cada comprobación como `PASA` o `FALLA`, y par
 1. Borra el repositorio de demostración en GitHub (*Settings*, zona de peligro).
 2. Ejecuta `python -m dlc_audit purge demo-auditoria` para eliminar sus archivos de trabajo, incluido el demo generado.
 3. Borra a mano las ramas que el servidor haya impedido borrar.
+
+## Prueba manual del modo local (Windows, macOS y Linux)
+
+Objetivo: auditar un repositorio local de prueba (inventado) sin tocarlo, y comprobar que su estado de git no cambia. Estado de verificación: **[No verificado]** en Windows y macOS hasta que lo ejecute el responsable; en Linux lo cubre la suite (`python -m unittest discover -s tests`) y la E2E automática.
+
+Requisitos: Python 3.11 o superior (python.org), git 2.25.0 o superior, y una copia de dlc.audit (`git clone` del repositorio) con la rama `claude/elegant-tesla-0sdhlm` o `main` cuando esté fusionada.
+
+### Paso 0: carpeta de trabajo aislada (opcional)
+
+Para no mezclar esta prueba con tu carpeta de trabajo real, fije la base:
+
+Linux y macOS:
+
+```bash
+export DLC_AUDIT_WORKDIR="$HOME/dlc-audit-prueba"
+```
+
+Windows (PowerShell):
+
+```powershell
+$env:DLC_AUDIT_WORKDIR = "$HOME\dlc-audit-prueba"
+```
+
+### Paso 1: repositorio de prueba con main y una rama A
+
+Linux y macOS:
+
+```bash
+mkdir -p "$HOME/prueba-modo-local/repo" && cd "$HOME/prueba-modo-local/repo"
+git init -q && git symbolic-ref HEAD refs/heads/main
+printf '# Demo\n\nRepositorio de prueba inventado.\n' > README.md
+printf 'def run(x):\n    return x\n' > app.py
+git add -A && git -c user.name=prueba -c user.email=prueba@example.invalid commit -qm base
+git checkout -qb A
+printf 'def run(x):\n    return eval(x)\n' > app.py
+git -c user.name=prueba -c user.email=prueba@example.invalid commit -qam "A: introduce eval"
+git checkout -q main
+```
+
+Windows (PowerShell):
+
+```powershell
+New-Item -ItemType Directory -Force "$HOME\prueba-modo-local\repo" | Out-Null
+Set-Location "$HOME\prueba-modo-local\repo"
+git init -q; git symbolic-ref HEAD refs/heads/main
+Set-Content -Encoding utf8 README.md "# Demo`n`nRepositorio de prueba inventado."
+Set-Content -Encoding utf8 app.py "def run(x):`n    return x"
+git add -A; git -c user.name=prueba -c user.email=prueba@example.invalid commit -qm base
+git checkout -qb A
+Set-Content -Encoding utf8 app.py "def run(x):`n    return eval(x)"
+git -c user.name=prueba -c user.email=prueba@example.invalid commit -qam "A: introduce eval"
+git checkout -q main
+```
+
+### Paso 2: guardar el estado del repositorio de prueba
+
+Linux y macOS:
+
+```bash
+cd "$HOME/prueba-modo-local/repo" && git status --porcelain > "$HOME/antes-status.txt" && git for-each-ref --format='%(refname) %(objectname)' refs/heads/ > "$HOME/antes-ramas.txt"
+```
+
+Windows (PowerShell):
+
+```powershell
+Set-Location "$HOME\prueba-modo-local\repo"; git status --porcelain | Out-File -Encoding utf8 "$HOME\antes-status.txt"; git for-each-ref --format='%(refname) %(objectname)' refs/heads/ | Out-File -Encoding utf8 "$HOME\antes-ramas.txt"
+```
+
+### Paso 3: abrir el ciclo, auditar la rama A y comprobar
+
+Desde la carpeta de dlc.audit (la ruta del repositorio de prueba va entre comillas):
+
+Linux y macOS:
+
+```bash
+python3 -m dlc_audit fetch "$HOME/prueba-modo-local/repo" --ref A
+python3 -m dlc_audit scan "$HOME/prueba-modo-local/repo" --ref A --base main
+```
+
+Windows (PowerShell):
+
+```powershell
+python -m dlc_audit fetch "$HOME\prueba-modo-local\repo" --ref A
+python -m dlc_audit scan "$HOME\prueba-modo-local\repo" --ref A --base main
+```
+
+Resultado esperado: `Modo: local`, un `Archivo:` dentro de la carpeta persistente y, en los hallazgos, `PYT-007` sobre `app.py`. Si `scan` dice `repositorio local sin ciclo abierto`, repita `fetch`.
+
+### Paso 4: comprobar que el repositorio de prueba no cambió
+
+Linux y macOS:
+
+```bash
+cd "$HOME/prueba-modo-local/repo" && git status --porcelain | diff - "$HOME/antes-status.txt" && git for-each-ref --format='%(refname) %(objectname)' refs/heads/ | diff - "$HOME/antes-ramas.txt" && echo "SIN CAMBIOS"
+```
+
+Windows (PowerShell):
+
+```powershell
+Set-Location "$HOME\prueba-modo-local\repo"; $a = git status --porcelain | Out-String; $b = Get-Content "$HOME\antes-status.txt" -Raw; if ($a -eq $b) { "SIN CAMBIOS (estado)" } else { "CAMBIO" }
+```
+
+Resultado esperado: `SIN CAMBIOS`. Si aparece una diferencia, anótela y no siga: es un fallo que hay que reportar.
+
+### Paso 5: cierre local y purga
+
+El ciclo queda abierto mientras no haya un cierre aprobado. `purge --ciclo` solo borra ciclos **cerrados**: si el ciclo sigue abierto verá `NO ELIMINADO (ciclo abierto)`, y es el comportamiento esperado. Para ver dónde está la memoria, ejecute `python -m dlc_audit workdir`. Si quiere borrar la memoria de la prueba, primero cierre el ciclo con `cleanup` sobre un hallazgos.json aprobado; después:
+
+```bash
+python3 -m dlc_audit purge repo --ciclo --confirmacion "confirmo la purga de esta prueba"
+```
+
+(En Windows, `python` en lugar de `python3`.) Después, borre la carpeta `prueba-modo-local`. Reporte: sistema operativo, versión de Python y de git, el resultado de cada paso y la línea `SIN CAMBIOS`.

@@ -15,6 +15,10 @@ Detalle y garantías: [docs/protocolo.md](docs/protocolo.md).
 
 > **Estado:** v1 incompleta. El núcleo y el protocolo funcionan con Claude Code, pero la prueba de punta a punta en esa plataforma está pendiente del usuario. Codex, ChatGPT y Antigravity son instalables; su ejecución es **[No verificado]** hasta que alguien la pruebe. Ver [docs/alcance.md](docs/alcance.md).
 
+## Modo local (repositorio en tu equipo)
+
+Para auditar un repositorio que está en su equipo, indique la **ruta** (no una URL). El modo se deriva de la carpeta: `fetch <ruta> --ref <rama>` abre el ciclo sin clonar, `scan <ruta> --ref <rama> --base <rama-base>` audita el commit de la rama y `closure`, `cleanup` y `purge --ciclo` cierran el ciclo. No hay `publish` ni `push` en modo local, y dlc.audit no escribe nada en su repositorio. Detalle y pasos de prueba manual en `docs/protocolo.md` y `docs/prueba-extremo-a-extremo.md`.
+
 ## Cambio incompatible: `DLC_AUDIT_WORKDIR` y la carpeta de trabajo
 
 Desde el commit 8 de la rama del modo local:

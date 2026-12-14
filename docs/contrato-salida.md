@@ -204,6 +204,24 @@ Decisión `20261214-guardia-de-integridad`. `python -m dlc_audit guardia antes <
 
 `guardia despues` añade `despues`, `cambios` (diferencias de `git status --porcelain`) y, si falla, `error`. `validate` muestra como errores los `cambios`, el `error` o la falta de `despues`. Límite: no ve escrituras fuera del clon ni en archivos ignorados.
 
+## Modo, origen y exportación del run (modo local)
+
+- `modo`: `"remoto"` o `"local"`, derivado de la carpeta (nunca declarado).
+- `origen`: remoto, `{"tipo": "remoto", "url": "<saneada>"}`; local, `{"tipo": "local", "nombre": "<repo>", "identidad": "<commit raíz menor>"}`. Sin ruta absoluta en el run publicable.
+- `exportacion`: `{"carpeta", "revision", "archivos", "bytes"}`. Copia por blobs del commit auditado (solo archivos legibles, por debajo de `MAX_TEXT_BYTES`). `publish` la redacta como `"(local)"`. Un run nuevo sin `exportacion` no se valida (error claro); los runs anteriores validan contra el disco.
+- `scan_base`: `{"base", "behind", "branch"}` (la rama auditada, también en local).
+
+## Ficheros del modo local
+
+| Fichero | Dónde | Contenido |
+|---|---|---|
+| `ciclo.json` | `<base>/ciclos/<clave>/` | `estado` (`abierto`/`cerrado`), `modo`, `rama`, `identidad`, `ruta` (solo aquí), `creado_utc`, `actualizado_utc`, `cerrado_utc`, `confirmaciones_pendientes` |
+| `ciclo.lock` | `<base>/ciclos/<clave>/` | `pid`, `host`, `fecha` (UTC); existe solo mientras hay un proceso que cambia el ciclo |
+| `rondas/<run_id>/hallazgos.json` y `decisiones.json` | `<base>/ciclos/<clave>/` | Memoria de la ronda |
+| `dlc-audit-origen.json` | `.git/` del clon remoto de dlc.audit | `modo` (`remoto`) y `url` saneada |
+
+La clave del ciclo es `sha1(identidad + "\n" + rama)` con 16 caracteres hexadecimales. La identidad es el commit raíz menor entre todas las referencias del repositorio.
+
 ## Pendientes de `fetch --allow-open-cycle`
 
 `fetch --allow-open-cycle --confirmacion "<frase>"` guarda la confirmación en `.git/dlc-audit-confirmaciones.json` del clon, fuera del árbol de trabajo. El siguiente `scan` o `simulate --scan` sobre ese clon la incorpora a `confirmaciones` del run (con `fecha` UTC) y elimina el archivo pendiente. `purge` elimina el clon y, con él, el pendiente.

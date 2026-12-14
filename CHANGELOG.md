@@ -4,6 +4,14 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Unreleased]
 
+### Documentación (Bloque 3)
+
+- `docs/protocolo.md`: modo local (entrada, ciclo, análisis, cierre, memoria, bloqueo, integrador local, reauditoría, guardia).
+- `docs/contrato-salida.md`: `modo`, `origen`, `exportacion`, ficheros del modo local y clave del ciclo.
+- `AGENTS.md` versión 1.15: reglas 1 y 2 con el modo local; §4 con el flujo local.
+- `docs/prueba-extremo-a-extremo.md`: prueba manual del modo local en Windows, macOS y Linux (**[No verificado]** en Windows y macOS).
+- README: sección Modo local.
+
 ### Añadido (prompts y skills locales, baseline local, L7, resolución temporal)
 
 - Prompts locales: integrador sin push (commit y `git rev-parse HEAD`) y merge con `git merge --no-ff` en el repositorio del usuario.
