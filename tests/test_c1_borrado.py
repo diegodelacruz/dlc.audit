@@ -80,7 +80,7 @@ class DestinoDeBaselineTests(unittest.TestCase):
                     os.environ["DLC_AUDIT_WORKDIR"] = old
             self.assertEqual(destino.parent.name, "mi-repo")
             self.assertEqual(destino.parent.parent.name, "runs")
-            self.assertIn(Path(tmp), destino.parents)
+            self.assertIn(Path(tmp).resolve(), destino.parents)
 
 
 class BorradoProtegidoTests(unittest.TestCase):

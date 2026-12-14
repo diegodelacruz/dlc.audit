@@ -74,7 +74,7 @@ class SimulacionCicloTests(unittest.TestCase):
         tree = Path(run["target"]["path"])
         self.assertTrue((tree / "app.py").is_file(), "el árbol combinado debe conservarse")
         self.assertTrue((tree / "legado.py").is_file())
-        self.assertIn(str(self.base / "wd" / "trabajo" / "integracion"), str(tree))
+        self.assertIn(str((self.base / "wd" / "trabajo" / "integracion").resolve()), str(tree))
         # El remoto del árbol es el repositorio real, para publicar la rama de auditoría allí.
         self.assertEqual(git(tree, "remote", "get-url", "origin"), str(self.bare))
         self.assertEqual(run["target"]["url"], str(self.bare))

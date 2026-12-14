@@ -49,8 +49,8 @@ class CarpetaPersistenteTests(unittest.TestCase):
     def test_dlc_audit_workdir_fija_la_base_y_trabajo_va_dentro(self):
         with tempfile.TemporaryDirectory() as tmp:
             with mock.patch.dict(os.environ, {"DLC_AUDIT_WORKDIR": str(Path(tmp) / "base")}):
-                self.assertEqual(common.workdir(), Path(tmp) / "base" / "trabajo")
-                self.assertEqual(common.ciclos_dir(), Path(tmp) / "base" / "ciclos")
+                self.assertEqual(common.workdir(), (Path(tmp) / "base" / "trabajo").resolve())
+                self.assertEqual(common.ciclos_dir(), (Path(tmp) / "base" / "ciclos").resolve())
 
 
 class BloqueoTests(unittest.TestCase):

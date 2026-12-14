@@ -88,7 +88,7 @@ class HooksPortablesTests(unittest.TestCase):
             ruta = Path(opcion[1].removeprefix("core.hooksPath="))
             self.assertTrue(ruta.is_dir())
             self.assertEqual(list(ruta.iterdir()), [])
-            self.assertIn(Path(tmp), ruta.parents)
+            self.assertIn(Path(tmp).resolve(), ruta.parents)
 
 
 class LimpiezaSinOcultarTests(unittest.TestCase):

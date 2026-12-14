@@ -49,7 +49,7 @@ class PromptsLocalTests(unittest.TestCase):
         self.assertNotIn("Haz push", texto)
         self.assertNotIn("git push", texto)
         self.assertIn("git rev-parse HEAD", texto)
-        self.assertIn(str(self.repo), texto)
+        self.assertIn(str(self.repo.resolve()), texto)
         self.assertIn("audit/", texto)  # solo para prohibir escribir en audit/*
 
     def test_prompt_de_merge_local_usa_merge_local_sin_origin_ni_push(self):

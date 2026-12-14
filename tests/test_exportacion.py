@@ -65,7 +65,16 @@ class ExportacionTests(unittest.TestCase):
         self.assertEqual([e for e in errores if "extracto" in e or "no coincide" in e], [], errores)
 
     def test_rutas_que_solo_difieren_en_mayusculas_se_rechazan(self):
-        r = repo(self.tmp / "r", {"a.txt": b"uno\n", "A.txt": b"dos\n"})
+        # Los dos blobs se registran en el índice sin escribir archivos: en Windows, a.txt y A.txt son el mismo archivo.
+        r = self.tmp / "r"
+        r.mkdir()
+        git(r, "init", "-q")
+        git(r, "symbolic-ref", "HEAD", "refs/heads/main")
+        for nombre, data in (("a.txt", b"uno\n"), ("A.txt", b"dos\n")):
+            sha = subprocess.run(["git", "-C", str(r), "hash-object", "-w", "--stdin"], input=data, capture_output=True,
+                                 check=True).stdout.decode().strip()
+            git(r, "update-index", "--add", "--cacheinfo", f"100644,{sha},{nombre}")
+        git(r, "commit", "-q", "-m", "mayusculas")
         with self.assertRaises(ObjetosError) as ctx:
             run_scan(r, "default", ref="main")
         self.assertIn("mayúsculas", str(ctx.exception))

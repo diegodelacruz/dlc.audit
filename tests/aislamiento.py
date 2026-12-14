@@ -45,6 +45,12 @@ def _aplicar() -> None:
         "LOCALAPPDATA": str(tmp / "local"),
         "DLC_AUDIT_WORKDIR": str(tmp / "base"),
     }
+    # Configuración de git de la suite: sin configuración del sistema y con core.autocrlf=false, para que los
+    # resultados no dependan de los runners (Windows suele tener autocrlf=true en el sistema).
+    git_global = tmp / "gitconfig"
+    git_global.write_text("[core]\n\tautocrlf = false\n\tsafecrlf = false\n", encoding="utf-8")
+    entorno["GIT_CONFIG_NOSYSTEM"] = "1"
+    entorno["GIT_CONFIG_GLOBAL"] = str(git_global)
     snapshot = tmp.parent / f"{tmp.name}-snapshot.json"
     snapshot.write_text(json.dumps(_instantanea(defecto)), encoding="utf-8")  # ANTES de cambiar nada
     os.environ.update(entorno)

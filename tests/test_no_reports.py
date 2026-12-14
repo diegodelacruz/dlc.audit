@@ -121,7 +121,7 @@ class NoReportsPolicyTests(unittest.TestCase):
             out = buf.getvalue()
             run_path = Path(re.search(r"Archivo: (.+)", out).group(1).strip())
             self.assertTrue(run_path.is_file())
-            self.assertIn(str(Path(tmp) / "wd"), str(run_path))
+            self.assertIn(str((Path(tmp) / "wd").resolve()), str(run_path))
             self.assertEqual(snapshot(), before)           # nada nuevo dentro de dlc.audit
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(main(["purge", "clones"]), 0)   # nombre reservado: no borra la carpeta de clones
