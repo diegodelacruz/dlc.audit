@@ -9,7 +9,7 @@ from string import Template
 from .bloqueo import MOTIVO_ES
 from .requisitos import load_requirements
 from .common import (
-    CONFIDENCE_LABEL, GRUPOS_OBSERVACION, ROOT, SEVERITIES, corregibles, ensure_outside_repo, es_heredado,
+    CONFIDENCE_LABEL, ROOT, SEVERITIES, corregibles, politica_observaciones, ensure_outside_repo, es_heredado,
     grupos_observacion, is_blocking, load_catalog, load_profile, match_findings, motivo_de, normalize, verdict,
 )
 
@@ -97,7 +97,7 @@ def render_prompts(run: dict, out_dir: Path, root: Path = ROOT) -> list[tuple[st
         old.unlink()
 
     index = []
-    for n, (group, items) in enumerate(_groups(corregibles(run["findings"])), 1):
+    for n, (group, items) in enumerate(_groups(corregibles(run["findings"], profile)), 1):
         number = f"{n:02d}"
         domains = {catalog[f["rule_id"]]["domain"] for f in items if f["rule_id"] in catalog}
         conv = list(conventions_cfg.get("*", []))
@@ -175,7 +175,7 @@ def _detail_texts(run: dict) -> dict:
 
 def render_integrator_prompt(run: dict, out_dir: Path, root: Path = ROOT) -> Path | None:
     """Prompt único para el integrador, con plantilla de cierre prellenada. None si no hay hallazgos."""
-    findings = _sorted_findings(corregibles(run["findings"]))
+    findings = _sorted_findings(corregibles(run["findings"], load_profile(run["profile"]["name"], root)))
     if not findings:
         return None
     out_dir = ensure_outside_repo(out_dir)
@@ -237,13 +237,17 @@ def render_revision_prompt(baseline: dict, url: str, ref: str, root: Path = ROOT
         raise ValueError("Faltan la URL del repositorio o la rama. Indíquelas antes de generar el prompt.")
     rows = [f"- `{f['id']}` ({SEV_ES[f['severity']]}, {CONFIDENCE_LABEL[f['confidence']]}): {f['title']}"
             for f in _sorted_findings(baseline["findings"])]
-    text = _template("prompt-revision.md.tmpl", root).substitute(
+    # H-14: la comprobación se hace sobre la plantilla, antes de sustituir; el contenido inyectado (títulos) es dato.
+    plantilla = _template("prompt-revision.md.tmpl", root)
+    if PLACEHOLDER_RE.search(plantilla.template):
+        raise ValueError("La plantilla del prompt contiene marcadores sin rellenar; no se entrega.")
+    return plantilla.substitute(
         url=url, ref=ref, run_id=baseline["run_id"], revision=baseline["target"]["revision"],
         findings_list="\n".join(rows) or "- (sin hallazgos en la ronda anterior)",
     )
-    if PLACEHOLDER_RE.search(text):
-        raise ValueError("El prompt contiene marcadores sin rellenar; no se entrega.")
-    return text
+
+
+RUN_ID_LITERAL = re.compile(r"\d{8}T\d{4,6}Z-[\w.-]+")
 
 
 def render_merge_prompt(final_run: dict, branch: str, base: str, root: Path = ROOT) -> str | None:
@@ -257,16 +261,17 @@ def render_merge_prompt(final_run: dict, branch: str, base: str, root: Path = RO
     fmt = {"base": base, "branch": branch, "run": final_run["run_id"]}
     indent = "   "
     merge_cmds = "\n".join(indent + c.format(**fmt) for c in MERGE_COMMANDS[strategy])
-    cleanup = [
-        f"{indent}git worktree list",
-        f"{indent}# Por cada worktree cuya ruta sea ../audit-<sello>, resto de la auditoría:",
-        f"{indent}git worktree remove --force <ruta>",
-        f"{indent}git worktree prune",
-        f"{indent}git branch --list \"audit/*\"",
-        f"{indent}# Por cada rama local listada:",
-        f"{indent}git branch -D <rama>",
-        f"{indent}git fetch origin --prune",
-    ]
+    # H-04 (Q6, P4): nombres literales tomados de la cadena de rondas del ciclo; sin marcadores que completar.
+    cadena = [r for r in ((final_run.get("ciclo") or {}).get("cadena") or [final_run["run_id"]])
+              if RUN_ID_LITERAL.fullmatch(str(r))]
+    if final_run["run_id"] not in cadena:
+        cadena.append(final_run["run_id"])
+    cleanup = [f"{indent}git fetch origin --prune", f"{indent}git worktree list",
+               f"{indent}# Si una ruta o una rama no existe en este equipo, git lo indica: se sigue con la siguiente."]
+    for rid in cadena:
+        cleanup += [f"{indent}git worktree remove --force ../audit-{rid.split('-')[0]}",
+                    f"{indent}git branch -D audit/{rid}"]
+    cleanup.append(f"{indent}git worktree prune")
     conv, why = _conversation(profile, "integrator")
     return _template("prompt-merge.md.tmpl", root).substitute(
         conv=conv, why=why, repo_url=final_run["target"].get("url") or final_run["target"]["name"],
@@ -274,9 +279,8 @@ def render_merge_prompt(final_run: dict, branch: str, base: str, root: Path = RO
         verdict=verdict(final_run["findings"], profile), final_run_id=final_run["run_id"],
         n_rounds=final_run.get("round", 1), strategy=strategy, merge_commands=merge_cmds,
         cleanup_commands="\n".join(cleanup),
-        correction_branch_step=(f"Si creaste `{branch}` exclusivamente para esta auditoría y ya quedó integrada en `{base}`, "
-                                f"elimínala (`git push origin --delete {branch}` y `git branch -d {branch}`). "
-                                "Si no estás seguro de que sea exclusiva de esta auditoría, no la elimines y repórtalo."),
+        correction_branch_step=(f"No borres la rama `{branch}`. Si el usuario decide borrarla después del merge, lo hará "
+                                "él o te lo pedirá expresamente en esta conversación."),
     )
 
 
@@ -383,6 +387,43 @@ def _grave_fp_section(run: dict, profile: dict, decisiones: list[dict] | None) -
     return "\n".join(head + rows) + "\n\n"
 
 
+def _debt_section(findings: list[dict], profile: dict) -> str:
+    """H-19 (Q2): critical y high heredados de la base. No bloquean la rama (decisión 20261210-heredado-antes-que-
+    severidad), pero son deuda grave que debe verse, separada de las sospechas (decisión 20261214-deuda-heredada)."""
+    items = [f for f in _sorted_findings(findings)
+             if f["severity"] in SOSPECHA_GRAVE and motivo_de(f, profile) == "heredado"]
+    if not items:
+        return ""
+    rows = ["## Deuda grave heredada de la base", "",
+            "Hallazgos `critical` o `high` que ya estaban en la base. No bloquean esta rama, porque son deuda de la base "
+            "y no de la rama. Se recomienda abrir un ciclo propio sobre la rama principal para corregirlos.", "",
+            "| Id | Severidad | Título | Ubicación |", "|---|---|---|---|"]
+    for f in items:
+        ev = f["evidence"][0]
+        loc = f"{ev['path']}:{ev['line_start']}" if ev.get("line_start") else ev["path"]
+        rows.append(f"| `{f['id']}` | {SEV_ES[f['severity']]} | {f['title']} | `{loc}` |")
+    return "\n".join(rows) + "\n\n"
+
+
+def _confirmaciones_section(run: dict, decisiones: list[dict] | None) -> str:
+    """H-06 (Q5): frases literales del usuario, junto a quién aprobó y cuándo. El código no puede verificar que las
+    haya escrito el usuario (decisión 20261214-confirmacion-literal-del-usuario)."""
+    def cell(value: object) -> str:
+        return str(value or "-").replace("|", "\\|").replace("\n", " ")
+    rows = [f"| `{cell(d.get('huella'))}` (decisión) | {cell(d.get('tipo'))} | {cell(d.get('approved_by'))} | "
+            f"{cell(d.get('approved_at'))} | {cell(d.get('confirmacion'))} |"
+            for d in decisiones or [] if d.get("confirmacion")]
+    rows += [f"| {cell(c.get('accion'))} | - | usuario | {cell(c.get('fecha'))} | {cell(c.get('frase'))} |"
+             for c in run.get("confirmaciones") or []]
+    if not rows:
+        return ""
+    head = ["## Confirmaciones del usuario", "",
+            "Frases literales con las que el usuario confirmó las acciones sensibles de este ciclo. El auditor las "
+            "registra tal como las recibió; no puede verificar quién las escribió.", "",
+            "| Acción o hallazgo | Tipo | Aprobado por | Fecha (UTC) | Frase literal |", "|---|---|---|---|---|"]
+    return "\n".join(head + rows) + "\n\n"
+
+
 def _suspicions_section(findings: list[dict]) -> str:
     """critical y high `unverified`: no bloquean (regla vigente), pero se destacan al inicio para que decida el
     usuario (decisión 20261210-bloqueo-calculado-y-dictamen)."""
@@ -423,12 +464,12 @@ def _closure_section(check: dict) -> str:
     return "\n".join(rows) + "\n"
 
 
-def _grupos_md(grupos: dict[str, list[dict]]) -> str:
+def _grupos_md(grupos: dict[str, list[dict]], profile: dict) -> str:
     """Desglose del dictamen: bloqueantes y los cuatro grupos de observaciones (solo si hay hallazgos)."""
     if not any(grupos.values()):
         return ""
     rows = ["", "", "| Grupo | Hallazgos |", "|---|---|", f"| Bloqueantes | {len(grupos['bloqueantes'])} |"]
-    rows += [f"| {titulo} | {len(grupos[k])} |" for k, titulo, _ in GRUPOS_OBSERVACION]
+    rows += [f"| {titulo} | {len(grupos[k])} |" for k, titulo, _ in politica_observaciones(profile)["grupos"]]
     return "\n".join(rows)
 
 
@@ -442,13 +483,16 @@ def render_report(run: dict, out_dir: Path, index: list, baseline: dict | None =
     dictamen = verdict(findings, profile)
     grupos = grupos_observacion(findings, profile)
     n_block, n_pend = len(grupos["bloqueantes"]), len(grupos["pendientes"])
+    n_fuera = len(grupos["heredadas"]) + len(grupos["informativas"])
     detail = {
-        "APROBADO": "No hay hallazgos abiertos. No se requiere nueva ronda.",
+        "APROBADO": ("No hay observaciones pendientes. Los hallazgos heredados o informativos no bloquean y se "
+                     "listan abajo." if n_fuera else "No hay hallazgos abiertos. No se requiere nueva ronda."),
         "APROBADO CON OBSERVACIONES": (f"Hay {n_pend} observación(es) pendiente(s), ninguna bloqueante. Corregirlas "
                                        "es opcional." if n_pend else
-                                       "No hay observaciones pendientes ni hallazgos bloqueantes."),
+                                       "No hay observaciones pendientes: quedan solo hallazgos resueltos por decisión "
+                                       "del usuario."),
         "NO APROBADO": f"Hay {n_block} hallazgo(s) bloqueante(s). Se requiere una nueva ronda tras corregirlos.",
-    }[dictamen] + _grupos_md(grupos)
+    }[dictamen] + _grupos_md(grupos, profile)
     counts = {s: sum(1 for f in findings if f["severity"] == s) for s in SEVERITIES}
     table = ["| Severidad | Hallazgos |", "|---|---|"] + [f"| {SEV_ES[s]} | {counts[s]} |" for s in SEVERITIES]
     table.append(f"| **Total** | **{len(findings)}** |")
@@ -477,7 +521,7 @@ def render_report(run: dict, out_dir: Path, index: list, baseline: dict | None =
 
     blocks = []
     if any("origen" in f for f in findings):
-        propios = corregibles(findings)
+        propios = corregibles(findings, profile)
         heredados = [f for f in findings if es_heredado(f)]
         blocks.append("### Hallazgos de la rama auditada\n")
         blocks += bloques(propios, 4) or ["Sin hallazgos propios de la rama.\n"]
@@ -490,7 +534,7 @@ def render_report(run: dict, out_dir: Path, index: list, baseline: dict | None =
         blocks.append("Sin hallazgos.\n")
     checklist = [
         f"- [ ] `{f['id']}` · {SEV_ES[f['severity']]} · {f['title']} · `{f['evidence'][0]['path']}`"
-        for f in _sorted_findings(corregibles(findings))
+        for f in _sorted_findings(corregibles(findings, profile))
     ]
     checklist_section = ("\n".join(checklist) + "\n\nEl integrador marca cada hallazgo como `fixed` en su cierre; "
                          "cualquier otro estado exige una observación (`note`).\n") if checklist \
@@ -516,7 +560,8 @@ def render_report(run: dict, out_dir: Path, index: list, baseline: dict | None =
         auditor_version=run["auditor"]["version"], auditor_revision=run["auditor"]["revision"][:12],
         round=run.get("round", 1),
         baseline_note=f" (baseline `{run['baseline_run_id']}`)" if run.get("baseline_run_id") else "",
-        verdict=dictamen, verdict_detail=detail, suspicions_section=_grave_fp_section(run, profile, decisiones) + _suspicions_section(findings),
+        verdict=dictamen, verdict_detail=detail, suspicions_section=_grave_fp_section(run, profile, decisiones) + _debt_section(findings, profile)
+                                 + _suspicions_section(findings) + _confirmaciones_section(run, decisiones),
         closure_section=_closure_section(closure) if closure else "",
         compliance_section=_compliance_section(run, catalog, root),
         started_at=run["started_at"], finished_at=run.get("finished_at") or "-",

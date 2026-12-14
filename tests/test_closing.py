@@ -88,7 +88,7 @@ class ClosingTests(unittest.TestCase):
     def test_delete_removes_only_cycle_branches(self):
         main_before = git(self.remote, "rev-parse", "main")
         fix_before = git(self.remote, "rev-parse", "fix/auditoria")
-        rep = cleanup(self.repo, self.run3, delete=True)
+        rep = cleanup(self.repo, self.run3, delete=True, confirmacion="Lo apruebo en esta conversación")
         self.assertEqual(len(rep["deleted"]), 2)
         remaining = heads(self.remote)
         self.assertEqual(remaining, {"main", "fix/auditoria", "audit/20260101T0000Z-origin"})
@@ -106,7 +106,7 @@ class ClosingTests(unittest.TestCase):
         git(tamper, "add", "-A")
         git(tamper, "commit", "-q", "-m", "colado")
         git(tamper, "push", "-q", "origin", branch)
-        rep = cleanup(self.repo, self.run3, delete=True)
+        rep = cleanup(self.repo, self.run3, delete=True, confirmacion="Lo apruebo en esta conversación")
         self.assertEqual([r["branch"] for r in rep["refused"]], [branch])
         self.assertIn("commits adicionales", rep["refused"][0]["reason"])
         self.assertIn("codigo_colado.py", rep["refused"][0]["reason"])
@@ -115,7 +115,7 @@ class ClosingTests(unittest.TestCase):
 
     def test_refuses_when_not_approved(self):
         with self.assertRaises(GitError):
-            cleanup(self.repo, self.run2, delete=True)
+            cleanup(self.repo, self.run2, delete=True, confirmacion="Lo apruebo en esta conversación")
         self.assertEqual(len([h for h in heads(self.remote) if h.startswith("audit/")]), 3)
 
     def test_observations_need_explicit_opt_in(self):
@@ -135,9 +135,11 @@ class ClosingTests(unittest.TestCase):
         run3["target"]["revision"] = self.head
         text = render_merge_prompt(run3, "fix/auditoria", "main")
         for needle in (self.head, "fix/auditoria", "git merge --no-ff origin/fix/auditoria", "CONVERSACIÓN: NUEVA",
-                       "git worktree list", 'git branch --list "audit/*"', "detente", "sin force"):
+                       "git worktree list", f"git branch -D audit/{self.run3['run_id']}", "detente", "sin force"):
             self.assertIn(needle, text)
         self.assertIsNone(render_merge_prompt(run3, "main", "main"))
+        # H-04: sin marcadores que completar y sin orden de borrar la rama integrada.
+        self.assertNotIn("git push origin --delete", text)
 
 
 if __name__ == "__main__":

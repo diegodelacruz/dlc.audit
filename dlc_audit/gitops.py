@@ -15,7 +15,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from .common import ensure_outside_repo, load_json, sanitize_url
+from .common import ensure_outside_repo, load_json, sanitize_url, split_z
 
 NO_HOOKS = ["-c", "core.hooksPath=/dev/null"]
 AUDIT_IDENTITY = ["-c", "user.name=dlc.audit", "-c", "user.email=dlc-audit@users.noreply.github.com"]
@@ -154,7 +154,7 @@ def publish(run_path: Path, push: bool = False, remote_url: str | None = None) -
         _run([*NO_HOOKS, *AUDIT_IDENTITY, "commit", "-q", "-m",
               f"Auditoría {run['run_id']}: {n} hallazgo(s), ronda {run.get('round', 1)}"], cwd=clone)
 
-        changed = _run(["diff", "--name-only", revision, "HEAD"], cwd=clone).stdout.split()
+        changed = split_z(_run(["diff", "--name-only", "-z", revision, "HEAD"], cwd=clone).stdout)
         outside = [c for c in changed if not c.startswith(prefix)]
         if outside or not changed:
             raise GitError(f"Guardián: la rama toca rutas fuera de {prefix}: {outside[:3]}")
@@ -196,7 +196,9 @@ def open_cycles(repo: Path) -> list[dict]:
         except json.JSONDecodeError:
             data = {}
         ref = (data.get("integration") or {}).get("branch") or (data.get("target") or {}).get("ref") or "?"
-        out.append({"branch": branch, "ref": ref, "run_id": rid, "baseline_run_id": data.get("baseline_run_id")})
+        # H-08 (P1): una rama cuyo hallazgos.json no es legible es "ilegible": cuenta como abandonada, con aviso.
+        out.append({"branch": branch, "ref": ref, "run_id": rid, "baseline_run_id": data.get("baseline_run_id"),
+                    "ilegible": not data})
     return out
 
 
@@ -215,7 +217,9 @@ def classify_cycles(cycles: list[dict], ref: str, run_id: str | None = None) -> 
         rid = by_id[rid].get("baseline_run_id")
     out: dict[str, list[dict]] = {"otras": [], "abandonadas": [], "en_curso": []}
     for c in cycles:
-        if c["ref"] != ref:
+        if c.get("ilegible") and c["run_id"] not in chain:
+            out["abandonadas"].append(c)  # H-08: no bloquea; solo se limpia por nombre confirmado (P1)
+        elif c["ref"] != ref:
             out["otras"].append(c)
         elif c["run_id"] in chain:
             out["en_curso"].append(c)
@@ -232,6 +236,18 @@ BRANCH_RE = re.compile(r"^audit/\d{8}T\d{4,6}Z-[\w.-]+$")
 def default_branch(repo: Path) -> str:
     head = _run(["symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"], cwd=repo, check=False).stdout.strip()
     return head.removeprefix("origin/") or "main"
+
+
+def rama_base_por_defecto(repo: Path) -> str | None:
+    """H-05 (P3): rama por defecto del remoto (HEAD de origin). None si no se puede determinar."""
+    head = _run(["symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"], cwd=repo, check=False).stdout.strip()
+    return head.removeprefix("origin/") or None
+
+
+def commits_atras(repo: Path, ref: str, base: str) -> int:
+    """Commits de `base` que no están en `ref`: cuánto le falta a la rama para estar al día."""
+    rb, rr = resolve_ref(repo, base), resolve_ref(repo, ref)
+    return int(_run(["rev-list", "--count", f"{rr}..{rb}"], cwd=repo).stdout.strip())
 
 
 def _remote_branch_exists(repo: Path, branch: str) -> bool:
@@ -273,7 +289,7 @@ def _branch_refusal(repo: Path, branch: str, rid: str, base_revision: str) -> st
     tip = _run(["rev-parse", f"origin/{branch}"], cwd=repo).stdout.strip()
     # publish crea exactamente un commit cuyo padre es la revisión auditada.
     parents = _run(["rev-list", "--parents", "-n", "1", tip], cwd=repo).stdout.split()[1:]
-    changed = _run(["diff", "--name-only", base_revision, tip], cwd=repo, check=False).stdout.split()
+    changed = split_z(_run(["diff", "--name-only", "-z", base_revision, tip], cwd=repo, check=False).stdout)
     outside = [c for c in changed if not c.startswith(f".audit/{rid}/")][:3]
     why = []
     if parents != [base_revision]:
@@ -285,13 +301,28 @@ def _branch_refusal(repo: Path, branch: str, rid: str, base_revision: str) -> st
     return "; ".join(why) or None
 
 
+def _confirmar(confirmacion: str | None) -> str:
+    """H-06 (Q5): frase literal obligatoria para borrar ramas. Se comprueba antes de cualquier operación git."""
+    from .common import exigir_confirmacion
+    try:
+        return exigir_confirmacion(confirmacion)
+    except ValueError as exc:
+        raise GitError(str(exc)) from None
+
+
+def _primer_padre(repo: Path, branch: str) -> str | None:
+    return _run(["rev-parse", "-q", "--verify", f"origin/{branch}^"], cwd=repo, check=False).stdout.strip() or None
+
+
 def cleanup_abandoned(repo: Path, ref: str, run_id: str | None = None, delete: bool = False,
-                      confirmed: list[str] | None = None) -> dict:
+                      confirmed: list[str] | None = None, confirmacion: str | None = None) -> dict:
     """Borra (con delete=True) las ramas audit/* de ciclos abandonados de la MISMA rama `ref`.
 
     Nunca toca ciclos de otras ramas ni el ciclo en curso (la cadena de `run_id`). Con delete=True exige la lista
     `confirmed`, idéntica a la que lista la simulación y que el usuario confirmó de forma explícita
     (decisión 20261210-limpieza-de-ciclos-abandonados). No guarda ningún registro."""
+    if delete:
+        _confirmar(confirmacion)
     _run([*NO_HOOKS, "fetch", "--all", "--prune", "-q"], cwd=repo)
     url = _run(["remote", "get-url", "origin"], cwd=repo).stdout.strip()
     grupos = classify_cycles(open_cycles(repo), ref, run_id)
@@ -303,8 +334,11 @@ def cleanup_abandoned(repo: Path, ref: str, run_id: str | None = None, delete: b
             data = json.loads(read_remote_file(repo, c["branch"], f".audit/{c['run_id']}/hallazgos.json"))
             base = data["target"]["revision"]
         except (GitError, ValueError, KeyError, TypeError):
-            report["refused"].append({"branch": c["branch"], "reason": "sin hallazgos.json legible"})
-            continue
+            # H-08 (P1): sin hallazgos.json legible, la base es el padre del commit de publicación.
+            base = _primer_padre(repo, c["branch"]) if c.get("ilegible") else None
+            if base is None:
+                report["refused"].append({"branch": c["branch"], "reason": "sin hallazgos.json legible"})
+                continue
         why = _branch_refusal(repo, c["branch"], c["run_id"], base)
         if why:
             report["refused"].append({"branch": c["branch"], "reason": why})
@@ -316,7 +350,12 @@ def cleanup_abandoned(repo: Path, ref: str, run_id: str | None = None, delete: b
                            f"simulación: {', '.join(sorted(candidatas)) or 'ninguna'}). Repita la simulación y "
                            "confirme con el usuario la lista exacta. No se borró nada.")
         for b in candidatas:
-            _run([*NO_HOOKS, "push", "-q", url, "--delete", b], cwd=repo)
+            try:
+                _run([*NO_HOOKS, "push", "-q", url, "--delete", b], cwd=repo)
+            except GitError as exc:
+                # H-07: un fallo por rama no pierde lo ya borrado; se acumula y el resto sigue.
+                report["refused"].append({"branch": b, "reason": f"borrado rechazado: {exc}"})
+                continue
             report["deleted"].append(b)
         _run([*NO_HOOKS, "fetch", "--prune", "-q"], cwd=repo, check=False)
     else:
@@ -324,9 +363,12 @@ def cleanup_abandoned(repo: Path, ref: str, run_id: str | None = None, delete: b
     return report
 
 
-def cleanup(repo: Path, final_run: dict, delete: bool = False, allow_observations: bool = False) -> dict:
+def cleanup(repo: Path, final_run: dict, delete: bool = False, allow_observations: bool = False,
+            confirmacion: str | None = None) -> dict:
     """Borra del remoto (con delete=True) las ramas audit/* del ciclo aprobado. No guarda ningún registro."""
     from .common import load_profile, verdict
+    if delete:
+        _confirmar(confirmacion)
     from .validate import validate_run
 
     errors, _ = validate_run(final_run, repo, final=True)
@@ -349,7 +391,11 @@ def cleanup(repo: Path, final_run: dict, delete: bool = False, allow_observation
             report["refused"].append({"branch": branch, "reason": why})
             continue
         if delete:
-            _run([*NO_HOOKS, "push", "-q", url, "--delete", branch], cwd=repo)
+            try:
+                _run([*NO_HOOKS, "push", "-q", url, "--delete", branch], cwd=repo)
+            except GitError as exc:
+                report["refused"].append({"branch": branch, "reason": f"borrado rechazado: {exc}"})
+                continue
             report["deleted"].append(branch)
         else:
             report["kept"].append(branch)
@@ -431,7 +477,7 @@ def simulate_integration(source: str, base: str, branch: str, allow_behind: bool
         merge = _run([*NO_HOOKS, *AUDIT_IDENTITY, "merge", "-q", "--no-ff", "--no-edit", "-m",
                       f"Simulación: {base} + {branch}", base_sha], cwd=clone, check=False)
         if merge.returncode != 0:
-            conflicts = _run(["diff", "--name-only", "--diff-filter=U"], cwd=clone, check=False).stdout.split()
+            conflicts = split_z(_run(["diff", "--name-only", "-z", "--diff-filter=U"], cwd=clone, check=False).stdout)
             _run(["merge", "--abort"], cwd=clone, check=False)
             result["conflicts"] = conflicts
             result["reason"] = (f"La integración de '{branch}' en '{base}' tiene conflictos "
@@ -440,9 +486,9 @@ def simulate_integration(source: str, base: str, branch: str, allow_behind: bool
         merged = _run(["rev-parse", "HEAD"], cwd=clone).stdout.strip()
         result.update(ok=True, reason="Integración limpia." if merged == branch_sha else "Integración con cambios de base.",
                       merged=merged,
-                      files=_run(["diff", "--name-only", base_sha, merged], cwd=clone).stdout.split())
+                      files=split_z(_run(["diff", "--name-only", "-z", base_sha, merged], cwd=clone).stdout))
         # Archivos que aporta la rama: sirven para separar hallazgos de la rama y heredados de la base.
-        result["branch_files"] = _run(["diff", "--name-only", f"{base_sha}...{branch_sha}"], cwd=clone).stdout.split()
+        result["branch_files"] = split_z(_run(["diff", "--name-only", "-z", f"{base_sha}...{branch_sha}"], cwd=clone).stdout)
         if keep_dir is not None:
             result["tree"] = str(clone)
             keep = True

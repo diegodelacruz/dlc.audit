@@ -56,7 +56,16 @@ Entrada: el usuario indica la URL del repositorio y, opcionalmente, una rama o u
 
    Si `scan` termina con `ERROR:` y `No se generaron hallazgos.`, lo auditado no está commiteado o no está en el remoto, o el propio dlc.audit tiene cambios sin commit o un commit que no está en el remoto. Detente e informa al usuario el mensaje exacto; después repite desde `fetch`.
 
-3. **Evaluar las reglas de juicio.** Sigue el procedimiento de [evaluacion-juicio.md](references/evaluacion-juicio.md). Si tu plataforma ofrece subagentes, delega la evaluación en uno (en Claude Code, el subagente `dlc-auditor`) pasándole la ruta del `hallazgos.json` y la del clon, con esas mismas instrucciones. Quien prepara el cierre no evalúa sus propios juicios; si no hay subagentes, evalúa tú y decláralo en `limitations`.
+3. **Evaluar las reglas de juicio.** Sigue el procedimiento de [evaluacion-juicio.md](references/evaluacion-juicio.md). Si tu plataforma ofrece subagentes, delega la evaluación en uno (en Claude Code, el subagente `dlc-auditor`, sin shell) pasándole la ruta del `hallazgos.json` y la del clon, con esas mismas instrucciones. Quien prepara el cierre no evalúa sus propios juicios; si no hay subagentes, evalúa tú y decláralo en `limitations`.
+
+   Antes de delegar, y solo entonces, ejecuta la guardia de integridad; al terminar el juicio, compara:
+
+   ```
+   python -m dlc_audit guardia antes <hallazgos.json> --repo <Ruta>
+   python -m dlc_audit guardia despues <hallazgos.json> --repo <Ruta>
+   ```
+
+   Si `guardia despues` termina con error, el objetivo o dlc.audit cambió durante el juicio: no valides la ronda, informa al usuario de los cambios listados y detente. La guardia no ve escrituras fuera del clon ni en archivos ignorados.
 
 4. **Validar**
 
@@ -101,7 +110,7 @@ Con `--scan` se genera el run del árbol combinado `main + <rama>`, que sustituy
 - Si el resultado es conflicto, no audites: informa qué archivos están en conflicto y qué debe resolver el usuario.
 - Si la integración es limpia, audita la rama y registra el commit simulado en el informe. La aprobación vale mientras `main + <rama>` no cambie.
 - El árbol combinado queda en el directorio temporal; la salida muestra su ruta. Evalúa las reglas de juicio **sobre esa ruta**, no sobre el clon de la rama.
-- Los hallazgos que ya estaban en `main` salen como heredados (`origin: inherited`) y no bloquean: son deuda previa, no de la rama.
+- Los hallazgos que ya estaban en `main` salen como heredados (`origen: base`) y no bloquean: son deuda previa, no de la rama.
 - No modifiques la rama ni el repositorio auditado durante la auditoría (regla 12 de `AGENTS.md`).
 
 ## Terminado cuando

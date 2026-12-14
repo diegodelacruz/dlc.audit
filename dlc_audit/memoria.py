@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from .common import load_json, load_profile, save_json, utc_now
+from .common import exigir_confirmacion, load_json, load_profile, save_json, utc_now
 
 FILE = "decisiones.json"
 TIPOS = ("falso_positivo", "limitacion")
@@ -29,10 +29,30 @@ def cargar(run_dir: Path) -> list[dict]:
     return list(data.get("decisiones", [])) if isinstance(data, dict) else []
 
 
+def _leer(run_dir: Path) -> dict:
+    path = Path(run_dir) / FILE
+    data = load_json(path) if path.is_file() else {}
+    return data if isinstance(data, dict) else {}
+
+
 def guardar(run_dir: Path, decisiones: list[dict]) -> Path:
     path = Path(run_dir) / FILE
-    save_json(path, {"schema_version": SCHEMA, "decisiones": decisiones})
+    save_json(path, {"schema_version": SCHEMA, "decisiones": decisiones,
+                     "confirmaciones": _leer(run_dir).get("confirmaciones", [])})
     return path
+
+
+def confirmacion_entry(accion: str, frase: str, now: str | None = None) -> dict:
+    return {"accion": accion, "frase": frase, "fecha": now or utc_now()}
+
+
+def anotar_confirmacion(run_dir: Path, accion: str, frase: str, now: str | None = None) -> dict:
+    """H-06 (Q5): guarda la frase literal de una confirmación que no es una decisión (borrado, --allow-*)."""
+    data = _leer(run_dir)
+    entry = {"accion": accion, "frase": frase, "fecha": now or utc_now()}
+    save_json(Path(run_dir) / FILE, {"schema_version": SCHEMA, "decisiones": list(data.get("decisiones", [])),
+                                     "confirmaciones": list(data.get("confirmaciones", [])) + [entry]})
+    return entry
 
 
 def _merge(a: list[dict], b: list[dict]) -> list[dict]:
@@ -65,9 +85,11 @@ def _exigir_confirmacion_grave(finding: dict, tipo: str, profile: dict, confirmo
 
 
 def registrar(baseline_path: Path, finding_id: str, tipo: str, motivo: str, approved_by: str,
-              profile: dict | None = None, now: str | None = None, confirmo_grave: bool = False) -> dict:
+              profile: dict | None = None, now: str | None = None, confirmo_grave: bool = False,
+              confirmacion: str | None = None) -> dict:
     """Registra una decisión del usuario sobre un hallazgo del baseline. `approved_at` lo calcula el código (P8)."""
     from .bloqueo import limitation_rejection
+    confirmacion = exigir_confirmacion(confirmacion)
     if tipo not in TIPOS:
         raise ValueError(f"tipo inválido ({tipo!r}); use {', '.join(TIPOS)}.")
     if not str(motivo).strip():
@@ -86,7 +108,7 @@ def registrar(baseline_path: Path, finding_id: str, tipo: str, motivo: str, appr
     _exigir_confirmacion_grave(finding, tipo, profile, confirmo_grave)
     entry = {"huella": finding_id, "rule_id": finding["rule_id"], "path": finding["evidence"][0]["path"],
              "tipo": tipo, "motivo": str(motivo).strip(), "approved_by": str(approved_by).strip(),
-             "approved_at": now or utc_now(), "run_id": baseline["run_id"],
+             "approved_at": now or utc_now(), "run_id": baseline["run_id"], "confirmacion": confirmacion,
              **({"confirmo_grave": True} if confirmo_grave and tipo == "falso_positivo" else {}),
              **evidencia_aprobada(finding)}
     run_dir = Path(baseline_path).parent
@@ -107,11 +129,12 @@ def evidencia_aprobada(finding: dict) -> dict:
 
 
 def extender(run_path: Path, finding_id: str, huella: str, approved_by: str, motivo: str | None = None,
-             now: str | None = None, confirmo_grave: bool = False) -> dict:
+             now: str | None = None, confirmo_grave: bool = False, confirmacion: str | None = None) -> dict:
     """Caso e, punto 3: el usuario extiende, en la misma conversación, una decisión vigente a un hallazgo de la
     ronda actual que coincide con ella solo por regla y ruta. La extensión vale ya en esta ronda (excepción
     acotada de approved_at < started_at; decisión 20261210-decision-por-huella-y-extracto-distinto)."""
     from .bloqueo import decisiones_validas, limitation_rejection
+    confirmacion = exigir_confirmacion(confirmacion)
     if not str(approved_by).strip():
         raise ValueError("la decisión requiere quién la aprobó (approved_by).")
     run = load_json(Path(run_path))
@@ -133,7 +156,7 @@ def extender(run_path: Path, finding_id: str, huella: str, approved_by: str, mot
     entry = {"huella": finding_id, "rule_id": finding["rule_id"], "path": finding["evidence"][0]["path"],
              "tipo": original["tipo"], "motivo": str(motivo or original["motivo"]).strip(),
              "approved_by": str(approved_by).strip(), "approved_at": now or utc_now(), "run_id": run["run_id"],
-             "extiende": huella,
+             "extiende": huella, "confirmacion": confirmacion,
              **({"confirmo_grave": True} if confirmo_grave and original["tipo"] == "falso_positivo" else {}),
              **evidencia_aprobada(finding)}
     guardar(run_dir, _merge(cargar(run_dir), [entry]))

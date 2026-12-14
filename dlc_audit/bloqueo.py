@@ -10,7 +10,7 @@ import fnmatch
 import re
 from pathlib import Path
 
-from .common import _git, match_findings
+from .common import _git, match_findings, split_z
 
 MOTIVOS = ("falso_positivo", "severidad", "no_verificado", "heredado", "limitacion_aceptada",
            "regla_cambiada", "fuera_del_diff", "max_rondas")
@@ -220,9 +220,12 @@ def contexto_ciclo(run: dict, baseline: dict | None = None, repo: Path | None = 
     base_rev = baseline["target"]["revision"]
     diff = None
     if repo is not None and re.fullmatch(r"[0-9a-f]{40}", str(base_rev)):
-        out = _git(repo, "diff", "--name-only", base_rev, head or "HEAD")
-        diff = sorted(out.split()) if out is not None else None
+        out = _git(repo, "diff", "--name-only", "-z", base_rev, head or "HEAD")
+        diff = sorted(split_z(out)) if out is not None else None
+    # P4 (decisión 20261214-cadena-de-rondas-en-el-run): cadena de rondas del ciclo, para el prompt de merge.
+    cadena = [*((baseline.get("ciclo") or {}).get("cadena") or [baseline["run_id"]]), run["run_id"]]
     run["ciclo"] = {"origen": origen, "baseline_run_id": baseline["run_id"], "baseline_revision": base_rev,
+                    "cadena": cadena,
                     "baseline_findings": [_compact(f) for f in baseline.get("findings", []) if f.get("id")],
                     "diff_files": diff}
     if diff is None:

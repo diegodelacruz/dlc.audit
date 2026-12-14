@@ -64,7 +64,7 @@ Entrada: el prompt de cierre que el usuario pega en el mensaje, con la URL, la r
 
    Si `simulate` termina con código `2` (rama atrasada) o con conflictos, sigue las mismas reglas de la skill audit-repo. Evalúa las reglas de juicio sobre el árbol combinado que indica la salida, no sobre el clon de la rama. Si la salida muestra `AVISO` porque cambió dlc.audit, el perfil o una regla durante el ciclo, menciónalo en el reporte.
 
-   Después evalúa las reglas de juicio con el procedimiento de la skill audit-repo (archivo `references/evaluacion-juicio.md` de esa skill; delega en un subagente independiente, en Claude Code `dlc-auditor`; quien prepara el cierre no evalúa sus propios juicios), y ejecuta `validate --assign-ids` y `validate --final`, como en audit-repo. Audita **todo** de nuevo, no solo lo declarado: los cambios del integrador pueden haber introducido regresiones.
+   Después evalúa las reglas de juicio (con `guardia antes` antes de delegar y `guardia despues` al terminar, como indica la skill audit-repo) con el procedimiento de la skill audit-repo (archivo `references/evaluacion-juicio.md` de esa skill; delega en un subagente independiente, en Claude Code `dlc-auditor`; quien prepara el cierre no evalúa sus propios juicios), y ejecuta `validate --assign-ids` y `validate --final`, como en audit-repo. Audita **todo** de nuevo, no solo lo declarado: los cambios del integrador pueden haber introducido regresiones.
 6. **Contrastar declaraciones con resultados**
 
    ```

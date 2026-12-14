@@ -5,7 +5,7 @@ import datetime as dt
 import re
 from pathlib import Path
 
-from .common import corregibles, match_findings
+from .common import corregibles, load_profile, match_findings, split_z
 from .gitops import _run
 
 STATUSES = ("fixed", "not_applicable", "not_fixed", "partial")
@@ -24,22 +24,30 @@ def _git_ok(repo: Path, *args: str) -> bool:
     return _run(list(args), cwd=repo, check=False).returncode == 0
 
 
-def _tip_errors(cierre: dict, head: str, remote: str | None) -> list[str]:
-    """Exclusión mutua: la rama del integrador debe seguir en la punta declarada y no puede
-    haber commits posteriores a `head_revision`. Sin remoto no se puede comprobar: se avisa fuera."""
+def _tip_errors(cierre: dict, head: str, remote: str | None) -> tuple[list[str], list[str]]:
+    """Exclusión mutua: la rama del integrador debe seguir en la punta declarada y no puede haber commits posteriores
+    a `head_revision`. Sin remoto no se puede comprobar: se avisa (H-16). Devuelve (errores, avisos)."""
     branch = str(cierre.get("branch", ""))
     if branch.startswith("audit/"):
-        return ["cierre: 'branch' apunta a una rama de auditoría; el integrador debe declarar su propia rama."]
-    if not remote or not branch or not SAFE_BRANCH.match(branch):
-        return []
-    out = _run(["ls-remote", "--heads", remote, f"refs/heads/{branch}"], check=False).stdout.split()
+        return ["cierre: 'branch' apunta a una rama de auditoría; el integrador debe declarar su propia rama."], []
+    if not branch or not SAFE_BRANCH.match(branch):
+        return [], []
+    if not remote:
+        return [], [f"cierre: sin remoto; no se comprueba que la punta de '{branch}' siga en {head[:12]} "
+                    "(exclusión mutua no verificada)."]
+    proc = _run(["ls-remote", "--heads", remote, f"refs/heads/{branch}"], check=False)
+    if proc.returncode != 0:
+        # H-16: un fallo de red o de acceso no es una rama inexistente.
+        return [f"cierre: no se pudo consultar el remoto para la rama '{branch}' (código {proc.returncode}). "
+                "Revise la red o el acceso y repita; no significa que falte el push."], []
+    out = proc.stdout.split()
     if not out:
-        return [f"cierre: la rama '{branch}' no existe en el remoto (¿falta el push?)."]
+        return [f"cierre: la rama '{branch}' no existe en el remoto (¿falta el push?)."], []
     tip = out[0]
     if tip != head:
         return [f"cierre: la punta de '{branch}' es {tip[:12]} y el cierre declara {head[:12]}. "
-                "La rama cambió después de declarar el cierre (exclusión mutua): el cierre se rechaza."]
-    return []
+                "La rama cambió después de declarar el cierre (exclusión mutua): el cierre se rechaza."], []
+    return [], []
 
 
 def _parse_instant(value: object) -> dt.datetime | None:
@@ -103,7 +111,7 @@ def check_closure(baseline: dict, cierre: dict, repo: Path, remote: str | None =
         if not _git_ok(repo, "merge-base", "--is-ancestor", base, head):
             errors.append("cierre: head_revision no desciende de la revisión auditada (historia reescrita o rama distinta).")
         else:
-            changed = _run(["diff", "--name-only", base, head], cwd=repo).stdout.split()
+            changed = split_z(_run(["diff", "--name-only", "-z", base, head], cwd=repo).stdout)
             in_range = set(_run(["rev-list", f"{base}..{head}"], cwd=repo).stdout.split())
         if any(c.startswith(".audit/") for c in changed):
             warnings.append("cierre: la rama del integrador contiene archivos de .audit/ (no debe fusionar la rama del auditor).")
@@ -112,7 +120,7 @@ def check_closure(baseline: dict, cierre: dict, repo: Path, remote: str | None =
             warnings.append("cierre: el árbol auditado contiene .audit/ (fue incorporado antes de esta ronda).")
 
     # Solo se exigen los hallazgos que el prompt del integrador le pidió (sin heredados ni decisiones aceptadas).
-    expected = {f["id"] for f in corregibles(baseline["findings"])}
+    expected = {f["id"] for f in corregibles(baseline["findings"], load_profile((baseline.get("profile") or {}).get("name", "default")))}
     known = {f["id"] for f in baseline["findings"]}
     seen: set[str] = set()
     claimed_files: set[str] = set()
@@ -153,12 +161,16 @@ def check_closure(baseline: dict, cierre: dict, repo: Path, remote: str | None =
                                 "un motivo); se ignora.")
             else:
                 proposals.append({"id": fid, "tipo": tipo, "motivo": motivo})
+        if status == "fixed":
+            # Q4 (decisión 20261214-fixed-exige-commits-files-verification): todos los campos que faltan, a la vez.
+            faltan = [campo for campo in ("commits", "files", "verification") if not item.get(campo)]
+            if faltan:
+                errors.append(f"cierre: {fid} (fixed) sin {', '.join(faltan)}: un fixed exige commits, files y "
+                              "verification.")
         if status in ("fixed", "partial"):
-            if not item.get("verification"):
+            if status == "partial" and not item.get("verification"):
                 warnings.append(f"cierre: {fid} sin 'verification'.")
             commits = item.get("commits") or []
-            if status == "fixed" and not commits:
-                errors.append(f"cierre: {fid} (fixed) sin commits.")
             for c in commits:
                 if not HEX.match(str(c)):
                     errors.append(f"cierre: {fid} cita un commit inválido ({str(c)[:40]!r}).")
@@ -194,7 +206,9 @@ def check_closure(baseline: dict, cierre: dict, repo: Path, remote: str | None =
         if path not in claimed_files and path not in declared_extra:
             warnings.append(f"deriva: {path} cambió y ningún hallazgo ni 'out_of_scope_changes' lo declara.")
 
-    errors.extend(_tip_errors(cierre, head, remote))
+    tip_errors, tip_warnings = _tip_errors(cierre, head, remote)
+    errors.extend(tip_errors)
+    warnings.extend(tip_warnings)
     return {"errors": errors, "warnings": warnings, "changed_files": changed, "claims": claims, "statuses": statuses,
             "base_revision": base, "head_revision": head, "contradicted": [], "proposals": proposals}
 

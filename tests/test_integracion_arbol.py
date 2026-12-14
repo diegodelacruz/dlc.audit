@@ -136,7 +136,7 @@ class BehindConfirmationTests(unittest.TestCase):
         self.assertNotIn("Run de integración", proc.stdout)
 
     def test_confirmed_behind_branch_produces_an_informative_run(self):
-        proc = self.cli("--allow-behind")
+        proc = self.cli("--allow-behind", "--confirmacion", "Lo apruebo en esta conversación")
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)  # atrasada: no es apta, pero se audita
         self.assertIn("Run de integración", proc.stdout)
         self.assertIn("informativo", proc.stdout)

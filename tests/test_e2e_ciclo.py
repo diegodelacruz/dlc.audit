@@ -143,9 +143,9 @@ class CicloExtremoAExtremoTests(unittest.TestCase):
         # El usuario aprueba ambas propuestas en la conversación del auditor, antes de la ronda 2.
         fp_id, lim_id = cierre["findings"][2]["id"], cierre["findings"][3]["id"]
         self.cli("decide", bl, "--finding", fp_id, "--tipo", "falso_positivo", "--motivo", "dominio de ejemplo",
-                 "--aprobado-por", "usuario-ficticio")
+                 "--aprobado-por", "usuario-ficticio", "--confirmacion", "Lo apruebo en esta conversación")
         self.cli("decide", bl, "--finding", lim_id, "--tipo", "limitacion", "--motivo", "fase 2",
-                 "--aprobado-por", "usuario-ficticio")
+                 "--aprobado-por", "usuario-ficticio", "--confirmacion", "Lo apruebo en esta conversación")
         time.sleep(1.1)  # la decisión vale para rondas que empiezan después (approved_at < started_at)
         return {"clone": clone, "baseline": bl, "cierre": str(cpath), "fp": fp_id, "lim": lim_id}
 
@@ -210,7 +210,7 @@ class CicloExtremoAExtremoTests(unittest.TestCase):
         git(self.work, "fetch", "-q", "origin")
         self.assertIn(f".audit/{r2['run_id']}/decisiones.json",
                       git(self.work, "ls-tree", "-r", "--name-only", f"origin/audit/{r2['run_id']}"))
-        self.cli("cleanup", run2, "--repo", ctx["clone"], "--allow-observations", "--delete")
+        self.cli("cleanup", run2, "--repo", ctx["clone"], "--allow-observations", "--delete", "--confirmacion", "Lo apruebo en esta conversación")
         self.cli("purge", "ficticio")
         remoto = git(self.work, "ls-remote", "origin")
         self.assertNotIn("refs/heads/audit/", remoto)
@@ -261,7 +261,7 @@ class CicloExtremoAExtremoTests(unittest.TestCase):
         self.assertIn(f"AVISO: posible decisión no aplicada: {f['id']}", out)
         self.assertIn(f"--extiende {ctx['fp']}", out)
         self.cli("decide", self.run2_path, "--finding", f["id"], "--extiende", ctx["fp"],
-                 "--aprobado-por", "usuario-ficticio")
+                 "--aprobado-por", "usuario-ficticio", "--confirmacion", "Lo apruebo en esta conversación")
         out = self.cli("validate", self.run2_path, "--final")
         self.assertNotIn("posible decisión no aplicada", out)
         r2 = load_json(Path(self.run2_path))

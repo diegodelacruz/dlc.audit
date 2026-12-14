@@ -86,7 +86,7 @@ class ConteoObservacionesTests(unittest.TestCase):
         run["executive_summary"], run["limitations"] = "r", ["l"]
         with tempfile.TemporaryDirectory() as tmp:
             text = render_report(run, Path(tmp), []).read_text(encoding="utf-8")
-        self.assertIn("No hay observaciones pendientes ni hallazgos bloqueantes.", text)
+        self.assertIn("No hay observaciones pendientes.", text)
 
 
 class ConfirmacionGraveTests(unittest.TestCase):
@@ -115,7 +115,7 @@ class ConfirmacionGraveTests(unittest.TestCase):
     def test_false_positive_on_always_block_requires_explicit_flag(self):
         with self.assertRaises(ValueError) as ctx:
             memoria.registrar(self.baseline_path, "TRN-001-aaaaaaaaaa", "falso_positivo", "token de ejemplo",
-                              "usuario", now="2026-12-10T09:00:00Z")
+                              "usuario", now="2026-12-10T09:00:00Z", confirmacion="Lo apruebo en esta conversación")
         self.assertIn("--confirmo-grave", str(ctx.exception))
         self.assertIn("Pregúnteselo explícitamente", str(ctx.exception))
         self.assertEqual(memoria.cargar(self.baseline_path.parent), [])
@@ -123,7 +123,8 @@ class ConfirmacionGraveTests(unittest.TestCase):
     def test_cli_decide_without_flag_fails_and_with_flag_records(self):
         buf = io.StringIO()
         args = ["decide", str(self.baseline_path), "--finding", "TRN-001-aaaaaaaaaa", "--tipo", "falso_positivo",
-                "--motivo", "token de ejemplo", "--aprobado-por", "usuario"]
+                "--motivo", "token de ejemplo", "--aprobado-por", "usuario",
+                "--confirmacion", "Lo apruebo en esta conversación"]
         with contextlib.redirect_stdout(buf):
             self.assertEqual(main(args), 1)
             self.assertEqual(main([*args, "--confirmo-grave"]), 0)
@@ -132,7 +133,7 @@ class ConfirmacionGraveTests(unittest.TestCase):
 
     def test_confirmed_false_positive_does_not_block_and_is_shown_first(self):
         memoria.registrar(self.baseline_path, "TRN-001-aaaaaaaaaa", "falso_positivo", "token | de ejemplo",
-                          "usuario-ficticio", now="2026-12-10T09:00:00Z", confirmo_grave=True)
+                          "usuario-ficticio", now="2026-12-10T09:00:00Z", confirmo_grave=True, confirmacion="Lo apruebo en esta conversación")
         run = self.ronda2()
         self.assertEqual(run["findings"][0]["bloqueo"], {"bloquea": False, "motivo": "falso_positivo"})
         with tempfile.TemporaryDirectory() as tmp:
@@ -157,23 +158,23 @@ class ConfirmacionGraveTests(unittest.TestCase):
 
     def test_extension_of_a_serious_false_positive_also_requires_the_flag(self):
         memoria.registrar(self.baseline_path, "TRN-001-aaaaaaaaaa", "falso_positivo", "m", "usuario",
-                          now="2026-12-10T09:00:00Z", confirmo_grave=True)
+                          now="2026-12-10T09:00:00Z", confirmo_grave=True, confirmacion="Lo apruebo en esta conversación")
         run_dir = self.base / "r2"
         otro = hallazgo("TRN-001-bbbbbbbbbb", "config.py", severity="critical", rule_id="TRN-001",
                         excerpt="OTRO = (redactado)", line=2)
         save_json(run_dir / "hallazgos.json", run_sintetico([otro], round_no=2, rule_versions={"TRN-001": "1.0.0"}))
         memoria.heredar(self.baseline_path, run_dir)
         with self.assertRaises(ValueError):
-            memoria.extender(run_dir / "hallazgos.json", "TRN-001-bbbbbbbbbb", "TRN-001-aaaaaaaaaa", "usuario")
+            memoria.extender(run_dir / "hallazgos.json", "TRN-001-bbbbbbbbbb", "TRN-001-aaaaaaaaaa", "usuario", confirmacion="Lo apruebo en esta conversación")
         entry = memoria.extender(run_dir / "hallazgos.json", "TRN-001-bbbbbbbbbb", "TRN-001-aaaaaaaaaa", "usuario",
-                                 confirmo_grave=True)
+                                 confirmo_grave=True, confirmacion="Lo apruebo en esta conversación")
         self.assertTrue(entry["confirmo_grave"])
 
     def test_medium_false_positive_needs_no_flag(self):
         f = hallazgo("PYT-002-cccccccccc", "a.py")
         path = self.base / "b2" / "hallazgos.json"
         save_json(path, run_sintetico([f], started_at="2026-12-09T10:00:00Z"))
-        self.assertNotIn("confirmo_grave", memoria.registrar(path, "PYT-002-cccccccccc", "falso_positivo", "m", "u"))
+        self.assertNotIn("confirmo_grave", memoria.registrar(path, "PYT-002-cccccccccc", "falso_positivo", "m", "u", confirmacion="Lo apruebo en esta conversación"))
 
 
 class PropuestaIntegradorTests(unittest.TestCase):
@@ -211,7 +212,7 @@ class PropuestaIntegradorTests(unittest.TestCase):
 class PerfilTests(unittest.TestCase):
     def test_profile_declares_handoff_and_approval_policies_explicitly(self):
         profile = load_profile("default")
-        self.assertEqual(profile["version"], "1.8.0")
+        self.assertEqual(profile["version"], "1.10.0")
         self.assertEqual(profile["handoff"]["integrator"]["conversation"], "NUEVA")
         self.assertEqual(profile["handoff"]["auditor"]["conversation"], "NUEVA")
         self.assertEqual(profile["approval"]["always_block"], DEFAULT_ALWAYS_BLOCK)
@@ -259,7 +260,7 @@ class CicloAbiertoTests(unittest.TestCase):
     def test_open_cycles_lists_the_audited_branch(self):
         clone = Path(fetch(str(self.bare), self.base / "clones", "B")["path"])
         self.assertEqual(open_cycles(clone), [{"branch": f"audit/{self.rid}", "ref": "A", "run_id": self.rid,
-                                               "baseline_run_id": None}])
+                                               "baseline_run_id": None, "ilegible": False}])
 
     def test_fetch_stops_on_an_open_cycle_of_another_branch(self):
         out = self.fetch_cli("--ref", "B", code=1)
@@ -268,7 +269,7 @@ class CicloAbiertoTests(unittest.TestCase):
         self.assertIn("--allow-open-cycle", out)
 
     def test_allow_open_cycle_continues_with_a_warning(self):
-        out = self.fetch_cli("--ref", "B", "--allow-open-cycle")
+        out = self.fetch_cli("--ref", "B", "--allow-open-cycle", "--confirmacion", "Lo apruebo en esta conversación")
         self.assertIn("AVISO: ciclo abierto de la rama 'A'", out)
         self.assertNotIn("ERROR", out)
 
@@ -351,13 +352,13 @@ class CiclosAbandonadosTests(unittest.TestCase):
         self.assertIn(f"audit/{self.VIEJO}", self.remotas())
 
     def test_delete_requires_the_confirmed_list(self):
-        self.cleanup_cli("--delete", code=2)
-        self.cleanup_cli("--delete", "--ramas", f"audit/{self.R1}", code=1)
+        self.cleanup_cli("--delete", "--confirmacion", "Lo apruebo en esta conversación", code=2)
+        self.cleanup_cli("--delete", "--ramas", f"audit/{self.R1}", "--confirmacion", "Lo apruebo en esta conversación", code=1)
         self.assertIn(f"audit/{self.VIEJO}", self.remotas())
         self.assertIn(f"audit/{self.R1}", self.remotas())
 
     def test_delete_with_the_confirmed_list_removes_only_abandoned_branches(self):
-        out = self.cleanup_cli("--delete", "--ramas", f"audit/{self.VIEJO}", code=1)
+        out = self.cleanup_cli("--delete", "--ramas", f"audit/{self.VIEJO}", "--confirmacion", "Lo apruebo en esta conversación", code=1)
         self.assertIn(f"ELIMINADA: audit/{self.VIEJO}", out)
         remotas = self.remotas()
         self.assertNotIn(f"audit/{self.VIEJO}", remotas)

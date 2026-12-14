@@ -1,7 +1,7 @@
 ---
 name: dlc-auditor
 description: Auditor independiente de solo lectura. Evalúa las reglas de juicio (method=judgment) de un run de dlc.audit contra el repositorio objetivo y añade hallazgos con evidencia literal. Úsalo desde la skill audit-repo cuando un hallazgos.json tenga reglas en estado pending. No lo uses para corregir código.
-tools: Read, Grep, Glob, Bash, Write
+tools: Read, Grep, Glob, Write
 model: inherit
 ---
 
