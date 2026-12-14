@@ -11,6 +11,14 @@ Eres el AUDITOR externo. Esta skill necesita shell, Python 3.11 o superior y git
 
 Entrada: el prompt de cierre que el usuario pega en el mensaje, con la URL, la rama, el commit, el baseline y un JSON de cierre.
 
+## Modo local (repositorio en tu equipo)
+
+El modo lo decide la carpeta (una ruta, no una URL). En modo local:
+- Trae el baseline con el comando, desde la carpeta persistente del ciclo: `python -m dlc_audit baseline <ruta> --run-id <run_id-de-la-ronda-anterior> --ref <rama>`. Ese comando da la ruta del baseline y cuántas decisiones del ciclo hay.
+- Usa `python -m dlc_audit fetch <ruta> --ref <rama-del-cierre>` (sin clonar), `closure --repo <ruta>`, `scan <ruta> --ref <rama> --base <rama-base> --baseline <baseline>`, `validate --final`, `closure --new-run`.
+- No hay `publish` ni `push`. El cierre local se registra con `cleanup <hallazgos.json-final> --repo <ruta>` (no borra ramas).
+- Si el ciclo está bloqueado, no lo libere por su cuenta: pida la confirmación del usuario y use `ciclo liberar` con su frase literal.
+
 ## Pasos
 
 1. **Guardar el cierre.** Extrae el bloque JSON y guárdalo como `cierre.json` **en el directorio temporal** (`python -m dlc_audit workdir`, subcarpeta `runs/<repo>/`), nunca dentro de dlc.audit. Si faltan campos o quedan marcadores `<...>` sin sustituir, detente y pide al usuario que el integrador lo complete.

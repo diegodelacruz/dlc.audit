@@ -148,6 +148,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("baseline", help="Trae el baseline y las decisiones del ciclo desde la rama audit/<run_id>.")
     p.add_argument("repo", help="Clon del repositorio auditado (ya traído con fetch).")
     p.add_argument("--run-id", required=True, help="run_id de la ronda anterior.")
+    p.add_argument("--ref", default=None, help="Rama del ciclo local (modo local: el baseline sale de la carpeta del ciclo).")
     p.set_defaults(func=cmd_baseline)
 
     p = sub.add_parser("decide", help="Registra un falso positivo o una limitación aprobados por el usuario.")

@@ -619,13 +619,31 @@ def cmd_cleanup(args: argparse.Namespace) -> int:
         print(f"ELIMINADA: {b}")
     for b in rep["kept"]:
         print(f"SE ELIMINARÍA (simulación, use --delete): {b}")
+    manuales = [r["branch"] for r in rep["refused"] if r["reason"].startswith("borrado rechazado")]
+    manuales += [b for b in rep["kept"] if b not in manuales]
     for r in rep["refused"]:
-        print(f"RECHAZADA: {r['branch']}: {r['reason']}")
+        if not r["reason"].startswith("borrado rechazado"):
+            print(f"RECHAZADA: {r['branch']}: {r['reason']}")
     for b in rep["not_in_cycle"]:
         print(f"NO TOCADA (no pertenece a este ciclo): {b}")
     for n in rep["notes"]:
         print(f"AVISO: {n}")
-    return 1 if rep["refused"] else 0
+    if manuales:
+        # L7 (D-12): el borrado manual es el camino normal cuando el proxy no permite borrar; no bloquea el cierre.
+        url = _git_output(Path(args.repo), "remote", "get-url", "origin")
+        enlace = enlace_ramas(url)
+        print("BORRADO MANUAL (no bloquea el cierre): borre estas ramas a mano"
+              + (f" en {enlace}" if enlace else " en su servidor git") + ":")
+        for b in manuales:
+            print(f"  - {b}")
+    return 1 if any(not r["reason"].startswith("borrado rechazado") for r in rep["refused"]) else 0
+
+
+def enlace_ramas(url: str) -> str | None:
+    """Enlace de ramas de GitHub a partir de la URL del remoto (sin credenciales). None si no es GitHub."""
+    m = re.match(r"^(?:https?://(?:[^@/]+@)?github\.com/|ssh://git@github\.com/|git@github\.com:)([^/]+)/([^/]+?)(?:\.git)?/?$",
+                 url.strip())
+    return f"https://github.com/{m.group(1)}/{m.group(2)}/branches" if m else None
 
 
 def _cleanup_abandoned(args: argparse.Namespace) -> int:
@@ -694,12 +712,19 @@ def destino_baseline(repo: str, run_id: str) -> Path:
 
 
 def cmd_baseline(args: argparse.Namespace) -> int:
-    """P4: trae de la rama audit/<run_id> el hallazgos.json (baseline) y el decisiones.json de la ronda anterior."""
+    """P4: trae el baseline y las decisiones de la ronda anterior. Remoto: rama audit/<run_id>. Local (con --ref):
+    la carpeta persistente del ciclo de esa rama (decisión d04)."""
+    from .memoria import MemoriaCarpetaCiclo
+    from .objetos import ObjetosError, identidad_repo
+    from .memoria import carpeta_ciclo
     repo = Path(args.repo)
     dest_dir = destino_baseline(str(repo), args.run_id)
     try:
-        path = memoria.MemoriaRamaAuditoria(repo).descargar(args.run_id, dest_dir)
-    except ValueError as exc:
+        if args.ref:
+            path = MemoriaCarpetaCiclo(carpeta_ciclo(identidad_repo(repo), args.ref)).descargar(args.run_id, dest_dir)
+        else:
+            path = memoria.MemoriaRamaAuditoria(repo).descargar(args.run_id, dest_dir)
+    except (ValueError, ObjetosError) as exc:
         print(f"ERROR: {exc}")
         return 1
     n = len(memoria.cargar(dest_dir))

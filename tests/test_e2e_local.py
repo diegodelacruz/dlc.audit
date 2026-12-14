@@ -189,8 +189,12 @@ class CicloLocalE2ETests(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         # Las decisiones valen solo en rondas que empiezan DESPUÉS de su aprobación (P8), con resolución de microsegundos.
 
-        # --- Ronda 2: "conversación nueva": solo la carpeta persistente ---------------------------------
-        rc, out = self.cli("scan", str(self.repo), "--ref", "A", "--base", "main", "--baseline", str(self.ronda(1)))
+        # --- Ronda 2: "conversación nueva": el baseline se trae con el comando, desde la carpeta persistente ----
+        rc, out = self.cli("baseline", str(self.repo), "--run-id", run1["run_id"], "--ref", "A")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("Decisiones del ciclo: 1", out)
+        baseline_r1 = Path([l for l in out.splitlines() if l.startswith("Baseline: ")][0].removeprefix("Baseline: "))
+        rc, out = self.cli("scan", str(self.repo), "--ref", "A", "--base", "main", "--baseline", str(baseline_r1))
         self.assertEqual(rc, 0, out)
         r2 = self.ultima_ronda()
         self.assertNotEqual(r2, r1)
@@ -203,7 +207,7 @@ class CicloLocalE2ETests(unittest.TestCase):
         self.assertNotIn(eval_id, [f["id"] for f in run2["findings"]], "la corrección del integrador desaparece")
         rc, out = self.cli("validate", str(r2), "--final")
         self.assertEqual(rc, 0, out)
-        rc, out = self.cli("closure", "--baseline", str(self.ronda(1)), "--cierre", str(cierre_path),
+        rc, out = self.cli("closure", "--baseline", str(baseline_r1), "--cierre", str(cierre_path),
                            "--repo", str(self.repo), "--new-run", str(self.ronda(2)))
         self.assertEqual(rc, 0, out)
 

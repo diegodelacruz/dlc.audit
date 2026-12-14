@@ -4,6 +4,14 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Unreleased]
 
+### Añadido (prompts y skills locales, baseline local, L7, resolución temporal)
+
+- Prompts locales: integrador sin push (commit y `git rev-parse HEAD`) y merge con `git merge --no-ff` en el repositorio del usuario.
+- `baseline <ruta> --run-id <id> --ref <rama>` en modo local (carpeta persistente del ciclo).
+- `cleanup` remoto lista las ramas a borrar a mano con el enlace de GitHub; no bloquea el cierre (L7).
+- Resolución temporal con microsegundos (UTC) en `started_at` y `approved_at`; la limitación de segundos se quita.
+- Skills `audit-repo` y `reaudit` con el modo local.
+
 ### Añadido (E2E del ciclo local, punto 6)
 
 - `tests/test_e2e_local.py`: ronda 1 local; el integrador corrige en la rama A con commit y declara `fixed` con sus archivos; propone un falso positivo; cierre con `closure`; exclusión mutua en vivo (la rama se mueve después de declarar el cierre, en un repositorio de prueba); `decide`; ronda 2 leída solo desde la carpeta persistente; `validate --final`; `closure --new-run`; `cleanup` (APROBADO, ciclo cerrado); `purge --ciclo` y `purge` sin rastro.
