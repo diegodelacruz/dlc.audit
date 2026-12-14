@@ -1,3 +1,5 @@
+from tests import aislamiento
+aislamiento.comprobar()
 import unittest
 from pathlib import Path
 

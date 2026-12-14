@@ -2,6 +2,8 @@
 viven en profiles/default.json. Sin ellos en el perfil, el código usa los mismos valores por defecto."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import json
 import unittest
 from pathlib import Path

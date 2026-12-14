@@ -1,6 +1,8 @@
 """C3 (decisión 20261214-modo-local-d02): el análisis lee el commit desde los objetos de git, no el disco."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import ast
 import os
 import subprocess

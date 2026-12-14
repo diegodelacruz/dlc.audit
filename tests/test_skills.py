@@ -1,7 +1,8 @@
 """Skills portables: fuente única, copias generadas y validación de portabilidad."""
 from __future__ import annotations
 
-import aislamiento
+from tests import aislamiento
+aislamiento.comprobar()
 import contextlib
 import io
 import os

@@ -5,6 +5,8 @@ Los candidatos quedan en severidad low con certeza inferential; no bloquean apro
 """
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import tempfile
 import unittest
 from pathlib import Path

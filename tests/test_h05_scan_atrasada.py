@@ -2,7 +2,8 @@
 error, salvo --allow-behind con --confirmacion. La base por defecto es HEAD de origin; sin ella, error claro."""
 from __future__ import annotations
 
-import aislamiento
+from tests import aislamiento
+aislamiento.comprobar()
 import contextlib
 import io
 import json

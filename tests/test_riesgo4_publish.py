@@ -2,6 +2,8 @@
 llega al usuario y el fallo de limpieza queda como nota (decisión 20261214-limpieza-sin-ocultar-error-principal)."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import json
 import subprocess
 import tempfile

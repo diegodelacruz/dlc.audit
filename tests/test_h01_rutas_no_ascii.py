@@ -2,7 +2,8 @@
 de la rama no coincide con el archivo real: el hallazgo sale como `base` y no bloquea."""
 from __future__ import annotations
 
-import aislamiento
+from tests import aislamiento
+aislamiento.comprobar()
 import os
 import tempfile
 import unittest

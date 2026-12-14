@@ -1,6 +1,8 @@
 """Cierre del ciclo: borrado de ramas audit/* y prompt de merge."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import copy
 import subprocess
 import tempfile

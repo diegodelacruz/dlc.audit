@@ -2,6 +2,8 @@
 modo remoto la rechaza. Estas pruebas NO usan parches: prueban el código de producción tal cual."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import io
 import contextlib
 import tempfile

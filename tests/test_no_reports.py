@@ -1,7 +1,8 @@
 """Política: este repositorio NO guarda informes de auditoría, ni en git ni en disco."""
 from __future__ import annotations
 
-import aislamiento
+from tests import aislamiento
+aislamiento.comprobar()
 import contextlib
 import io
 import json

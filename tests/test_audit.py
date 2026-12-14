@@ -1,6 +1,8 @@
 """Pruebas de extremo a extremo: scan -> validate -> render sobre un objetivo sintético."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import copy
 import json
 import subprocess

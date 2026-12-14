@@ -2,6 +2,8 @@
 el error principal (riesgo 4). Decisiones 20261214-modo-local-d08 y d09 y punto 4 del responsable."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import ast
 import contextlib
 import io

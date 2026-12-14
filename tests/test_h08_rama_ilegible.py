@@ -2,7 +2,8 @@
 abandonada con aviso y solo se borra con cleanup --abandoned, por nombre exacto confirmado por el usuario."""
 from __future__ import annotations
 
-import aislamiento
+from tests import aislamiento
+aislamiento.comprobar()
 import os
 import tempfile
 import unittest

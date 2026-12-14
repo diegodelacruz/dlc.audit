@@ -2,6 +2,8 @@
 (decisión 20261210-bloqueo-calculado-y-dictamen)."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import copy
 import unittest
 

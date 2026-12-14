@@ -2,7 +2,8 @@
 dentro del workdir) y el siguiente run la incorpora a sus confirmaciones con fecha UTC, una sola vez."""
 from __future__ import annotations
 
-import aislamiento
+from tests import aislamiento
+aislamiento.comprobar()
 import contextlib
 import io
 import json

@@ -3,6 +3,8 @@ carpeta. Metadatos de origen en el .git del clon (remoto); repositorio del usuar
 abierto). Exportación solo de lo legible, validate sin respaldo en disco para runs nuevos, bloqueo del ciclo."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import contextlib
 import io
 import json

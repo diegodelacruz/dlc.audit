@@ -2,6 +2,8 @@
 remoto (red, acceso) se distingue de una rama inexistente."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import tempfile
 import unittest
 from pathlib import Path

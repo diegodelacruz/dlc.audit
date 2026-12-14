@@ -2,7 +2,8 @@
 (decisión 20261210-memoria-del-ciclo-y-aprobaciones)."""
 from __future__ import annotations
 
-import aislamiento
+from tests import aislamiento
+aislamiento.comprobar()
 import contextlib
 import io
 import json

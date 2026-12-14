@@ -2,6 +2,8 @@
 La carpeta del usuario no debe cambiar: estado de git y puntas de ramas antes y después."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import contextlib
 import io
 import json

@@ -3,6 +3,8 @@ de dlc.audit antes de la evaluación de juicio y la compara después. Límite: n
 archivos ignorados (decisión 20261214-guardia-de-integridad)."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import contextlib
 import io
 import json

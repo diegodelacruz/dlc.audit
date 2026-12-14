@@ -4,9 +4,15 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Unreleased]
 
+### Cambiado (aislamiento independiente del orden de carga)
+
+- `tests/aislamiento.py` aplica el aislamiento al importarse (una sola vez): fija `DLC_AUDIT_WORKDIR` y redirige `HOME`, `USERPROFILE`, `XDG_STATE_HOME` y `LOCALAPPDATA` a carpetas temporales. Todo módulo de prueba hace `from tests import aislamiento` y `aislamiento.comprobar()`.
+- `tests/test_integrity.py` comprueba que todo módulo de prueba lo importa y lo comprueba.
+- Un módulo ejecutado solo (`python -m unittest tests.test_modo_local`) deja la carpeta por defecto intacta.
+
 ### Corregido (aislamiento de la suite y bloqueo en cierres)
 
-- **Aislamiento.** La causa era que varias pruebas quitaban `DLC_AUDIT_WORKDIR` y la suite caía al valor por defecto, la carpeta del usuario. Ahora `tests/test_0_aislamiento.py` redirige también `HOME`, `USERPROFILE`, `XDG_STATE_HOME` y `LOCALAPPDATA`, y las pruebas restauran el valor de la suite con `tests/aislamiento.py`. `tests/test_zz_aislamiento.py` compara rutas, tamaños y mtime de la carpeta por defecto real con la instantánea de la carga.
+- **Aislamiento.** La causa era que varias pruebas quitaban `DLC_AUDIT_WORKDIR` y la suite caía al valor por defecto, la carpeta del usuario. Ahora el primer módulo de aislamiento (sustituido después por `tests/aislamiento.py`) redirigía también `HOME`, `USERPROFILE`, `XDG_STATE_HOME` y `LOCALAPPDATA`, y las pruebas restauran el valor de la suite con `tests/aislamiento.py`. `tests/test_zz_aislamiento.py` compara rutas, tamaños y mtime de la carpeta por defecto real con la instantánea de la carga.
 - **Bloqueo.** `closure`, `decide` y `purge --ciclo` toman `ciclo.lock` en los ciclos locales. Prueba con un proceso hijo real (`tests/test_bloqueo_cierres.py`).
 
 ### Añadido (cierre del ciclo local)
@@ -22,7 +28,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 - Exportación del commit: solo los archivos legibles (texto por debajo de `MAX_TEXT_BYTES`), con AVISO del número de archivos y bytes.
 - `validate` solo usa el respaldo en disco para runs anteriores sin el campo `exportacion`; un run nuevo sin exportación da error claro.
 - Bloqueo del ciclo (`ciclo.lock`) en `fetch` local y `scan` local; nuevo comando `ciclo liberar <clave> --confirmacion "<frase>"`.
-- Aislamiento de pruebas: `tests/test_0_aislamiento.py` fija `DLC_AUDIT_WORKDIR` para toda la suite (se carga primero por orden alfabético de `discover`; un `__init__.py` en tests no se ejecuta con `discover -s tests`); `tests/test_zz_aislamiento.py` verifica que nada escribió en la carpeta por defecto.
+- Aislamiento de pruebas: el primer módulo de aislamiento fija `DLC_AUDIT_WORKDIR` para toda la suite (se carga primero por orden alfabético de `discover`; un `__init__.py` en tests no se ejecuta con `discover -s tests`); `tests/test_zz_aislamiento.py` verifica que nada escribió en la carpeta por defecto.
 
 ### Añadido (commit 10: modo local en fetch, scan, simulate y closure)
 

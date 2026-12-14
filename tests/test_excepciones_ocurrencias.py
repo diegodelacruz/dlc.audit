@@ -2,6 +2,8 @@
 (decisión 20261210-excepciones-en-juicio-y-ocurrencias)."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import json
 import shutil
 import tempfile

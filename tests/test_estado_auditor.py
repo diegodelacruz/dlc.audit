@@ -1,7 +1,8 @@
 """P13: dlc.audit comprueba su propio estado antes de auditar (decisión 20261210-estado-del-auditor)."""
 from __future__ import annotations
 
-import aislamiento
+from tests import aislamiento
+aislamiento.comprobar()
 import contextlib
 import io
 import os

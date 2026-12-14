@@ -1,6 +1,8 @@
 """Cobertura por dominio: cada regla de rules/*.json aparece en docs/cobertura.md con su dominio y sus pruebas."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import json
 import re
 import tempfile

@@ -2,7 +2,8 @@
 y origen asignado a todos los hallazgos (decisión 20261210-simulacion-en-reauditoria-y-arbol-combinado)."""
 from __future__ import annotations
 
-import aislamiento
+from tests import aislamiento
+aislamiento.comprobar()
 import contextlib
 import io
 import os

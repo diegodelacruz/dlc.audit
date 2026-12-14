@@ -1,6 +1,8 @@
 """Exportación por blobs del commit para el juicio y validate desde el commit (decisión d02, commit 7)."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import json
 import subprocess
 import tempfile

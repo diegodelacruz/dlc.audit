@@ -2,6 +2,8 @@
 de ruta larga). Decisiones 20261214-modo-local-d03, -a, -c y -d."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import json
 import os
 import subprocess

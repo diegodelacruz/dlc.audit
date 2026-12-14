@@ -3,7 +3,8 @@
 20261210-conversacion-nueva-y-una-rama-en-ciclo)."""
 from __future__ import annotations
 
-import aislamiento
+from tests import aislamiento
+aislamiento.comprobar()
 import contextlib
 import io
 import json

@@ -1,7 +1,8 @@
 """El repositorio de demostración: defectos conocidos, sin secretos y corregible por completo."""
 from __future__ import annotations
 
-import aislamiento
+from tests import aislamiento
+aislamiento.comprobar()
 import contextlib
 import io
 import shutil

@@ -1,6 +1,8 @@
 """TRN-011: lenguaje de programación usado que ni el README ni un manifiesto declaran (repositorios ficticios)."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import re
 import tempfile
 import unittest

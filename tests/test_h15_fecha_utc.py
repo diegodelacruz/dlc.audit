@@ -2,6 +2,8 @@
 Caso: 23:30 de America/Guayaquil = 04:30 UTC del día siguiente. Una regla con valid_to del día local ya ha vencido."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import datetime as dt
 import json
 import tempfile

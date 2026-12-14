@@ -1,6 +1,8 @@
 """Rutas de escritura y de borrado: purge no borra raíces ajenas y publish valida run_id antes de usarlo en rutas."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import contextlib
 import io
 import json

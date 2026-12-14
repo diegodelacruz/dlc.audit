@@ -4,6 +4,8 @@ Las pruebas usan PureWindowsPath y cadenas, así que reproducen el problema en c
 """
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import os
 import stat
 import subprocess

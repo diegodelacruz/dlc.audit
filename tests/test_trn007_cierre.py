@@ -1,6 +1,8 @@
 """TRN-007 (evidencia file_size) y forma de out_of_scope_changes en el cierre."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import copy
 import tempfile
 import unittest

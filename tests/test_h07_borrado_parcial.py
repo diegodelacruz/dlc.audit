@@ -2,6 +2,8 @@
 `refused` por rama; no se lanza excepción que oculte las ramas ya eliminadas."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import copy
 import unittest
 from unittest import mock

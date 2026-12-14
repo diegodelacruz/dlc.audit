@@ -13,7 +13,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import aislamiento
+from tests import aislamiento
+aislamiento.comprobar()
 import dlc_audit.ciclo as ciclo
 from dlc_audit.__main__ import main
 from dlc_audit.memoria import Bloqueo

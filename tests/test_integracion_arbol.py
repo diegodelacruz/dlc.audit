@@ -1,6 +1,8 @@
 """Análisis del árbol combinado (main + rama): lo que la rama sola no muestra y la publicación bloqueada si está atrasada."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import subprocess
 import tempfile
 import unittest

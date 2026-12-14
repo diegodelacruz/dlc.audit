@@ -1,6 +1,8 @@
 """Bloque 4: catálogo enlazado con docs/cumplimiento/, detectores nuevos y matriz de cumplimiento."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import json
 import re
 import tempfile

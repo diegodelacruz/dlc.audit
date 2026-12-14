@@ -3,6 +3,8 @@ heredados aprueban). Reutiliza los helpers de test_e2e_ciclo sin heredar sus pru
 "secreto" es un valor de ejemplo con forma de clave de acceso (regla 1 de AGENTS.md)."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 from pathlib import Path
 
 from apoyo_ciclo import commit, git

@@ -1,6 +1,8 @@
 """Límite entre limitación e incumplimiento: un stub no se cierra y una limitación exige aprobador y fecha previa."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import tempfile
 import unittest
 from pathlib import Path

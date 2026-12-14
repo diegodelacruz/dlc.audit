@@ -8,7 +8,8 @@ Solo datos inventados (regla 1 de AGENTS.md).
 """
 from __future__ import annotations
 
-import aislamiento
+from tests import aislamiento
+aislamiento.comprobar()
 import contextlib
 import io
 import json

@@ -1,6 +1,8 @@
 """Validación estructural: enlaces rotos, AGENTS.md, mezcla de responsabilidades, checklist y entrega sin permisos."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import contextlib
 import io
 import subprocess

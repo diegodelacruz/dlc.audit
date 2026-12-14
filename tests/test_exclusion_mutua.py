@@ -1,6 +1,8 @@
 """Exclusión mutua y simulación de integración: rama atrasada, conflictos, punta de la rama en el cierre."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import subprocess
 import tempfile
 import unittest

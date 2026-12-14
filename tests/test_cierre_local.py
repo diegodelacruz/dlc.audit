@@ -2,6 +2,8 @@
 frase literal y solo borra ciclos cerrados. Decisiones 20261214-modo-local-d03 y d12."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import contextlib
 import io
 import json

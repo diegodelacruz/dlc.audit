@@ -4,6 +4,8 @@ Los repositorios son ficticios; ningún secreto es real.
 """
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import json
 import tempfile
 import unittest

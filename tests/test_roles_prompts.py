@@ -6,6 +6,8 @@ a partir de la plantilla, con los datos y el JSON, sin instrucciones de rol."""
 
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import subprocess
 import tempfile
 import unittest

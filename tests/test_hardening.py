@@ -1,6 +1,8 @@
 """Endurecimiento: datos no confiables (cierre del integrador, refs, remotos) y fuga de secretos."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import json
 import subprocess
 import tempfile

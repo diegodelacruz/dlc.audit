@@ -1,6 +1,8 @@
 """Protocolo auditor-integrador en dos rondas, con un remoto git local."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import copy
 import json
 import subprocess
