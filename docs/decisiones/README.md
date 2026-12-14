@@ -66,10 +66,6 @@ Una decisión de diseño por archivo, con nombre `AAAAMMDD-slug.md`, un `Estado:
 | [20261214-placeholders-valor-completo.md](20261214-placeholders-valor-completo.md) | P6: placeholders de secretos solo por valor completo (H-02) | aceptada | 2026-12-14 |
 | [20261214-rama-de-trabajo-designada.md](20261214-rama-de-trabajo-designada.md) | P7: rama de trabajo designada | aceptada | 2026-12-14 |
 | [20261214-politica-de-observaciones-en-perfil.md](20261214-politica-de-observaciones-en-perfil.md) | H-21: motivos no corregibles y grupos del informe en el perfil | aceptada | 2026-12-14 |
-
-## No portada
-
-La decisión de octubre sobre material de referencia de un repositorio auditado concreto, que nunca se recibió, no se porta: no tiene objeto en este repositorio.
 | [20261214-modo-local-d01-modo-por-entrada.md](20261214-modo-local-d01-modo-por-entrada.md) | D-01 Modo por entrada y registro en el run | aceptada | 2026-12-14 |
 | [20261214-modo-local-d02-lectura-desde-git.md](20261214-modo-local-d02-lectura-desde-git.md) | D-02 Análisis desde objetos git en ambos modos | aceptada | 2026-12-14 |
 | [20261214-modo-local-d03-carpeta-persistente.md](20261214-modo-local-d03-carpeta-persistente.md) | D-03 Carpeta persistente y directorio base por sistema operativo | aceptada | 2026-12-14 |
@@ -87,3 +83,7 @@ La decisión de octubre sobre material de referencia de un repositorio auditado 
 | [20261214-modo-local-c-identidad-del-repositorio.md](20261214-modo-local-c-identidad-del-repositorio.md) | C Identidad del repositorio | aceptada | 2026-12-14 |
 | [20261214-modo-local-d-rutas-largas-windows.md](20261214-modo-local-d-rutas-largas-windows.md) | D Aviso por rutas largas en Windows | aceptada | 2026-12-14 |
 | [20261214-modo-local-l2-cambios-sin-commit.md](20261214-modo-local-l2-cambios-sin-commit.md) | L2 ajustada: archivos sin commit en el modo local | aceptada | 2026-12-14 |
+
+## No portada
+
+La decisión de octubre sobre material de referencia de un repositorio auditado concreto, que nunca se recibió, no se porta: no tiene objeto en este repositorio.

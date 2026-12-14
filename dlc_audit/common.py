@@ -6,8 +6,12 @@ import hashlib
 import json
 import os
 import re
+import shutil
+import stat
 import subprocess
+import sys
 import tempfile
+from collections.abc import Iterable
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -70,6 +74,67 @@ def workdir() -> Path:
     base = os.environ.get("DLC_AUDIT_WORKDIR")
     path = Path(base) if base else Path(tempfile.gettempdir()) / "dlc-audit"
     return ensure_outside_repo(path)
+
+
+def subcarpeta_trabajo(nombre: str) -> Path:
+    """Subcarpeta de trabajo dentro de workdir() (H-12: nada de tempfile fuera del directorio de trabajo)."""
+    if not re.fullmatch(r"[a-z]+", nombre):
+        raise ValueError(f"nombre de subcarpeta no válido: {nombre!r}")
+    path = ensure_outside_repo(workdir() / nombre)
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def _normalizada(path: Path) -> Path:
+    """Ruta resuelta y en forma comparable: en Windows y macOS la comparación no distingue mayúsculas."""
+    return Path(os.path.normcase(str(Path(path).resolve())))
+
+
+def _es_union(path: Path) -> bool:
+    """Unión de directorios de Windows (existe desde Python 3.12); en otros sistemas, siempre False."""
+    check = getattr(os.path, "isjunction", None)
+    return bool(check and check(str(path)))
+
+
+def _quitar_solo_lectura(func, path, exc: BaseException) -> None:
+    """Reintenta una vez quitando el bit de solo lectura (objetos de .git en Windows). Si falla, propaga."""
+    if not isinstance(exc, OSError):
+        raise exc
+    try:
+        os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
+        func(path)
+    except OSError:
+        raise exc
+
+
+def borrar_arbol(ruta: Path, raices: Iterable[Path]) -> None:
+    """Único punto de borrado recursivo de dlc.audit (decisión 20261214-modo-local-d07-proteccion-borrado).
+
+    Solo borra si `ruta` está estrictamente dentro de una de las `raices` y no es ni un enlace, ni una
+    unión de directorios, ni una raíz. Si no se cumple, lanza PolicyError y no borra nada.
+    """
+    ruta = Path(ruta)
+    if ruta.is_symlink() or _es_union(ruta):
+        raise PolicyError(f"{ruta} es un enlace o una unión de directorios: no se borra.")
+    if not ruta.exists():
+        return
+    objetivo = _normalizada(ruta)
+    permitida = False
+    for raiz in raices:
+        base = _normalizada(Path(raiz))
+        if objetivo == base:
+            raise PolicyError(f"{ruta} es una raíz protegida: no se borra.")
+        if base in objetivo.parents:
+            permitida = True
+    if not permitida:
+        raise PolicyError(f"{ruta} está fuera de las carpetas de trabajo permitidas: no se borra.")
+    try:
+        if sys.version_info >= (3, 12):
+            shutil.rmtree(ruta, onexc=_quitar_solo_lectura)
+        else:
+            shutil.rmtree(ruta, onerror=lambda f, p, info: _quitar_solo_lectura(f, p, info[1]))
+    except OSError as exc:
+        raise PolicyError(f"No se pudo borrar {ruta}: {exc}") from exc
 
 
 def load_json(path: Path) -> dict:

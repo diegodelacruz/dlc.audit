@@ -15,7 +15,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from .common import ensure_outside_repo, load_json, sanitize_url, split_z
+from .common import borrar_arbol, ensure_outside_repo, load_json, sanitize_url, split_z, subcarpeta_trabajo, workdir
 
 NO_HOOKS = ["-c", "core.hooksPath=/dev/null"]
 AUDIT_IDENTITY = ["-c", "user.name=dlc.audit", "-c", "user.email=dlc-audit@users.noreply.github.com"]
@@ -56,8 +56,10 @@ def _same_repo(a: str, b: str) -> bool:
 
 
 def repo_name(source: str) -> str:
-    tail = re.split(r"[/:]", source.rstrip("/"))[-1]
-    return re.sub(r"\.git$", "", tail) or "repo"
+    """Nombre final del repositorio: nunca una ruta, ni con letra de unidad, ni UNC (C1, C2)."""
+    tail = re.split(r"[/\\:]", source.rstrip("/\\"))[-1]
+    tail = re.sub(r"\.git$", "", tail)
+    return tail if tail not in ("", ".", "..") else "repo"
 
 
 def resolve_ref(repo: Path, ref: str) -> str:
@@ -132,7 +134,7 @@ def publish(run_path: Path, push: bool = False, remote_url: str | None = None) -
     files = [p for p in run_dir.rglob("*") if p.is_file() and (
         p.relative_to(run_dir).as_posix() in ("hallazgos.json", "informe.md", "prompt-integrador.md", "decisiones.json")
         or (p.parent == run_dir / "prompts" and p.suffix == ".md"))]
-    work = Path(tempfile.mkdtemp(prefix="dlc-audit-publish-"))
+    work = Path(tempfile.mkdtemp(prefix="dlc-audit-publish-", dir=subcarpeta_trabajo("publish")))
     try:
         clone = work / "clone"
         _run([*NO_HOOKS, "clone", "-q", "--no-checkout", "--", str(target), str(clone)])
@@ -173,7 +175,7 @@ def publish(run_path: Path, push: bool = False, remote_url: str | None = None) -
             result["pushed"] = True
         return result
     finally:
-        shutil.rmtree(work, ignore_errors=True)
+        borrar_arbol(work, [workdir()])
 
 
 # ---------------------------------------------------------------- ciclos abiertos (P12)
@@ -448,13 +450,19 @@ def simulate_integration(source: str, base: str, branch: str, allow_behind: bool
     if keep_dir is not None:
         keep_dir = ensure_outside_repo(keep_dir)
         keep_dir.mkdir(parents=True, exist_ok=True)
-    work = keep_dir if keep_dir is not None else Path(tempfile.mkdtemp(prefix="dlc-audit-sim-"))
-    keep = False
+    work = keep_dir if keep_dir is not None else Path(tempfile.mkdtemp(prefix="dlc-audit-sim-", dir=subcarpeta_trabajo("simulations")))
+    # Solo se borra el clon que crea esta llamada (C1): nunca una ruta recalculada.
+    clone = work / repo_name(source)
+    creado, keep = False, False
     try:
-        # El directorio se llama como el repositorio: run_scan toma de ahí el nombre del objetivo.
-        clone = work / repo_name(source)
         if clone.exists():
-            raise GitError(f"{clone} ya existe; cada simulación usa una carpeta nueva.")
+            # Nunca se reutiliza ni se borra una carpeta ajena: la comprobación es la misma que en fetch (_same_repo).
+            origen_existente = _run(["remote", "get-url", "origin"], cwd=clone, check=False).stdout.strip() \
+                if (clone / ".git").is_dir() else ""
+            if origen_existente and not _same_repo(origen_existente, source):
+                raise GitError(f"{clone} ya contiene otro repositorio ({sanitize_url(origen_existente)}); no se usa ni se borra.")
+            raise GitError(f"{clone} ya existe; cada simulación usa una carpeta nueva. No se borra.")
+        creado = True
         _run([*NO_HOOKS, "clone", "-q", "--", source, str(clone)])
         # P16: las ramas que el origen solo conoce como remotas (clon de fetch) también se resuelven.
         _run([*NO_HOOKS, "fetch", "-q", source, "+refs/remotes/origin/*:refs/remotes/upstream/*"],
@@ -498,6 +506,6 @@ def simulate_integration(source: str, base: str, branch: str, allow_behind: bool
         return result
     finally:
         if keep_dir is None:
-            shutil.rmtree(work, ignore_errors=True)
-        elif not keep:
-            shutil.rmtree(work / repo_name(source), ignore_errors=True)
+            borrar_arbol(work, [workdir()])
+        elif creado and not keep:
+            borrar_arbol(clone, [keep_dir])

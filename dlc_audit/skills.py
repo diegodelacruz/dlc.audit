@@ -14,7 +14,7 @@ import shutil
 import zipfile
 from pathlib import Path
 
-from .common import ROOT, ensure_outside_repo, workdir
+from .common import ROOT, borrar_arbol, ensure_outside_repo, workdir
 from .scan import parse_frontmatter
 
 SOURCE = "skills"
@@ -143,14 +143,14 @@ def sync(root: Path = ROOT) -> list[str]:
         tdir = root / target
         tdir.mkdir(parents=True, exist_ok=True)
         for old in sorted(p for p in tdir.iterdir() if p.is_dir() and p.name not in names):
-            shutil.rmtree(old)
+            borrar_arbol(old, [root / t for t in TARGETS])
             actions.append(f"eliminado {target}/{old.name}/ (no existe en {SOURCE}/)")
         for skill in list_skills(root):
             dst = tdir / skill.name
             if dst.is_dir() and _files(dst) == _files(skill):
                 continue
             if dst.exists():
-                shutil.rmtree(dst)
+                borrar_arbol(dst, [root / t for t in TARGETS])
             shutil.copytree(skill, dst, ignore=shutil.ignore_patterns("__pycache__"))
             actions.append(f"generado {target}/{skill.name}/")
     return actions

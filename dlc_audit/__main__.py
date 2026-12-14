@@ -4,7 +4,6 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import shutil
 import sys
 from pathlib import Path
 
@@ -12,8 +11,8 @@ from . import guardia, memoria
 from .bloqueo import asignar_bloqueo, cambios_auditor, contexto_ciclo, decisiones_no_aplicadas
 from .closure import check_closure, cross_check
 from .demo import build_demo
-from .common import (ROOT, PolicyError, ensure_outside_repo, purge_root_is_safe, load_json, load_profile, max_rondas_of,
-                     current_ref, remote_errors, round_warning, save_json, utc_now, workdir)
+from .common import (ROOT, PolicyError, borrar_arbol, ensure_outside_repo, purge_root_is_safe, load_json, load_profile,
+                     max_rondas_of, current_ref, remote_errors, round_warning, save_json, utc_now, workdir)
 from .gitops import GitError, _run, cleanup, commits_atras, default_branch, fetch, publish, rama_base_por_defecto, simulate_integration
 from .render import render_integrator_prompt, render_merge_prompt, render_prompts, render_report, render_revision_prompt
 from .scan import run_scan
@@ -465,11 +464,16 @@ def cmd_revision(args: argparse.Namespace) -> int:
     return 0
 
 
+def destino_baseline(repo: str, run_id: str) -> Path:
+    """Carpeta del baseline: dentro de workdir()/runs/<nombre del repo> (C2: el nombre sale de repo_name)."""
+    from .gitops import repo_name
+    return workdir() / "runs" / repo_name(str(repo)) / f"baseline-{run_id}"
+
+
 def cmd_baseline(args: argparse.Namespace) -> int:
     """P4: trae de la rama audit/<run_id> el hallazgos.json (baseline) y el decisiones.json de la ronda anterior."""
-    from .gitops import repo_name
     repo = Path(args.repo)
-    dest_dir = workdir() / "runs" / repo_name(str(repo)) / f"baseline-{args.run_id}"
+    dest_dir = destino_baseline(str(repo), args.run_id)
     try:
         path = memoria.MemoriaRamaAuditoria(repo).descargar(args.run_id, dest_dir)
     except ValueError as exc:
@@ -570,7 +574,11 @@ def cmd_purge(args: argparse.Namespace) -> int:
     removed = 0
     for t in targets:
         if t.exists():
-            shutil.rmtree(t)
+            try:
+                borrar_arbol(t, [base])
+            except PolicyError as exc:
+                print(f"ERROR: {exc}")
+                return 1
             print(f"ELIMINADO: {t}")
             removed += 1
     print(f"Purga terminada: {removed} carpeta(s) eliminada(s). No queda ningún registro local.")

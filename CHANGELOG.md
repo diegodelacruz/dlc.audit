@@ -4,6 +4,16 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Unreleased]
 
+### Corregido (modo local, Bloque 2, commit 1)
+
+Decisiones: `docs/decisiones/20261214-modo-local-d07-proteccion-borrado.md` y `20261214-modo-local-c-identidad-del-repositorio.md`.
+
+- **C1 ruta de Windows.** `repo_name` separa también por `\` y nunca devuelve una ruta, una unidad ni un UNC. Antes, `simulate --scan` con una ruta local de Windows podía borrar la carpeta del usuario. `tests/test_c1_borrado.py`.
+- **C2 baseline y fetch.** El destino del baseline sale de `repo_name` corregido (`destino_baseline`).
+- **Protección general de borrado.** `borrar_arbol` es el único punto de borrado recursivo: solo borra dentro de las raíces permitidas, nunca enlaces ni raíces, y quita el bit de solo lectura (H-12). `skills sync` solo puede borrar en `.claude/skills` y `.agents/skills`.
+- **simulate.** Borra solo el clon que crea la propia llamada; una carpeta ya existente se detiene sin borrarla.
+- **H-12 parcial.** `publish` y `simulate` crean sus carpetas temporales dentro de `workdir()`.
+
 ### Corregido (revisión independiente de main @ 7b5f92d, bloque 1)
 
 Cada corrección tiene su prueba, escrita antes de la corrección y comprobada en rojo. Decisiones en `docs/decisiones/20261214-*.md`.
