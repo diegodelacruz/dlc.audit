@@ -346,7 +346,7 @@ def _fetch_local(args: argparse.Namespace) -> int:
         print(f"ERROR: {exc}")
         return 1
     print(f"Modo: local\nRuta: {info['ruta']}\nRama: {info['rama']}\nRevisión: {info['revision']}\n"
-          f"Carpeta del ciclo: {info['carpeta']}")
+          f"Carpeta del ciclo: {info['carpeta']}\nClave del ciclo: {Path(info['carpeta']).name}")
     if args.allow_open_cycle:
         modo_local.anotar_confirmacion_ciclo(Path(info["carpeta"]), "fetch --allow-open-cycle",
                                              _frase_obligatoria(args.confirmacion))
@@ -807,7 +807,7 @@ WORKDIR_SUBDIRS = ("runs", "clones", "demo", "simulations", "packages", "integra
 
 
 def _purgar_ciclos_cerrados(args: argparse.Namespace) -> int:
-    """`purge <repo> --ciclo --confirmacion "<frase>"`: borra la memoria de los ciclos locales CERRADOS."""
+    """`purge <repo> --ciclo --confirmacion "<frase>"`: borra la memoria de los ciclos locales CERRADOS o ABANDONADOS."""
     from .common import exigir_confirmacion, ciclos_dir, borrar_arbol, PolicyError
     try:
         exigir_confirmacion(args.confirmacion)
@@ -822,8 +822,8 @@ def _purgar_ciclos_cerrados(args: argparse.Namespace) -> int:
         datos = load_json(archivo)
         if Path(datos.get("ruta", "")).name != args.name:
             continue
-        if datos.get("estado") != "cerrado":
-            print(f"NO ELIMINADO (ciclo abierto): {archivo.parent}. Ciérrelo con cleanup antes.")
+        if datos.get("estado") not in ("cerrado", "abandonado"):
+            print(f"NO ELIMINADO (ciclo abierto): {archivo.parent}. Ciérrelo con cleanup o abandónelo con ciclo abandonar.")
             continue
         from .memoria import Bloqueo, BloqueoError
         try:
@@ -869,6 +869,48 @@ def cmd_purge(args: argparse.Namespace) -> int:
             print(f"ELIMINADO: {t}")
             removed += 1
     print(f"Purga terminada: {removed} carpeta(s) eliminada(s). No queda ningún registro local.")
+    return 0
+
+
+def cmd_ciclo_abandonar(args: argparse.Namespace) -> int:
+    """`ciclo abandonar <clave> --motivo "<texto>" --confirmacion "<frase literal>"`: abandona un ciclo LOCAL abierto.
+    No toca el repositorio del usuario. Un ciclo abandonado no bloquea otras ramas y `purge --ciclo` puede borrarlo.
+    Decisión 20261214-modo-local-abandono-de-ciclos.md."""
+    from .common import exigir_confirmacion, load_json, save_json, utc_now
+    from .memoria import Bloqueo, BloqueoError
+    if not re.fullmatch(r"[0-9a-f]{16}", args.clave or ""):
+        print("ERROR: la clave del ciclo tiene 16 caracteres hexadecimales.")
+        return 1
+    archivo = ciclos_dir() / args.clave / "ciclo.json"
+    if not archivo.is_file():
+        print(f"ERROR: no existe el ciclo {args.clave}.")
+        return 1
+    try:
+        frase = exigir_confirmacion(args.confirmacion)
+    except ValueError as exc:
+        print(f"ERROR: {exc}")
+        return 1
+    motivo = " ".join(str(args.motivo or "").split())
+    if not motivo:
+        print("ERROR: indique el motivo del abandono (--motivo).")
+        return 1
+    try:
+        with Bloqueo(archivo.parent):
+            datos = load_json(archivo)
+            if datos.get("modo") != "local":
+                print("ERROR: ciclo abandonar solo aplica a ciclos locales. Los remotos usan cleanup --abandoned.")
+                return 1
+            if datos.get("estado") != "abierto":
+                print(f"ERROR: el ciclo está '{datos.get('estado')}'; solo se abandona un ciclo abierto.")
+                return 1
+            datos.update({"estado": "abandonado", "abandonado_utc": utc_now(), "motivo_abandono": motivo,
+                          "frase_abandono": frase})
+            save_json(archivo, datos)
+    except BloqueoError as exc:
+        print(f"ERROR: {exc}")
+        return 1
+    print(f"Ciclo local abandonado: {archivo.parent}. No se modificó el repositorio del usuario.")
+    print("Para reauditar la rama, purge --ciclo borra antes esta memoria (con la frase literal del usuario).")
     return 0
 
 

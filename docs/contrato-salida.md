@@ -215,7 +215,7 @@ Decisión `20261214-guardia-de-integridad`. `python -m dlc_audit guardia antes <
 
 | Fichero | Dónde | Contenido |
 |---|---|---|
-| `ciclo.json` | `<base>/ciclos/<clave>/` | `estado` (`abierto`/`cerrado`), `modo`, `rama`, `identidad`, `ruta` (solo aquí), `creado_utc`, `actualizado_utc`, `cerrado_utc`, `confirmaciones_pendientes` |
+| `ciclo.json` | `<base>/ciclos/<clave>/` | `estado` (`abierto`/`cerrado`/`abandonado`), `modo`, `rama`, `identidad`, `ruta` (solo aquí), `creado_utc`, `actualizado_utc`, `cerrado_utc`, `abandonado_utc`, `motivo_abandono`, `frase_abandono` (solo con `abandonado`), `confirmaciones_pendientes` |
 | `ciclo.lock` | `<base>/ciclos/<clave>/` | `pid`, `host`, `fecha` (UTC); existe solo mientras hay un proceso que cambia el ciclo |
 | `rondas/<run_id>/hallazgos.json` y `decisiones.json` | `<base>/ciclos/<clave>/` | Memoria de la ronda |
 | `dlc-audit-origen.json` | `.git/` del clon remoto de dlc.audit | `modo` (`remoto`) y `url` saneada |

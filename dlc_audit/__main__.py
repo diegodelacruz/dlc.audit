@@ -10,6 +10,7 @@ from . import memoria
 from .ciclo import (
     cmd_baseline,
     cmd_ciclo,
+    cmd_ciclo_abandonar,
     cmd_cleanup,
     cmd_closure,
     cmd_decide,
@@ -50,6 +51,11 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("clave", help="Clave del ciclo (16 caracteres hexadecimales).")
     q.add_argument("--confirmacion", default=None, help="Frase literal del usuario que confirma la liberación.")
     q.set_defaults(func=cmd_ciclo)
+    q = psub.add_parser("abandonar", help="Abandona un ciclo local abierto (no toca el repositorio del usuario).")
+    q.add_argument("clave", help="Clave del ciclo (16 caracteres hexadecimales; la última parte de la carpeta del ciclo).")
+    q.add_argument("--motivo", required=True, help="Motivo del abandono, en palabras del usuario.")
+    q.add_argument("--confirmacion", default=None, help="Frase literal del usuario que autoriza el abandono.")
+    q.set_defaults(func=cmd_ciclo_abandonar)
 
     p = sub.add_parser("scan", help="Inventario y reglas deterministas.")
     p.add_argument("target", help="Ruta del clon del repositorio objetivo (no se modifica).")

@@ -388,12 +388,70 @@ if ($antes -eq $despues) { "SIN CAMBIOS (estado y ramas)" } else { "CAMBIO: revi
 
 Resultado esperado: `SIN CAMBIOS`. Si aparece una diferencia, anótela y no siga: es un fallo que hay que reportar.
 
-### Paso 5: cierre local y purga
+### Paso 5: abandono, purga y comprobación final
 
-El ciclo queda abierto mientras no haya un cierre aprobado. `purge --ciclo` solo borra ciclos **cerrados**: si el ciclo sigue abierto verá `NO ELIMINADO (ciclo abierto)`, y es el comportamiento esperado. Para ver dónde está la memoria, ejecute `python -m dlc_audit workdir`. Si quiere borrar la memoria de la prueba, primero cierre el ciclo con `cleanup` sobre un hallazgos.json aprobado; después:
+Esta prueba no llega a un dictamen `APROBADO`, así que el ciclo local no se cierra con `cleanup`: se **abandona**. Abandonar no toca tu repositorio de prueba; solo marca el ciclo como abandonado, libera la rama para otros ciclos y deja la memoria lista para `purge --ciclo`. Decisión `decisiones/20261214-modo-local-abandono-de-ciclos.md`.
+
+1. Copia la **clave del ciclo**: es la línea `Clave del ciclo:` que imprimió `fetch` en el paso 3. Si no la tienes, vuelve a ejecutar el `fetch` del paso 3 (sobre un ciclo abierto no cambia nada) y la verás de nuevo.
+2. Abandona el ciclo. La frase de confirmación debe ser tuya: puedes usar la del ejemplo o escribir la tuya, con al menos 8 caracteres.
+
+Linux y macOS:
+
+```bash
+python3 -m dlc_audit ciclo abandonar <clave-del-ciclo> --motivo "prueba manual del modo local" --confirmacion "confirmo el abandono de este ciclo de prueba"
+```
+
+Windows (PowerShell):
+
+```powershell
+python -m dlc_audit ciclo abandonar <clave-del-ciclo> --motivo "prueba manual del modo local" --confirmacion "confirmo el abandono de este ciclo de prueba"
+```
+
+3. Purga la memoria del ciclo abandonado. `purge --ciclo` solo borra ciclos **cerrados o abandonados**; un ciclo abierto aparece como `NO ELIMINADO (ciclo abierto)`, y es el comportamiento esperado.
+
+Linux y macOS:
 
 ```bash
 python3 -m dlc_audit purge repo --ciclo --confirmacion "confirmo la purga de esta prueba"
 ```
 
-(En Windows, `python` en lugar de `python3`.) Después, borre la carpeta `prueba-modo-local`. Reporte: sistema operativo, versión de Python y de git, el resultado de cada paso y la línea `SIN CAMBIOS`.
+Windows (PowerShell):
+
+```powershell
+python -m dlc_audit purge repo --ciclo --confirmacion "confirmo la purga de esta prueba"
+```
+
+4. Purga el trabajo del repositorio (exportaciones, informes y clones de la prueba):
+
+Linux y macOS:
+
+```bash
+python3 -m dlc_audit purge repo
+```
+
+Windows (PowerShell):
+
+```powershell
+python -m dlc_audit purge repo
+```
+
+5. Comprueba que no queda rastro. La carpeta de ciclos debe estar vacía y no debe existir la exportación del repositorio de prueba.
+
+Linux y macOS:
+
+```bash
+ls "$(dirname "$(python3 -m dlc_audit workdir)")/ciclos"
+test -e "$(python3 -m dlc_audit workdir)/exportaciones/repo" && echo "QUEDA RASTRO" || echo "SIN RASTRO"
+```
+
+Windows (PowerShell):
+
+```powershell
+$trabajo = python -m dlc_audit workdir
+Get-ChildItem (Join-Path (Split-Path $trabajo) "ciclos") -Name
+if (Test-Path (Join-Path $trabajo "exportaciones\repo")) { "QUEDA RASTRO" } else { "SIN RASTRO" }
+```
+
+Esperado: ninguna línea de ciclos y `SIN RASTRO`. Después, borra la carpeta `prueba-modo-local`.
+
+Reporte: sistema operativo, versión de Python y de git, la clave del ciclo, el resultado de cada paso (incluida la salida de `ciclo abandonar`, `purge` y la comprobación) y la línea `SIN CAMBIOS` del paso 4.

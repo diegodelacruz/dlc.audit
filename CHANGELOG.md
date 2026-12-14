@@ -4,6 +4,11 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Unreleased]
 
+### Añadido (abandono de ciclos locales, defecto de la prueba manual en Windows)
+
+- `ciclo abandonar <clave> --motivo "<texto>" --confirmacion "<frase literal>"`: abandona un ciclo local abierto sin tocar el repositorio del usuario. Un ciclo abandonado no bloquea otras ramas, `fetch` no lo reabre en silencio y `purge --ciclo` lo borra con la frase del usuario. `fetch` imprime la clave del ciclo. Decisión `20261214-modo-local-abandono-de-ciclos.md`; pruebas en `tests/test_abandono_local.py`.
+- La guía de prueba manual local (paso 5) usa el abandono, la purga y una comprobación final sin rastro, en bash y PowerShell.
+
 ### Añadido (codificaciones no soportadas)
 
 - Un archivo que empieza con BOM UTF-16 o UTF-32 no se analiza ni se exporta: se declara la limitación `<ruta>: codificación UTF-16/UTF-32 no soportada; no se analizó.` Un archivo UTF-8 con BOM se analiza normalmente (`tests/test_codificacion.py`). Decisión `20261214-codificaciones-no-soportadas.md`.

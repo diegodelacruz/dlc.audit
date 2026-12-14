@@ -113,6 +113,12 @@ Para liberar un bloqueo huérfano de un ciclo local (solo con la frase literal d
 python -m dlc_audit ciclo liberar <clave-del-ciclo> --confirmacion "<frase literal del usuario>"
 ```
 
+Para abandonar un ciclo local que no llegará a un dictamen `APROBADO` (no toca el repositorio del usuario; libera la rama para otros ciclos; después `purge --ciclo` borra su memoria):
+
+```bash
+python -m dlc_audit ciclo abandonar <clave-del-ciclo> --motivo "<motivo>" --confirmacion "<frase literal del usuario>"
+```
+
 ### Ronda 1
 
 En la plataforma, dentro de este repositorio (en Claude Code se invoca como `/audit-repo`):

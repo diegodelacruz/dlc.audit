@@ -73,6 +73,9 @@ def fetch_local(ruta: str, ref: str | None = None) -> dict:
     with Bloqueo(carpeta):
         archivo = carpeta / "ciclo.json"
         datos = json.loads(archivo.read_text(encoding="utf-8")) if archivo.is_file() else {}
+        if datos.get("estado") == "abandonado":
+            raise GitError(f"El ciclo de la rama '{rama}' fue abandonado. Su memoria no se reanuda: purge --ciclo "
+                           "(con la frase literal del usuario) la borra antes de volver a auditar la rama.")
         ahora = utc_now()
         datos.update({"estado": "abierto", "modo": "local", "rama": rama, "identidad": identidad, "ruta": str(repo),
                       "actualizado_utc": ahora})

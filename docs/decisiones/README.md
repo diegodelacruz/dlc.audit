@@ -89,6 +89,7 @@ Una decisión de diseño por archivo, con nombre `AAAAMMDD-slug.md`, un `Estado:
 | [20261214-resolucion-temporal-microsegundos.md](20261214-resolucion-temporal-microsegundos.md) | Resolución temporal con microsegundos (UTC) para aprobaciones e inicios de ronda | aceptada | 2026-12-14 |
 | [20261214-modo-local-prompts-baseline-y-l7.md](20261214-modo-local-prompts-baseline-y-l7.md) | Modo local: prompts sin push, baseline por la CLI y listado de borrado manual (L7) | aceptada | 2026-12-14 |
 | [20261214-codificaciones-no-soportadas.md](20261214-codificaciones-no-soportadas.md) | Archivos UTF-16 y UTF-32 (con BOM) no se analizan ni se exportan; se declara limitación | aceptada | 2026-12-14 |
+| [20261214-modo-local-abandono-de-ciclos.md](20261214-modo-local-abandono-de-ciclos.md) | Modo local: ciclo abandonar (libera la rama, no toca el repositorio del usuario) y purga de ciclos abandonados | aceptada | 2026-12-14 |
 
 ## No portada
 
