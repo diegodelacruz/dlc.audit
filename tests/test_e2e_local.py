@@ -197,7 +197,11 @@ class CicloLocalE2ETests(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         r2 = self.ultima_ronda()
         self.assertNotEqual(r2, r1)
-        self.completar_juicio(r2)
+        rc, out = self.cli("guardia", "antes", str(r2), "--repo", str(self.repo))
+        self.assertEqual(rc, 0, out)
+        self.completar_juicio(r2)  # el juicio no toca el repositorio del usuario
+        rc, out = self.cli("guardia", "despues", str(r2), "--repo", str(self.repo))
+        self.assertEqual(rc, 0, out)
         run2 = json.loads(r2.read_text(encoding="utf-8"))
         self.assertNotIn(eval_id, [f["id"] for f in run2["findings"]], "la corrección del integrador desaparece")
         rc, out = self.cli("validate", str(r2), "--final")
