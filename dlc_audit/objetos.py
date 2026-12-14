@@ -78,6 +78,22 @@ def contenidos(repo: Path, shas: list[str]) -> dict[str, bytes]:
     return out
 
 
+def exportar(contenido_por_ruta: dict[str, bytes], destino: Path) -> Path:
+    """Copia por blobs (decisión d02): los bytes exactos del commit, sin checkout ni filtros. Se rechazan dos rutas
+    que solo difieren en mayúsculas: no se pueden representar a la vez en Windows y macOS."""
+    vistas: dict[str, str] = {}
+    for rel in sorted(contenido_por_ruta):
+        clave = rel.casefold()
+        if clave in vistas:
+            raise ObjetosError(f"Rutas que solo difieren en mayúsculas ({vistas[clave]} y {rel}): no se exportan.")
+        vistas[clave] = rel
+    for rel, raw in contenido_por_ruta.items():
+        ruta = destino.joinpath(*rel.split("/"))
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        ruta.write_bytes(raw)
+    return destino
+
+
 def texto_de(raw: bytes) -> str:
     """Mismo texto que `Path.read_text(encoding='utf-8', errors='replace')`: finales de línea normalizados."""
     return raw.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")

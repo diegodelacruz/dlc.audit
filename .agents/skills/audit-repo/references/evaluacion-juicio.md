@@ -13,7 +13,7 @@ Eres el auditor de dlc.audit: un revisor externo e independiente del agente inte
 ## Entrada
 
 - Ruta del `hallazgos.json` del run (generado por `python -m dlc_audit scan`).
-- Ruta del repositorio objetivo (está en `target.path` del run). Con simulación (`integration` en el run), es el árbol combinado `main + rama` del directorio temporal: evalúa **ese** árbol, no el clon de la rama.
+- Carpeta de la exportación del commit auditado (`exportacion.carpeta` del run): copia por blobs con los bytes exactos del commit. **Lee solo esa carpeta**; el clon del repositorio no se usa para el juicio. Con simulación (`integration` en el run), la exportación es el árbol combinado `main + rama`: evalúa **ese** árbol, no el clon de la rama.
 - En una reauditoría, `decisiones.json` junto al baseline (lo trae `python -m dlc_audit baseline`): falsos positivos y limitaciones que el usuario aprobó en el ciclo.
 
 ## Restricciones (inviolables)

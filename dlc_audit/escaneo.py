@@ -18,7 +18,8 @@ from .common import (
     sanitize_url,
     utc_now,
 )
-from .objetos import cambios_sin_commit, contenidos, manifiesto, recorrer
+from .common import borrar_arbol, subcarpeta_trabajo, workdir
+from .objetos import cambios_sin_commit, contenidos, exportar, manifiesto, recorrer
 from .scan import Ctx, DETECTORS, domains_of, package_domains, walk
 
 
@@ -78,9 +79,16 @@ def run_scan(target: Path, profile_name: str = "default", root: Path = ROOT,
         por_sha = contenidos(target, [sha_de[r] for r in files])
         ctx = Ctx(target, files, sizes, {r: por_sha[sha_de[r]] for r in files})
         ctx.limitations.extend(lim_objetos)
+        # Exportación del commit para el juicio y validate (decisión d02): bytes exactos, carpeta purgable.
+        destino = subcarpeta_trabajo("exportaciones") / target.name / info["revision"]
+        if destino.exists():
+            borrar_arbol(destino, [workdir()])
+        exportar({r: por_sha[sha_de[r]] for r in files}, destino)
+        exportacion = {"carpeta": str(destino), "revision": info["revision"]}
     else:
         files, sizes, excluded = walk(target, globs)
         ctx = Ctx(target, files, sizes)
+        exportacion = None
 
     by_domain: dict[str, int] = {}
     for rel in files:
@@ -146,6 +154,7 @@ def run_scan(target: Path, profile_name: str = "default", root: Path = ROOT,
         "coverage": {"files_total": len(files), "files_by_domain": dict(sorted(by_domain.items())),
                      "excluded": excluded, "accepted_exceptions": exceptions_used,
                      "exceptions_vigentes": exceptions},
+        "exportacion": exportacion,
         "rules": rules_status,
         "executive_summary": "",
         "limitations": limitations,

@@ -4,6 +4,10 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Unreleased]
 
+### Añadido (commit 7: exportación del commit para el juicio)
+
+- `exportacion.carpeta` del run: copia por blobs del commit auditado. El juicio y `validate` la leen; el clon no. `publish` la redacta; `purge` la elimina. Rutas que solo difieren en mayúsculas: error (`tests/test_exportacion.py`).
+
 ### Pruebas (riesgo 4 en publish)
 
 - `tests/test_riesgo4_publish.py`: un fallo de push con limpieza bloqueada conserva el error de git y deja el fallo de limpieza como nota. Sobre el código del commit 150ab67 esta prueba falla (la ocultación se reproduce).

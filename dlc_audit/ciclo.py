@@ -575,7 +575,7 @@ def cmd_workdir(args: argparse.Namespace) -> int:
     return 0
 
 
-WORKDIR_SUBDIRS = ("runs", "clones", "demo", "simulations", "packages", "integracion")
+WORKDIR_SUBDIRS = ("runs", "clones", "demo", "simulations", "packages", "integracion", "exportaciones", "publish", "hooks")
 
 
 def cmd_purge(args: argparse.Namespace) -> int:
@@ -594,7 +594,7 @@ def cmd_purge(args: argparse.Namespace) -> int:
             print("ERROR: indique el nombre del repositorio auditado (o --all).")
             return 2
         targets = [base / "runs" / args.name, base / "clones" / args.name, base / "demo" / args.name,
-                   base / "integracion" / args.name, base / "simulations" / args.name]
+                   base / "integracion" / args.name, base / "simulations" / args.name, base / "exportaciones" / args.name]
     removed = 0
     for t in targets:
         if t.exists():

@@ -178,6 +178,8 @@ def publish(run_path: Path, push: bool = False, remote_url: str | None = None) -
                 # La ruta local del clon no debe salir del equipo del auditor.
                 public = load_json(f)
                 public["target"]["path"] = "(local)"
+                if isinstance(public.get("exportacion"), dict):
+                    public["exportacion"]["carpeta"] = "(local)"
                 dest.write_text(json.dumps(public, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
             else:
                 shutil.copyfile(f, dest)

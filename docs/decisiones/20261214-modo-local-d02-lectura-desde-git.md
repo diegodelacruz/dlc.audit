@@ -28,4 +28,5 @@ Que el resultado dependa solo del commit. Confirmado por el responsable en el Bl
 ## Estado de implementación (2026-12-14)
 - Commit 4: el análisis lee el commit (`manifiesto`, `recorrer` y `contenidos` en `dlc_audit/objetos.py`); `scan` y `escaneo` ya no recorren el disco cuando hay repositorio git. Sin repositorio git, se mantiene el recorrido de disco (caso sin commit).
 - Exclusiones con `fnmatchcase`; orden del recorrido igual que `os.walk`; `.git/` ya no aparece en `coverage.excluded` porque no forma parte del commit.
-- Pendiente (commit 5): exportación por blobs para el juicio (`dlc-auditor` lee disco) y lectura de `validate` desde el commit.
+- Commit 7: exportación por blobs del commit (`exportacion.carpeta` del run, en `workdir()/exportaciones/<repo>/<commit>`). El juicio y `validate` leen esa carpeta, no el clon. `publish` la redacta como `(local)`. `purge` la elimina. Colisiones de mayúsculas: error (`tests/test_exportacion.py`).
+- Pendiente: la guardia del juicio sobre el repositorio del usuario (decisión B) y la exportación en modo local.
