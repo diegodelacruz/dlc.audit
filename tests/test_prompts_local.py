@@ -2,7 +2,6 @@
 comunica el SHA completo; el merge local usa git merge --no-ff en el repositorio del usuario."""
 from __future__ import annotations
 
-import json
 import subprocess
 import tempfile
 import unittest
