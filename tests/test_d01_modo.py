@@ -64,12 +64,13 @@ class ModoRemotoRechazaRutasTests(unittest.TestCase):
             gitops.simulate_integration(r"C:\Users\dlc\mi-repo", "main", "rama")
         self.assertIn("modo local", str(ctx.exception))
 
-    def test_cli_fetch_con_ruta_sale_con_error(self):
+    def test_cli_fetch_con_ruta_no_repositorio_sale_con_error_de_local(self):
+        # Con una ruta, fetch usa el modo local (decisión d01): una carpeta que no es repositorio da error de local.
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
             rc = main(["fetch", str(self.tmp), "--ref", "main"])
         self.assertEqual(rc, 1)
-        self.assertIn("modo local", buf.getvalue())
+        self.assertIn("no es la raíz de un repositorio git", buf.getvalue())
 
 
 class FileUrlTests(unittest.TestCase):

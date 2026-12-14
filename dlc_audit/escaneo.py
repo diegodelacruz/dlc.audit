@@ -62,7 +62,9 @@ def apply_exceptions(findings: list[dict], exceptions: list[dict]) -> tuple[list
 # ---------------------------------------------------------------- orquestación
 
 def run_scan(target: Path, profile_name: str = "default", root: Path = ROOT,
-             ref: str | None = None, baseline: dict | None = None) -> dict:
+             ref: str | None = None, baseline: dict | None = None, commit: str | None = None) -> dict:
+    """Audita `commit` (por defecto, HEAD del checkout). Con un commit distinto de HEAD (modo local), el estado del
+    checkout no forma parte de lo auditado."""
     target = target.resolve()
     if not target.is_dir():
         raise SystemExit(f"El objetivo no es un directorio: {target}")
@@ -71,6 +73,9 @@ def run_scan(target: Path, profile_name: str = "default", root: Path = ROOT,
     started = utc_now()
     globs = profile.get("exclude_globs", [])
     info = git_info(target)
+    head_checkout = info["revision"]
+    if commit is not None:
+        info = {**info, "revision": commit}
     if info["revision"] != "no-git":
         # Decisión d02: el análisis lee el commit desde git, no el disco del clon.
         entradas, lim_objetos = manifiesto(target, info["revision"])
@@ -124,12 +129,12 @@ def run_scan(target: Path, profile_name: str = "default", root: Path = ROOT,
         limitations.append(
             f"Excepción aceptada {exc['id']} ({exc['rule_id']}, aprobada por {exc['approved_by']}): "
             f"{len(exc['paths'])} hallazgo(s) no se informan. Motivo: {exc['reason']}")
-    if info["dirty"] and info["revision"] != "no-git":
+    if info["dirty"] and info["revision"] != "no-git" and head_checkout == info["revision"]:
         cambios = cambios_sin_commit(target)
         lista = ", ".join(ruta + (" (sin seguimiento)" if sin else "") for ruta, sin in sorted(cambios))
         limitations.append(f"Se auditó el commit {info['revision']}. Los cambios sin commit NO se auditaron "
                            f"({len(cambios)}): {lista}.")
-    elif info["dirty"]:
+    elif info["dirty"] and info["revision"] == "no-git":
         limitations.append("El repositorio objetivo tiene cambios sin commitear; la auditoría no es reproducible por revisión.")
     if info["revision"] == "no-git":
         limitations.append("El objetivo no es un repositorio git (o git no está disponible); no hay revisión registrada.")

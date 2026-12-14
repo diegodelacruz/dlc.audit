@@ -455,6 +455,14 @@ def _resolve_branch(clone: Path, name: str) -> str:
     raise GitError(f"La rama '{name}' no existe en el repositorio.")
 
 
+def _sha_local(repo: str, name: str) -> str:
+    """SHA de una rama local del repositorio (lectura). Modo local (D-06)."""
+    out = _run(["-C", str(repo), "rev-parse", "--verify", "-q", f"refs/heads/{name}^{{commit}}"], check=False)
+    if out.returncode != 0:
+        raise GitError(f"La rama local '{name}' no existe en el repositorio.")
+    return out.stdout.strip()
+
+
 def _real_remote(source: str) -> str:
     """URL del repositorio real: el `origin` del origen si es un clon local; si no, el propio origen."""
     if Path(source).is_dir():
@@ -466,7 +474,7 @@ def _real_remote(source: str) -> str:
 
 
 def simulate_integration(source: str, base: str, branch: str, allow_behind: bool = False,
-                         on_merged=None, keep_dir: Path | None = None) -> dict:
+                         on_merged=None, keep_dir: Path | None = None, modo: str = "remoto") -> dict:
     """Simula `base` + `branch` en un directorio temporal, sin escribir en el origen.
 
     Devuelve un dict con `ok`, `reason`, los commits implicados y, si hay merge, el commit
@@ -477,7 +485,7 @@ def simulate_integration(source: str, base: str, branch: str, allow_behind: bool
     Con `keep_dir` (P17), el árbol combinado se conserva en `keep_dir/<repo>` (`result["tree"]`) para que el
     evaluador de juicio y `validate` lean exactamente lo auditado; su `origin` apunta al repositorio real.
     """
-    if clasificar_origen(source)[0] != "remoto":
+    if modo == "remoto" and clasificar_origen(source)[0] != "remoto":
         raise GitError(MSG_MODO_LOCAL)
     for name in (base, branch):
         if not SAFE_REF.match(name) or name.startswith("-"):
@@ -499,13 +507,19 @@ def simulate_integration(source: str, base: str, branch: str, allow_behind: bool
                 raise GitError(f"{clone} ya contiene otro repositorio ({sanitize_url(origen_existente)}); no se usa ni se borra.")
             raise GitError(f"{clone} ya existe; cada simulación usa una carpeta nueva. No se borra.")
         creado = True
-        _run([*no_hooks(), "clone", "-q", "--", source, str(clone)])
-        # P16: las ramas que el origen solo conoce como remotas (clon de fetch) también se resuelven.
-        _run([*no_hooks(), "fetch", "-q", source, "+refs/remotes/origin/*:refs/remotes/upstream/*"],
-             cwd=clone, check=False)
-        _run(["remote", "set-url", "origin", _real_remote(source)], cwd=clone)
-        base_ref = _resolve_branch(clone, base)
-        branch_ref = _resolve_branch(clone, branch)
+        if modo == "local":
+            # D-06: ramas locales del repositorio del usuario, resueltas a SHA (solo lectura); clon sin checkout.
+            base_ref = _sha_local(source, base)
+            branch_ref = _sha_local(source, branch)
+            _run([*no_hooks(), "clone", "-q", "--no-checkout", "--no-hardlinks", "--", source, str(clone)])
+        else:
+            _run([*no_hooks(), "clone", "-q", "--", source, str(clone)])
+            # P16: las ramas que el origen solo conoce como remotas (clon de fetch) también se resuelven.
+            _run([*no_hooks(), "fetch", "-q", source, "+refs/remotes/origin/*:refs/remotes/upstream/*"],
+                 cwd=clone, check=False)
+            _run(["remote", "set-url", "origin", _real_remote(source)], cwd=clone)
+            base_ref = _resolve_branch(clone, base)
+            branch_ref = _resolve_branch(clone, branch)
         base_sha = _run(["rev-parse", base_ref], cwd=clone).stdout.strip()
         branch_sha = _run(["rev-parse", branch_ref], cwd=clone).stdout.strip()
         behind = int(_run(["rev-list", "--count", f"{branch_sha}..{base_sha}"], cwd=clone).stdout.strip())

@@ -46,9 +46,8 @@ from .skills import check_portability, check_sync, package_zip, sync as sync_ski
 from .validate import limitacion_heredados, validate_run
 
 
-def auditor_errors(root: Path = ROOT) -> list[str]:
-    """P13: dlc.audit solo audita desde un estado reproducible: árbol limpio y commit presente en una rama
-    remota (decisión 20261210-estado-del-auditor). Lista vacía si se puede auditar."""
+def auditor_errors(root: Path = ROOT, exigir_remoto: bool = True) -> list[str]:
+    """P13 (remoto): árbol limpio y commit en una rama remota. Modo local (L5): solo árbol limpio."""
     from .common import _git
     root = Path(root)
     if _git(root, "rev-parse", "--is-inside-work-tree") != "true":
@@ -57,11 +56,12 @@ def auditor_errors(root: Path = ROOT) -> list[str]:
     if _git(root, "status", "--porcelain"):
         errors.append("dlc.audit: hay cambios sin commit en el auditor (reglas, perfil, skills o código). "
                       "Haga commit y push de dlc.audit antes de auditar.")
-    if not _git(root, "remote"):
-        errors.append("dlc.audit: el clon del auditor no tiene remoto; su revisión no se puede reproducir.")
-    elif not _git(root, "branch", "-r", "--contains", "HEAD"):
-        errors.append("dlc.audit: el commit del auditor no está en ninguna rama remota. Haga push de dlc.audit "
-                      "antes de auditar.")
+    if exigir_remoto:
+        if not _git(root, "remote"):
+            errors.append("dlc.audit: el clon del auditor no tiene remoto; su revisión no se puede reproducir.")
+        elif not _git(root, "branch", "-r", "--contains", "HEAD"):
+            errors.append("dlc.audit: el commit del auditor no está en ninguna rama remota. Haga push de dlc.audit "
+                          "antes de auditar.")
     return errors
 
 
@@ -99,60 +99,104 @@ def cmd_guardia(args: argparse.Namespace) -> int:
 
 
 def cmd_scan(args: argparse.Namespace) -> int:
-    own = auditor_errors()
+    from . import modo_local
+    local = args.modo == "local"
+    own = auditor_errors(exigir_remoto=not local)
     if own:
         for p in own:
             print(f"ERROR: {p}")
         print("No se generaron hallazgos.")
         return 1
-    problems = remote_errors(Path(args.target))
-    if problems:
-        for p in problems:
-            print(f"ERROR: {p}")
-        print("No se generaron hallazgos.")
-        return 1
-    baseline = load_json(Path(args.baseline)) if args.baseline else None
     target = Path(args.target)
-    rama = args.ref or current_ref(target)
-    base = args.base or rama_base_por_defecto(target)
-    if base is None:
-        print("ERROR: no se puede determinar la rama base (el clon no tiene HEAD de origin).")
-        print(f"Ejecute: python -m dlc_audit scan {args.target} --ref {rama} --base <rama-base>  "
-              "(sustituya <rama-base> por la rama contra la que se integra; no se asume main ni master).")
-        print("No se generaron hallazgos.")
-        return 1
-    behind, frase = 0, None
-    if rama != base:
-        # H-05 (Q7): una rama atrasada respecto a su base no se audita sin permiso explícito.
-        behind = commits_atras(target, rama, base)
+    baseline = load_json(Path(args.baseline)) if args.baseline else None
+    frase = None
+    if local:
+        try:
+            prep = modo_local.preparar_scan_local(target, args.ref, args.base)
+        except GitError as exc:
+            print(f"ERROR: {exc}")
+            print("No se generaron hallazgos.")
+            return 1
+        if prep["errores"]:
+            for e in prep["errores"]:
+                print(f"ERROR: {e}")
+            print("No se generaron hallazgos.")
+            return 1
+        for aviso in prep["avisos"]:
+            print(f"AVISO: {aviso}")
+        rama, base, behind, commit = prep["rama"], prep["base"], prep["behind"], prep["commit"]
+        identidad = prep["identidad"]
+        if behind and not args.allow_behind:
+            print(f"ERROR: la rama '{rama}' está atrasada {behind} commit(s) respecto a '{base}'. Integre '{base}' o "
+                  "use --allow-behind con la confirmación del usuario (--confirmacion).")
+            print("No se generaron hallazgos.")
+            return 1
         if behind:
-            if not args.allow_behind:
-                print(f"ERROR: la rama '{rama}' está atrasada {behind} commit(s) respecto a '{base}'. Integre '{base}' o "
-                      "use --allow-behind con la confirmación del usuario (--confirmacion).")
-                print("No se generaron hallazgos.")
-                return 1
             try:
                 frase = _frase_obligatoria(args.confirmacion, "--allow-behind")
             except ValueError as exc:
                 print(f"ERROR: {exc}")
                 return 1
-    run = run_scan(target, args.profile, ref=args.ref, baseline=baseline)
+        run = run_scan(target, args.profile, ref=rama, baseline=baseline, commit=commit)
+        run["modo"] = "local"
+        run["origen"] = {"tipo": "local", "nombre": target.name, "identidad": identidad}
+        run["confirmaciones"] = modo_local.consumir_confirmaciones_ciclo(modo_local.carpeta_de(identidad, rama)) + (
+            [memoria.confirmacion_entry("scan --allow-behind", frase)] if frase else [])
+    else:
+        problems = remote_errors(target)
+        if problems:
+            for p in problems:
+                print(f"ERROR: {p}")
+            print("No se generaron hallazgos.")
+            return 1
+        rama = args.ref or current_ref(target)
+        base = args.base or rama_base_por_defecto(target)
+        if base is None:
+            print("ERROR: no se puede determinar la rama base (el clon no tiene HEAD de origin).")
+            print(f"Ejecute: python -m dlc_audit scan {args.target} --ref {rama} --base <rama-base>  "
+                  "(sustituya <rama-base> por la rama contra la que se integra; no se asume main ni master).")
+            print("No se generaron hallazgos.")
+            return 1
+        behind = 0
+        if rama != base:
+            # H-05 (Q7): una rama atrasada respecto a su base no se audita sin permiso explícito.
+            behind = commits_atras(target, rama, base)
+            if behind:
+                if not args.allow_behind:
+                    print(f"ERROR: la rama '{rama}' está atrasada {behind} commit(s) respecto a '{base}'. Integre '{base}' o "
+                          "use --allow-behind con la confirmación del usuario (--confirmacion).")
+                    print("No se generaron hallazgos.")
+                    return 1
+                try:
+                    frase = _frase_obligatoria(args.confirmacion, "--allow-behind")
+                except ValueError as exc:
+                    print(f"ERROR: {exc}")
+                    return 1
+        run = run_scan(target, args.profile, ref=args.ref, baseline=baseline)
+        run["modo"] = "remoto"
+        run["confirmaciones"] = memoria.consumir_pendientes(target) + (
+            [memoria.confirmacion_entry("scan --allow-behind", frase)] if frase else [])
+        identidad = None
     run["scan_base"] = {"base": base, "behind": behind, "branch": rama}
-    run["confirmaciones"] = memoria.consumir_pendientes(target) + (
-        [memoria.confirmacion_entry("scan --allow-behind", frase)] if frase else [])
     _avisos_ciclo(run)
-    out = Path(args.out) if args.out else workdir() / "runs" / run["target"]["name"] / run["run_id"] / "hallazgos.json"
+    if args.out:
+        out = Path(args.out)
+    elif local:
+        out = modo_local.ruta_ronda(identidad, rama, run["run_id"])
+    else:
+        out = workdir() / "runs" / run["target"]["name"] / run["run_id"] / "hallazgos.json"
     save_json(out, run)
     if args.baseline:
         memoria.heredar(Path(args.baseline), out.parent)
     pending = [r["id"] for r in run["rules"] if r["status"] == "pending"]
-    aviso = aviso_ruta_larga(out)
-    if aviso:
-        print(f"AVISO: {aviso}")
     print(f"Run: {run['run_id']}")
+    print(f"Modo: {run['modo']}")
     print(f"Archivo: {out}")
     print(f"Archivos: {run['coverage']['files_total']} | hallazgos deterministas: {len(run['findings'])}")
     print(f"Reglas pendientes de juicio ({len(pending)}): {', '.join(pending) or 'ninguna'}")
+    aviso = aviso_ruta_larga(out)
+    if aviso:
+        print(f"AVISO: {aviso}")
     return 0
 
 
@@ -218,12 +262,20 @@ def _frase_obligatoria(frase, flag=None) -> str:
 
 
 def cmd_fetch(args: argparse.Namespace) -> int:
+    from .gitops import clasificar_origen
     if args.allow_open_cycle:
         try:
             _frase_obligatoria(args.confirmacion, "--allow-open-cycle")
         except ValueError as exc:
             print(f"ERROR: {exc}")
             return 1
+    try:
+        modo = clasificar_origen(args.source)[0]
+    except GitError as exc:
+        print(f"ERROR: {exc}")
+        return 1
+    if modo == "local":
+        return _fetch_local(args)
     try:
         info = fetch(args.source, Path(args.dest) if args.dest else workdir() / "clones", args.ref)
     except GitError as exc:
@@ -245,6 +297,31 @@ def cmd_fetch(args: argparse.Namespace) -> int:
             nivel = "AVISO" if args.allow_open_cycle else "ERROR"
             print(f"{nivel}: ciclo abierto de la rama '{c['ref']}' ({c['branch']} sin limpiar). Solo una rama en ciclo "
                   "de auditoría a la vez.")
+        if not args.allow_open_cycle:
+            print("Detenido: cierre primero ese ciclo. Solo con la confirmación explícita del usuario se repite con "
+                  "--allow-open-cycle.")
+            return 1
+    return 0
+
+
+def _fetch_local(args: argparse.Namespace) -> int:
+    """Modo local (decisión d01/d05): abre el ciclo de la rama sin clonar. Las confirmaciones van al ciclo."""
+    from . import modo_local
+    try:
+        info = modo_local.fetch_local(args.source, args.ref)
+    except GitError as exc:
+        print(f"ERROR: {exc}")
+        return 1
+    print(f"Modo: local\nRuta: {info['ruta']}\nRama: {info['rama']}\nRevisión: {info['revision']}\n"
+          f"Carpeta del ciclo: {info['carpeta']}")
+    if args.allow_open_cycle:
+        modo_local.anotar_confirmacion_ciclo(Path(info["carpeta"]), "fetch --allow-open-cycle",
+                                             _frase_obligatoria(args.confirmacion))
+    if info["otros_ciclos"]:
+        for c in info["otros_ciclos"]:
+            nivel = "AVISO" if args.allow_open_cycle else "ERROR"
+            print(f"{nivel}: ciclo abierto de la rama '{c['rama']}' ({c['carpeta']}). Solo una rama en ciclo de "
+                  "auditoría a la vez.")
         if not args.allow_open_cycle:
             print("Detenido: cierre primero ese ciclo. Solo con la confirmación explícita del usuario se repite con "
                   "--allow-open-cycle.")
@@ -337,6 +414,12 @@ def _simulation_out(args: argparse.Namespace) -> Path:
     return workdir() / "simulations" / repo_name(args.source) / f"{args.branch}-sobre-{args.base}.json"
 
 
+def _modo_de(fuente: str) -> str:
+    """Modo de una entrada (D-01): la entrada decide, no el usuario."""
+    from .gitops import clasificar_origen
+    return clasificar_origen(fuente)[0]
+
+
 def cmd_simulate(args: argparse.Namespace) -> int:
     if args.allow_behind:
         try:
@@ -363,6 +446,7 @@ def cmd_simulate(args: argparse.Namespace) -> int:
         keep_dir = Path(tempfile.mkdtemp(prefix=utc_now().replace("-", "").replace(":", "") + "-", dir=parent))
     try:
         res = simulate_integration(args.source, args.base, args.branch, allow_behind=args.allow_behind,
+                                   modo=_modo_de(args.source),
                                    on_merged=on_merged, keep_dir=keep_dir)
     except GitError as exc:
         print(f"ERROR: {exc}")

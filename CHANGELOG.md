@@ -4,6 +4,14 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Unreleased]
 
+### Añadido (commit 10: modo local en fetch, scan, simulate y closure)
+
+- `fetch <ruta>` abre el ciclo de una rama local sin clonar (`dlc_audit/modo_local.py`). Sin rama y con cabeza desacoplada, error.
+- `scan --modo local --ref RAMA --base BASE`: audita el commit de la rama; los cambios del checkout solo detienen si el checkout es la rama auditada (L2 ajustada); los archivos sin seguimiento son aviso. Hallazgos en la carpeta del ciclo.
+- `simulate <ruta>` local: ramas locales resueltas a SHA y clon sin checkout; el repositorio del usuario no cambia.
+- `closure` con baseline local compara la punta con `refs/heads/<rama>` (L4).
+- Pruebas: `tests/test_modo_local.py` (la carpeta del usuario no cambia: HEAD, ramas, estado y archivos).
+
 ### Cambio incompatible (commit 9): `DLC_AUDIT_WORKDIR` es la base
 
 - **Antes:** `DLC_AUDIT_WORKDIR` era la carpeta de trabajo, y por defecto era `<temporal del sistema>/dlc-audit` (en todos los modos).

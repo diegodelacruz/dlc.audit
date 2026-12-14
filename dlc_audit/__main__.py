@@ -46,6 +46,8 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("scan", help="Inventario y reglas deterministas.")
     p.add_argument("target", help="Ruta del clon del repositorio objetivo (no se modifica).")
     p.add_argument("--out", help="Ruta de hallazgos.json (por defecto, el directorio de trabajo temporal; nunca dentro de dlc.audit).")
+    p.add_argument("--modo", choices=("remoto", "local"), default="remoto",
+                   help="remoto: clon de fetch (por defecto); local: repositorio git local (decisión d01).")
     p.add_argument("--profile", default="default")
     p.add_argument("--ref", help="Nombre de la rama auditada (por defecto, la rama actual del clon).")
     p.add_argument("--baseline", help="hallazgos.json de la ronda anterior (fija ronda y baseline).")

@@ -25,3 +25,9 @@ Una sola regla, verificable y sin ambigüedad entre sistemas operativos. Una let
 - En modo remoto, `fetch` y `simulate` rechazan las rutas con el mensaje de modo local (aún no disponible en esta versión). Sin parámetro, variable de entorno ni flag que lo cambie en producción.
 - **Opción A (confirmada por el responsable):** las pruebas del modo remoto que usan un repositorio bare local como origen activan un parche de la clasificación (`tests/modo_remoto.py`, `setUpModule`). El parche existe solo en las pruebas.
 - Pruebas sin parche: `tests/test_d01_modo.py` comprueba que toda ruta, incluidas `C:\...`, `\\servidor\...`, `./x` y `file://`, se clasifica como local, y que `fetch`, `simulate` y la CLI del modo remoto rechazan rutas.
+
+## Modo local en fetch, scan, simulate y closure (commit 10, propuesta pendiente de confirmación)
+- `fetch <ruta>` local abre el ciclo de la rama (`--ref` o la rama del checkout). No clona ni hace checkout.
+- `simulate <ruta>` decide el modo por la entrada (`clasificar_origen`); en local usa las ramas locales resueltas a SHA y un clon sin checkout (D-06).
+- **Desviación propuesta:** `scan` declara el modo con `--modo local` (por defecto `remoto`). Motivo: la carpeta que recibe `scan` puede ser un clon remoto o un repositorio local, y no hay forma de distinguirlos sin ambigüedad. Pendiente de confirmación del responsable.
+

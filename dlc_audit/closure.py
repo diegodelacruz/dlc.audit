@@ -50,6 +50,21 @@ def _tip_errors(cierre: dict, head: str, remote: str | None) -> tuple[list[str],
     return [], []
 
 
+def _tip_errors_local(cierre: dict, head: str, repo: Path) -> tuple[list[str], list[str]]:
+    """Modo local (L4): la punta declarada se compara con la rama local del repositorio, sin red."""
+    branch = str(cierre.get("branch", ""))
+    if not branch or not SAFE_BRANCH.match(branch):
+        return [], []
+    proc = _run(["-C", str(repo), "rev-parse", "--verify", "-q", f"refs/heads/{branch}^{{commit}}"], check=False)
+    if proc.returncode != 0:
+        return [f"cierre: la rama local '{branch}' no existe en el repositorio."], []
+    tip = proc.stdout.strip()
+    if tip != head:
+        return [f"cierre: la punta de '{branch}' es {tip[:12]} y el cierre declara {head[:12]}. "
+                "La rama cambió después de declarar el cierre (exclusión mutua): el cierre se rechaza."], []
+    return [], []
+
+
 def _parse_instant(value: object) -> dt.datetime | None:
     """Instante UTC con el formato de started_at; None si no cumple el formato."""
     text = str(value or "")
@@ -81,7 +96,8 @@ def _check_limitation(fid: str, status: str, lim: object) -> list[str]:
     return warnings
 
 
-def check_closure(baseline: dict, cierre: dict, repo: Path, remote: str | None = None) -> dict:
+def check_closure(baseline: dict, cierre: dict, repo: Path, remote: str | None = None,
+                  modo: str | None = None) -> dict:
     errors: list[str] = []
     warnings: list[str] = []
     for key in REQUIRED:
@@ -206,7 +222,10 @@ def check_closure(baseline: dict, cierre: dict, repo: Path, remote: str | None =
         if path not in claimed_files and path not in declared_extra:
             warnings.append(f"deriva: {path} cambió y ningún hallazgo ni 'out_of_scope_changes' lo declara.")
 
-    tip_errors, tip_warnings = _tip_errors(cierre, head, remote)
+    if (modo or baseline.get("modo", "remoto")) == "local":
+        tip_errors, tip_warnings = _tip_errors_local(cierre, head, repo)
+    else:
+        tip_errors, tip_warnings = _tip_errors(cierre, head, remote)
     errors.extend(tip_errors)
     warnings.extend(tip_warnings)
     return {"errors": errors, "warnings": warnings, "changed_files": changed, "claims": claims, "statuses": statuses,
