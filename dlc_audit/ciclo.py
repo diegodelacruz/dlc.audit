@@ -362,7 +362,18 @@ def _fetch_local(args: argparse.Namespace) -> int:
     return 0
 
 
+def _es_run_local(ruta: Path) -> bool:
+    try:
+        return load_json(ruta).get("modo") == "local"
+    except (OSError, ValueError):
+        return False
+
+
 def cmd_publish(args: argparse.Namespace) -> int:
+    if _es_run_local(Path(args.run)):
+        print("ERROR: modo local: no se publica ninguna rama; el informe y la memoria están en la carpeta del ciclo "
+              "(ciclos/<clave>/rondas/<run_id>).")
+        return 2
     try:
         res = publish(Path(args.run), push=args.push, remote_url=args.remote_url)
     except GitError as exc:
@@ -530,9 +541,36 @@ def cmd_simulate(args: argparse.Namespace) -> int:
     return 0 if res["ok"] and not res["behind"] else 1
 
 
+def _cerrar_ciclo_local(args: argparse.Namespace) -> int:
+    """Modo local (D-12 y L4): cerrar el ciclo no borra ramas (no hay ramas de auditoría). Marca el ciclo cerrado."""
+    from .common import load_profile, utc_now, verdict
+    from .memoria import Bloqueo, BloqueoError, carpeta_ciclo
+    run = load_json(Path(args.run))
+    dictamen = verdict(run["findings"], load_profile(run["profile"]["name"]))
+    if dictamen != "APROBADO":
+        print(f"Dictamen: {dictamen}. El ciclo no está cerrado: no se cambia nada.")
+        return 1
+    carpeta = carpeta_ciclo(run["origen"]["identidad"], run["scan_base"]["branch"])
+    try:
+        with Bloqueo(carpeta):
+            archivo = carpeta / "ciclo.json"
+            datos = load_json(archivo)
+            datos.update({"estado": "cerrado", "cerrado_utc": utc_now()})
+            save_json(archivo, datos)
+    except BloqueoError as exc:
+        print(f"ERROR: {exc}")
+        return 1
+    print(f"Dictamen: {dictamen}")
+    print(f"Ciclo local cerrado: {carpeta}. No se borra ninguna rama del repositorio; la memoria se conserva hasta "
+          "purge --ciclo.")
+    return 0
+
+
 def cmd_cleanup(args: argparse.Namespace) -> int:
     if args.abandoned:
         return _cleanup_abandoned(args)
+    if args.run and _es_run_local(Path(args.run)):
+        return _cerrar_ciclo_local(args)
     if not args.run:
         print("ERROR: indique el hallazgos.json de la ronda final (o --abandoned con --branch).")
         return 2
@@ -708,8 +746,40 @@ def cmd_workdir(args: argparse.Namespace) -> int:
 WORKDIR_SUBDIRS = ("runs", "clones", "demo", "simulations", "packages", "integracion", "exportaciones", "publish", "hooks")
 
 
+def _purgar_ciclos_cerrados(args: argparse.Namespace) -> int:
+    """`purge <repo> --ciclo --confirmacion "<frase>"`: borra la memoria de los ciclos locales CERRADOS."""
+    from .common import exigir_confirmacion, ciclos_dir, borrar_arbol, PolicyError
+    try:
+        exigir_confirmacion(args.confirmacion)
+    except ValueError as exc:
+        print(f"ERROR: {exc}")
+        return 1
+    if not args.name:
+        print("ERROR: indique el nombre del repositorio auditado.")
+        return 2
+    eliminados = 0
+    for archivo in sorted(ciclos_dir().glob("*/ciclo.json")):
+        datos = load_json(archivo)
+        if Path(datos.get("ruta", "")).name != args.name:
+            continue
+        if datos.get("estado") != "cerrado":
+            print(f"NO ELIMINADO (ciclo abierto): {archivo.parent}. Ciérrelo con cleanup antes.")
+            continue
+        try:
+            borrar_arbol(archivo.parent, [ciclos_dir()])
+        except PolicyError as exc:
+            print(f"ERROR: {exc}")
+            return 1
+        print(f"ELIMINADO: {archivo.parent}")
+        eliminados += 1
+    print(f"Purga de ciclos terminada: {eliminados} ciclo(s) eliminado(s).")
+    return 0
+
+
 def cmd_purge(args: argparse.Namespace) -> int:
     """Elimina los archivos de trabajo (informes, prompts y clones). Último paso de cada ciclo."""
+    if args.ciclo:
+        return _purgar_ciclos_cerrados(args)
     base = workdir()
     try:
         purge_root_is_safe(base_dlc_audit())

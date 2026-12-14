@@ -4,6 +4,13 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Unreleased]
 
+### Añadido (cierre del ciclo local)
+
+- `publish` de un run local se rechaza: no se publica ninguna rama en modo local.
+- `cleanup` de un run local aprobado marca el ciclo como `cerrado`; no borra ramas (D-12 en local).
+- `purge <repo> --ciclo --confirmacion "<frase>"` borra la memoria de los ciclos locales cerrados del repositorio; los abiertos no se tocan.
+- Pruebas: `tests/test_cierre_local.py`.
+
 ### Cambiado (punto de control 3, revisión por el responsable)
 
 - `scan` deriva el modo de la carpeta; se elimina `--modo` (D-01 revisada). Metadatos de origen en el `.git` del clon remoto (`dlc-audit-origen.json`).

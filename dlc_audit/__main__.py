@@ -179,6 +179,8 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("purge", help="Elimina los archivos de trabajo de un repositorio auditado. Último paso del ciclo.")
     p.add_argument("name", nargs="?", help="Nombre del repositorio auditado.")
     p.add_argument("--all", action="store_true", help="Elimina todo el directorio de trabajo.")
+    p.add_argument("--ciclo", action="store_true", help="Elimina la memoria de los ciclos locales CERRADOS del repositorio.")
+    p.add_argument("--confirmacion", default=None, help="Frase literal del usuario (con --ciclo).")
     p.set_defaults(func=cmd_purge)
 
     args = parser.parse_args(argv)
