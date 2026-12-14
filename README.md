@@ -206,6 +206,7 @@ skills/                  fuente única de las skills portables (audit-repo, reau
 .claude/skills/          copia generada para Claude Code (no editar)
 .agents/skills/          copia generada para Codex y Antigravity (no editar)
 .claude/agents/          subagente opcional dlc-auditor (solo Claude Code)
+.github/workflows/      CI: pruebas en Windows, macOS y Linux con Python 3.11 y 3.x (pruebas.yml)
 tests/                   pruebas (unittest)
 ```
 
