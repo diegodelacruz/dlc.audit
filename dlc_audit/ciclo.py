@@ -12,6 +12,7 @@ from .bloqueo import asignar_bloqueo, cambios_auditor, contexto_ciclo, decisione
 from .closure import check_closure, cross_check
 from .common import (
     aviso_ruta_larga,
+    ciclos_dir,
     base_dlc_audit,
     ROOT,
     PolicyError,
@@ -99,8 +100,35 @@ def cmd_guardia(args: argparse.Namespace) -> int:
 
 
 def cmd_scan(args: argparse.Namespace) -> int:
+    """El modo lo deriva la carpeta (D-01 revisada): scan nunca declara el modo. Local: bloqueo del ciclo."""
     from . import modo_local
-    local = args.modo == "local"
+    from .memoria import Bloqueo, BloqueoError
+    own = auditor_errors(exigir_remoto=False)
+    if own:
+        for p in own:
+            print(f"ERROR: {p}")
+        print("No se generaron hallazgos.")
+        return 1
+    try:
+        modo, datos = modo_local.derivar_modo(Path(args.target), args.ref)
+    except ValueError as exc:
+        print(f"ERROR: {exc}")
+        print("No se generaron hallazgos.")
+        return 1
+    if modo != "local":
+        return _scan_cuerpo(args, modo, datos)
+    try:
+        with Bloqueo(Path(datos["carpeta"])):
+            return _scan_cuerpo(args, modo, datos)
+    except BloqueoError as exc:
+        print(f"ERROR: {exc}")
+        print("No se generaron hallazgos.")
+        return 1
+
+
+def _scan_cuerpo(args: argparse.Namespace, modo: str, datos: dict) -> int:
+    from . import modo_local
+    local = modo == "local"
     own = auditor_errors(exigir_remoto=not local)
     if own:
         for p in own:
@@ -174,6 +202,7 @@ def cmd_scan(args: argparse.Namespace) -> int:
                     return 1
         run = run_scan(target, args.profile, ref=args.ref, baseline=baseline)
         run["modo"] = "remoto"
+        run["origen"] = {"tipo": "remoto", "url": datos.get("url", "")}
         run["confirmaciones"] = memoria.consumir_pendientes(target) + (
             [memoria.confirmacion_entry("scan --allow-behind", frase)] if frase else [])
         identidad = None
@@ -194,6 +223,9 @@ def cmd_scan(args: argparse.Namespace) -> int:
     print(f"Archivo: {out}")
     print(f"Archivos: {run['coverage']['files_total']} | hallazgos deterministas: {len(run['findings'])}")
     print(f"Reglas pendientes de juicio ({len(pending)}): {', '.join(pending) or 'ninguna'}")
+    if run.get("exportacion"):
+        print(f"AVISO: Exportación del commit: {run['exportacion']['archivos']} archivo(s), "
+              f"{run['exportacion']['bytes']} bytes, en {run['exportacion']['carpeta']}.")
     aviso = aviso_ruta_larga(out)
     if aviso:
         print(f"AVISO: {aviso}")
@@ -307,9 +339,10 @@ def cmd_fetch(args: argparse.Namespace) -> int:
 def _fetch_local(args: argparse.Namespace) -> int:
     """Modo local (decisión d01/d05): abre el ciclo de la rama sin clonar. Las confirmaciones van al ciclo."""
     from . import modo_local
+    from .memoria import BloqueoError
     try:
         info = modo_local.fetch_local(args.source, args.ref)
-    except GitError as exc:
+    except (GitError, BloqueoError) as exc:
         print(f"ERROR: {exc}")
         return 1
     print(f"Modo: local\nRuta: {info['ruta']}\nRama: {info['rama']}\nRevisión: {info['revision']}\n"
@@ -414,6 +447,13 @@ def _simulation_out(args: argparse.Namespace) -> Path:
     return workdir() / "simulations" / repo_name(args.source) / f"{args.branch}-sobre-{args.base}.json"
 
 
+def _con_modo(run: dict, modo: str, fuente: str) -> dict:
+    """La simulación registra el modo de su entrada (D-01)."""
+    run["modo"] = modo
+    run["origen"] = {"tipo": modo, "nombre": Path(fuente).name if modo == "local" else "", "url": "" if modo == "local" else fuente}
+    return run
+
+
 def _modo_de(fuente: str) -> str:
     """Modo de una entrada (D-01): la entrada decide, no el usuario."""
     from .gitops import clasificar_origen
@@ -435,8 +475,9 @@ def cmd_simulate(args: argparse.Namespace) -> int:
             print("No se generaron hallazgos.")
             return 1
     baseline = load_json(Path(args.baseline)) if args.baseline else None
-    on_merged = (lambda path: run_scan(path, args.profile, ref=f"{args.base}+{args.branch}", baseline=baseline)) \
-        if args.scan else None
+    modo_entrada = _modo_de(args.source)
+    on_merged = (lambda path: _con_modo(run_scan(path, args.profile, ref=f"{args.base}+{args.branch}", baseline=baseline),
+                                        modo_entrada, args.source)) if args.scan else None
     keep_dir = None
     if args.scan:
         from .gitops import repo_name
@@ -696,4 +737,23 @@ def cmd_purge(args: argparse.Namespace) -> int:
             print(f"ELIMINADO: {t}")
             removed += 1
     print(f"Purga terminada: {removed} carpeta(s) eliminada(s). No queda ningún registro local.")
+    return 0
+
+
+def cmd_ciclo(args: argparse.Namespace) -> int:
+    """`ciclo liberar <clave> --confirmacion "<frase literal>"`: libera un bloqueo huérfano. Nunca automático."""
+    from .memoria import Bloqueo
+    if not re.fullmatch(r"[0-9a-f]{16}", args.clave or ""):
+        print("ERROR: la clave del ciclo tiene 16 caracteres hexadecimales.")
+        return 1
+    carpeta = ciclos_dir() / args.clave
+    if not carpeta.is_dir():
+        print(f"ERROR: no existe el ciclo {args.clave}.")
+        return 1
+    try:
+        Bloqueo(carpeta).liberar(args.confirmacion or "")
+    except ValueError as exc:
+        print(f"ERROR: {exc}")
+        return 1
+    print(f"Bloqueo liberado en {carpeta} (si había uno).")
     return 0

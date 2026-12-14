@@ -29,5 +29,14 @@ Una sola regla, verificable y sin ambigüedad entre sistemas operativos. Una let
 ## Modo local en fetch, scan, simulate y closure (commit 10, propuesta pendiente de confirmación)
 - `fetch <ruta>` local abre el ciclo de la rama (`--ref` o la rama del checkout). No clona ni hace checkout.
 - `simulate <ruta>` decide el modo por la entrada (`clasificar_origen`); en local usa las ramas locales resueltas a SHA y un clon sin checkout (D-06).
-- **Desviación propuesta:** `scan` declara el modo con `--modo local` (por defecto `remoto`). Motivo: la carpeta que recibe `scan` puede ser un clon remoto o un repositorio local, y no hay forma de distinguirlos sin ambigüedad. Pendiente de confirmación del responsable.
+- **Desviación rechazada** por el responsable (2026-12-14): `scan` no declara el modo. Se elimina `--modo`.
+
+## Derivación del modo en `scan` (revisión de D-01, 2026-12-14)
+- `fetch` y `simulate` en modo remoto escriben en el `.git` del **clon** (nunca en el repositorio del usuario) el archivo `dlc-audit-origen.json` con `modo: "remoto"` y la URL saneada.
+- `scan` deriva el modo de la carpeta (`modo_local.derivar_modo`):
+  - metadatos de origen presentes = **remoto** (si además hay un ciclo local abierto para ese repositorio, es error: no se puede auditar como remoto ni como local);
+  - sin metadatos, dentro de `workdir()` = **error** (carpeta de trabajo sin origen);
+  - sin metadatos, fuera de `workdir()` = **local**, solo con un ciclo local abierto por `fetch <ruta> --ref <rama>`; sin ciclo, error.
+- `run["modo"]` y `run["origen"]` salen de esa derivación.
+- Pruebas: `tests/test_derivacion_modo.py` (los tres casos, clon remoto que no se audita como local, repositorio del usuario que no se audita como remoto, `--modo` inexistente).
 

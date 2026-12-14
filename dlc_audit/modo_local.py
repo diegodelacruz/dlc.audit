@@ -9,10 +9,11 @@ import json
 import subprocess
 from pathlib import Path
 
+from . import common
 from .common import ciclos_dir, ensure_outside_repo, utc_now
+from .memoria import Bloqueo, carpeta_ciclo
 from .gitops import SAFE_REF, GitError, rama_base_por_defecto
-from .memoria import carpeta_ciclo
-from .objetos import cambios_sin_commit, identidad_repo
+from .objetos import ObjetosError, cambios_sin_commit, identidad_repo
 
 
 def _git(repo: Path, *args: str) -> subprocess.CompletedProcess:
@@ -69,14 +70,15 @@ def fetch_local(ruta: str, ref: str | None = None) -> dict:
     otros = ciclos_abiertos(identidad, rama)
     carpeta = carpeta_ciclo(identidad, rama)
     carpeta.mkdir(parents=True, exist_ok=True)
-    archivo = carpeta / "ciclo.json"
-    datos = json.loads(archivo.read_text(encoding="utf-8")) if archivo.is_file() else {}
-    ahora = utc_now()
-    datos.update({"estado": "abierto", "modo": "local", "rama": rama, "identidad": identidad, "ruta": str(repo),
-                  "actualizado_utc": ahora})
-    datos.setdefault("creado_utc", ahora)
-    datos.setdefault("rondas", [])
-    archivo.write_text(json.dumps(datos, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+    with Bloqueo(carpeta):
+        archivo = carpeta / "ciclo.json"
+        datos = json.loads(archivo.read_text(encoding="utf-8")) if archivo.is_file() else {}
+        ahora = utc_now()
+        datos.update({"estado": "abierto", "modo": "local", "rama": rama, "identidad": identidad, "ruta": str(repo),
+                      "actualizado_utc": ahora})
+        datos.setdefault("creado_utc", ahora)
+        datos.setdefault("rondas", [])
+        archivo.write_text(json.dumps(datos, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
     return {"modo": "local", "ruta": str(repo), "rama": rama, "revision": revision, "identidad": identidad,
             "carpeta": str(carpeta), "otros_ciclos": otros}
 
@@ -143,3 +145,54 @@ def consumir_confirmaciones_ciclo(carpeta: Path) -> list[dict]:
     pendientes = list(datos.pop("confirmaciones_pendientes", []))
     archivo.write_text(json.dumps(datos, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
     return pendientes
+
+
+def _dentro_de_trabajo(ruta: Path) -> bool:
+    try:
+        Path(ruta).resolve().relative_to(common.workdir().resolve())
+        return True
+    except ValueError:
+        return False
+
+
+def ciclo_local_de(target: Path, rama: str | None) -> dict | None:
+    """Ciclo local abierto de este repositorio y rama (o de la rama del checkout), o None."""
+    try:
+        identidad = identidad_repo(target)
+    except ObjetosError:
+        return None
+    rama = rama or rama_del_checkout(target)
+    if not rama:
+        return None
+    archivo = carpeta_ciclo(identidad, rama) / "ciclo.json"
+    if not archivo.is_file():
+        return None
+    datos = json.loads(archivo.read_text(encoding="utf-8"))
+    if datos.get("modo") != "local" or datos.get("estado") != "abierto":
+        return None
+    if Path(datos.get("ruta", "")).resolve() != Path(target).resolve():
+        return None
+    return {**datos, "carpeta": str(archivo.parent), "identidad": identidad}
+
+
+def derivar_modo(target: Path, ref: str | None) -> tuple[str, dict]:
+    """El modo lo deriva la carpeta (decisión D-01, revisada por el responsable el 2026-12-14). Nunca lo declara el
+    usuario ni el agente. Metadatos de origen en el .git del clon = remoto; sin ellos, fuera de workdir y con ciclo
+    local abierto = local. Cualquier otra combinación es error."""
+    target = Path(target)
+    meta = common.leer_origen(target) if target.is_dir() else None
+    ciclo = ciclo_local_de(target, ref) if target.is_dir() else None
+    if meta is not None:
+        if ciclo is not None:
+            raise ValueError("el repositorio tiene metadatos de origen remoto y un ciclo local: no se puede auditar "
+                             "como remoto ni como local; revise el repositorio.")
+        if meta.get("modo") != "remoto":
+            raise ValueError("metadatos de origen no válidos en la carpeta.")
+        return "remoto", meta
+    if ciclo is not None:
+        return "local", ciclo
+    if _dentro_de_trabajo(target):
+        raise ValueError("carpeta de trabajo sin metadatos de origen: prepárela con fetch (remoto) o simulate; "
+                         "no hay modo local dentro de la carpeta de trabajo.")
+    raise ValueError(f"repositorio local sin ciclo abierto para {ref or 'la rama del checkout'}: "
+                     "ejecute fetch <ruta> --ref <rama> primero.")

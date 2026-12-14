@@ -164,14 +164,16 @@ def validate_run(run: dict, target: Path | None = None, final: bool = False,
     if run["schema_version"] != SCHEMA_VERSION:
         errors.append(f"schema_version {run['schema_version']!r} no soportada (se esperaba {SCHEMA_VERSION}).")
 
-    exportacion = run.get("exportacion")
-    if target is None and isinstance(exportacion, dict) and exportacion.get("carpeta"):
+    if target is None and "exportacion" in run:
         # Decisión d02: la evidencia se verifica contra la exportación del commit, no contra el disco del clon.
-        if Path(exportacion["carpeta"]).is_dir():
-            target = Path(exportacion["carpeta"])
-        else:
+        exportacion = run.get("exportacion")
+        if not isinstance(exportacion, dict) or not exportacion.get("carpeta"):
+            errors.append("Run sin exportación del commit auditado: vuelva a ejecutar scan.")
+            return errors, warnings
+        if not Path(exportacion["carpeta"]).is_dir():
             errors.append("La exportación del commit auditado no existe (¿purgada?): vuelva a ejecutar scan.")
             return errors, warnings
+        target = Path(exportacion["carpeta"])
     if target is None and run["target"].get("path"):
         candidate = Path(run["target"]["path"])
         target = candidate if candidate.is_dir() else None

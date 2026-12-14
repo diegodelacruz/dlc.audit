@@ -84,6 +84,8 @@ class ScanAtrasadaTests(unittest.TestCase):
         # Sin HEAD de origin no se sabe cuál es la base: no se asume main ni master.
         sin_head = self.base / "sin-head"
         subprocess.run(["git", "clone", "-q", str(self.bare), str(sin_head)], check=True)
+        from dlc_audit.common import escribir_origen
+        escribir_origen(sin_head, "remoto", str(self.bare))
         subprocess.run(["git", "-C", str(sin_head), "remote", "set-head", "origin", "-d"], check=True, capture_output=True)
         code, out = cli("scan", str(sin_head), "--ref", "A")
         self.assertEqual(code, 1)

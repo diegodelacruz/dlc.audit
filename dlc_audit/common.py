@@ -213,6 +213,26 @@ def limpiar_carpeta(ruta: Path, raices: Iterable[Path], principal: BaseException
         principal.add_note(f"Aviso: la limpieza de {ruta} también falló: {fallo}")
 
 
+ORIGEN_FILE = "dlc-audit-origen.json"
+
+
+def escribir_origen(clon: Path, modo: str, url: str) -> None:
+    """Metadatos de origen en el .git del clon (decisión D-01 revisada): nunca en el repositorio del usuario."""
+    directorio = Path(clon) / ".git"
+    if not directorio.is_dir():
+        raise ValueError(f"{clon} no es un clon con .git: no se escriben metadatos de origen.")
+    (directorio / ORIGEN_FILE).write_text(json.dumps({"modo": modo, "url": url}, ensure_ascii=False, indent=2) + "\n",
+                                          encoding="utf-8", newline="\n")
+
+
+def leer_origen(clon: Path) -> dict | None:
+    archivo = Path(clon) / ".git" / ORIGEN_FILE
+    if not archivo.is_file():
+        return None
+    datos = json.loads(archivo.read_text(encoding="utf-8"))
+    return datos if isinstance(datos, dict) else None
+
+
 def load_json(path: Path) -> dict:
     with open(path, encoding="utf-8") as fh:
         return json.load(fh)

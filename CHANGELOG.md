@@ -4,6 +4,14 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Unreleased]
 
+### Cambiado (punto de control 3, revisión por el responsable)
+
+- `scan` deriva el modo de la carpeta; se elimina `--modo` (D-01 revisada). Metadatos de origen en el `.git` del clon remoto (`dlc-audit-origen.json`).
+- Exportación del commit: solo los archivos legibles (texto por debajo de `MAX_TEXT_BYTES`), con AVISO del número de archivos y bytes.
+- `validate` solo usa el respaldo en disco para runs anteriores sin el campo `exportacion`; un run nuevo sin exportación da error claro.
+- Bloqueo del ciclo (`ciclo.lock`) en `fetch` local y `scan` local; nuevo comando `ciclo liberar <clave> --confirmacion "<frase>"`.
+- Aislamiento de pruebas: `tests/test_0_aislamiento.py` fija `DLC_AUDIT_WORKDIR` para toda la suite (se carga primero por orden alfabético de `discover`; `tests/__init__.py` no aplica con `discover -s tests`); `tests/test_zz_aislamiento.py` verifica que nada escribió en la carpeta por defecto.
+
 ### Añadido (commit 10: modo local en fetch, scan, simulate y closure)
 
 - `fetch <ruta>` abre el ciclo de una rama local sin clonar (`dlc_audit/modo_local.py`). Sin rama y con cabeza desacoplada, error.

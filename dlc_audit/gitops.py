@@ -17,7 +17,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from .common import ensure_outside_repo, limpiar_carpeta, load_json, sanitize_url, split_z, subcarpeta_trabajo, workdir
+from .common import escribir_origen, ensure_outside_repo, limpiar_carpeta, load_json, sanitize_url, split_z, subcarpeta_trabajo, workdir
 
 def no_hooks() -> list[str]:
     """Desactiva los hooks con una carpeta vacía dentro del workdir (portable; decisión d09)."""
@@ -120,6 +120,7 @@ def fetch(source: str, dest_root: Path, ref: str | None = None) -> dict:
         ref = head.removeprefix("origin/") or "HEAD"
     sha = resolve_ref(dest, ref) if ref != "HEAD" else _run(["rev-parse", "HEAD"], cwd=dest).stdout.strip()
     _run([*no_hooks(), "checkout", "-q", "--detach", sha], cwd=dest)
+    escribir_origen(dest, "remoto", sanitize_url(source))
     return {"path": str(dest), "ref": ref, "revision": sha, "url": sanitize_url(source)}
 
 
@@ -514,6 +515,7 @@ def simulate_integration(source: str, base: str, branch: str, allow_behind: bool
             _run([*no_hooks(), "clone", "-q", "--no-checkout", "--no-hardlinks", "--", source, str(clone)])
         else:
             _run([*no_hooks(), "clone", "-q", "--", source, str(clone)])
+            escribir_origen(clone, "remoto", sanitize_url(source))
             # P16: las ramas que el origen solo conoce como remotas (clon de fetch) también se resuelven.
             _run([*no_hooks(), "fetch", "-q", source, "+refs/remotes/origin/*:refs/remotes/upstream/*"],
                  cwd=clone, check=False)

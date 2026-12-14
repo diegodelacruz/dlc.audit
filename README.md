@@ -103,6 +103,12 @@ Detalle, fuentes y límites: [docs/multiplataforma.md](docs/multiplataforma.md).
 
 ## Uso
 
+Para liberar un bloqueo huérfano de un ciclo local (solo con la frase literal del usuario; nunca automático):
+
+```bash
+python -m dlc_audit ciclo liberar <clave-del-ciclo> --confirmacion "<frase literal del usuario>"
+```
+
 ### Ronda 1
 
 En la plataforma, dentro de este repositorio (en Claude Code se invoca como `/audit-repo`):
@@ -191,7 +197,7 @@ docs/decisiones/         registro de decisiones de diseño, con índice
 rules/                   catálogos de reglas (JSON, versionados)
 profiles/                perfiles: catálogos, severidades, convenciones de prompts
 templates/               plantillas de informe y de prompts (integrador, cambio y merge)
-dlc_audit/               CLI: scan, validate, render, fetch, publish, closure, cleanup, merge-prompt, revision, purge, workdir, skills, demo; `requisitos.py` carga los requisitos oficiales (Python, solo biblioteca estándar)
+dlc_audit/               CLI: scan, validate, render, fetch, publish, closure, cleanup, merge-prompt, revision, purge, workdir, skills, demo, ciclo (liberar); `requisitos.py` carga los requisitos oficiales (Python, solo biblioteca estándar)
 skills/                  fuente única de las skills portables (audit-repo, reaudit)
 .claude/skills/          copia generada para Claude Code (no editar)
 .agents/skills/          copia generada para Codex y Antigravity (no editar)

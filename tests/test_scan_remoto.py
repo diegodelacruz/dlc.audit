@@ -33,8 +33,11 @@ def make_origin(base: Path) -> Path:
 
 
 def clone(origin: Path, base: Path) -> Path:
+    """Clon remoto: lleva los metadatos de origen que escribe fetch (D-01 revisada)."""
+    from dlc_audit.common import escribir_origen
     dest = base / "clon"
     subprocess.run(["git", "clone", "-q", str(origin), str(dest)], check=True, capture_output=True)
+    escribir_origen(dest, "remoto", str(origin))
     return dest
 
 
@@ -74,7 +77,10 @@ class RemoteGuardTests(unittest.TestCase):
         self.assertNotIn("Run:", out)
 
     def test_repository_without_remote_is_refused(self):
-        code, out = self.run_scan_cli(make_origin(self.base))
+        # Un clon remoto al que se le quita el remoto: la guardia de remoto lo rechaza.
+        target = clone(make_origin(self.base), self.base)
+        git(target, "remote", "remove", "origin")
+        code, out = self.run_scan_cli(target)
         self.assertEqual(code, 1)
         self.assertIn("no tiene remoto", out)
 

@@ -20,7 +20,7 @@ from .common import (
 )
 from .common import borrar_arbol, subcarpeta_trabajo, workdir
 from .objetos import cambios_sin_commit, contenidos, exportar, manifiesto, recorrer
-from .scan import Ctx, DETECTORS, domains_of, package_domains, walk
+from .scan import BINARY_EXT, MAX_TEXT_BYTES, Ctx, DETECTORS, domains_of, package_domains, walk
 
 
 def active_exceptions(profile: dict, target_name: str, today: str) -> list[dict]:
@@ -88,8 +88,10 @@ def run_scan(target: Path, profile_name: str = "default", root: Path = ROOT,
         destino = subcarpeta_trabajo("exportaciones") / target.name / info["revision"]
         if destino.exists():
             borrar_arbol(destino, [workdir()])
-        exportar({r: por_sha[sha_de[r]] for r in files}, destino)
-        exportacion = {"carpeta": str(destino), "revision": info["revision"]}
+        legibles = [r for r in files if Path(r).suffix.lower() not in BINARY_EXT and sizes[r] <= MAX_TEXT_BYTES]
+        exportar({r: por_sha[sha_de[r]] for r in legibles}, destino)
+        exportacion = {"carpeta": str(destino), "revision": info["revision"], "archivos": len(legibles),
+                       "bytes": sum(sizes[r] for r in legibles)}
     else:
         files, sizes, excluded = walk(target, globs)
         ctx = Ctx(target, files, sizes)

@@ -87,7 +87,8 @@ class ModoLocalTests(unittest.TestCase):
 
     def test_scan_local_audita_la_rama_y_no_el_checkout(self):
         out_path = self.tmp / "hallazgos.json"
-        rc, out = self.cli("scan", str(self.repo), "--modo", "local", "--ref", "A", "--base", "main",
+        self.cli("fetch", str(self.repo), "--ref", "A")
+        rc, out = self.cli("scan", str(self.repo), "--ref", "A", "--base", "main",
                            "--out", str(out_path))
         self.assertEqual(rc, 0, out)
         run = json.loads(out_path.read_text(encoding="utf-8"))
@@ -98,7 +99,8 @@ class ModoLocalTests(unittest.TestCase):
     def test_scan_local_cambio_trackeado_en_la_rama_auditada_detiene(self):
         git(self.repo, "checkout", "-q", "A")
         (self.repo / "app.py").write_text("sin commit\n", encoding="utf-8")
-        rc, out = self.cli("scan", str(self.repo), "--modo", "local", "--ref", "A", "--base", "main",
+        self.cli("fetch", str(self.repo), "--ref", "A")
+        rc, out = self.cli("scan", str(self.repo), "--ref", "A", "--base", "main",
                            "--out", str(self.tmp / "h.json"))
         self.assertEqual(rc, 1)
         self.assertIn("Cambios sin commit", out)
@@ -107,7 +109,8 @@ class ModoLocalTests(unittest.TestCase):
         # La rama auditada (A) es la del checkout: el archivo nuevo es parte de lo que se audita como "no auditado".
         git(self.repo, "checkout", "-q", "A")
         (self.repo / "nuevo.txt").write_text("sin seguimiento\n", encoding="utf-8")
-        rc, out = self.cli("scan", str(self.repo), "--modo", "local", "--ref", "A", "--base", "main",
+        self.cli("fetch", str(self.repo), "--ref", "A")
+        rc, out = self.cli("scan", str(self.repo), "--ref", "A", "--base", "main",
                            "--out", str(self.tmp / "h.json"))
         self.assertEqual(rc, 0, out)
         run = json.loads((self.tmp / "h.json").read_text(encoding="utf-8"))
