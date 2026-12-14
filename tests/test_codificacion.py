@@ -55,8 +55,8 @@ class CodificacionTests(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in carpeta.iterdir()), ["app.py"])
 
     def test_utf8_con_bom_se_analiza_normalmente(self):
-        con = run_scan(repo(self.tmp / "con", {"consulta.sql": b"\xef\xbb\xbf" + SQL.encode("utf-8")}), "default", ref="main")
-        sin = run_scan(repo(self.tmp / "sin", {"consulta.sql": SQL.encode("utf-8")}), "default", ref="main")
+        con = run_scan(repo(self.tmp / "con_bom", {"consulta.sql": b"\xef\xbb\xbf" + SQL.encode("utf-8")}), "default", ref="main")
+        sin = run_scan(repo(self.tmp / "sin_bom", {"consulta.sql": SQL.encode("utf-8")}), "default", ref="main")
         self.assertEqual(sorted(f["id"] for f in con["findings"]), sorted(f["id"] for f in sin["findings"]))
         self.assertTrue(any(f["rule_id"].startswith("SQL-") for f in con["findings"]))
         self.assertFalse([x for x in con["limitations"] if "codificación" in x])
