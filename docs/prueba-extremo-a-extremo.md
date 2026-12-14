@@ -285,14 +285,24 @@ git checkout -q main
 Windows (PowerShell):
 
 ```powershell
-New-Item -ItemType Directory -Force "$HOME\prueba-modo-local\repo" | Out-Null
-Set-Location "$HOME\prueba-modo-local\repo"
+# Escribe UTF-8 SIN BOM (PowerShell 5.1 y 7). Set-Content -Encoding utf8 en 5.1 escribe BOM.
+function Escribir-Utf8 {
+    param([string]$Ruta, [string]$Texto, [switch]$ConBom)
+    $dir = Split-Path -Parent $Ruta
+    if ($dir) { New-Item -ItemType Directory -Force $dir | Out-Null }
+    $enc = New-Object System.Text.UTF8Encoding([bool]$ConBom)
+    [System.IO.File]::WriteAllText($Ruta, $Texto, $enc)
+}
+
+$repo = Join-Path $HOME "prueba-modo-local\repo"
+New-Item -ItemType Directory -Force $repo | Out-Null
+Set-Location $repo
 git init -q; git symbolic-ref HEAD refs/heads/main
-Set-Content -Encoding utf8 README.md "# Demo`n`nRepositorio de prueba inventado."
-Set-Content -Encoding utf8 app.py "def run(x):`n    return x"
+Escribir-Utf8 (Join-Path $repo "README.md") ("# Demo`n`nRepositorio de prueba inventado.`n")
+Escribir-Utf8 (Join-Path $repo "app.py") ("def run(x):`n    return x`n")
 git add -A; git -c user.name=prueba -c user.email=prueba@example.invalid commit -qm base
 git checkout -qb A
-Set-Content -Encoding utf8 app.py "def run(x):`n    return eval(x)"
+Escribir-Utf8 (Join-Path $repo "app.py") ("def run(x):`n    return eval(x)`n")
 git -c user.name=prueba -c user.email=prueba@example.invalid commit -qam "A: introduce eval"
 git checkout -q main
 ```
@@ -308,7 +318,22 @@ cd "$HOME/prueba-modo-local/repo" && git status --porcelain > "$HOME/antes-statu
 Windows (PowerShell):
 
 ```powershell
-Set-Location "$HOME\prueba-modo-local\repo"; git status --porcelain | Out-File -Encoding utf8 "$HOME\antes-status.txt"; git for-each-ref --format='%(refname) %(objectname)' refs/heads/ | Out-File -Encoding utf8 "$HOME\antes-ramas.txt"
+# Escribe UTF-8 SIN BOM (PowerShell 5.1 y 7). Set-Content -Encoding utf8 en 5.1 escribe BOM.
+function Escribir-Utf8 {
+    param([string]$Ruta, [string]$Texto, [switch]$ConBom)
+    $dir = Split-Path -Parent $Ruta
+    if ($dir) { New-Item -ItemType Directory -Force $dir | Out-Null }
+    $enc = New-Object System.Text.UTF8Encoding([bool]$ConBom)
+    [System.IO.File]::WriteAllText($Ruta, $Texto, $enc)
+}
+
+# Estado del repositorio de prueba: estado de git y puntas de las ramas locales, como texto UTF-8 sin BOM.
+function Estado-Repo {
+    $lineas = @(git status --porcelain) + @(git for-each-ref --format='%(refname) %(objectname)' refs/heads/)
+    return (($lineas | Where-Object { $_ }) -join "`n")
+}
+Set-Location (Join-Path $HOME "prueba-modo-local\repo")
+Escribir-Utf8 (Join-Path $HOME "antes-estado.txt") (Estado-Repo)
 ```
 
 ### Paso 3: abrir el ciclo, auditar la rama A y comprobar
@@ -329,7 +354,7 @@ python -m dlc_audit fetch "$HOME\prueba-modo-local\repo" --ref A
 python -m dlc_audit scan "$HOME\prueba-modo-local\repo" --ref A --base main
 ```
 
-Resultado esperado: `Modo: local`, un `Archivo:` dentro de la carpeta persistente y, en los hallazgos, `PYT-007` sobre `app.py`. Si `scan` dice `repositorio local sin ciclo abierto`, repita `fetch`.
+Resultado esperado: `Modo: local`, un `Archivo:` dentro de la carpeta persistente y, en los hallazgos, `PYT-007` sobre `app.py`. Variante con BOM (caso D1): en el paso 1 escriba `app.py` con `-ConBom` (`Escribir-Utf8 (Join-Path $repo "app.py") ("def run(x):`n    return eval(x)`n") -ConBom`); el resultado debe ser el mismo: `PYT-007` presente y sin errores de sintaxis. Si `scan` dice `repositorio local sin ciclo abierto`, repita `fetch`.
 
 ### Paso 4: comprobar que el repositorio de prueba no cambió
 
@@ -342,7 +367,23 @@ cd "$HOME/prueba-modo-local/repo" && git status --porcelain | diff - "$HOME/ante
 Windows (PowerShell):
 
 ```powershell
-Set-Location "$HOME\prueba-modo-local\repo"; $a = git status --porcelain | Out-String; $b = Get-Content "$HOME\antes-status.txt" -Raw; if ($a -eq $b) { "SIN CAMBIOS (estado)" } else { "CAMBIO" }
+# Escribe UTF-8 SIN BOM (PowerShell 5.1 y 7). Set-Content -Encoding utf8 en 5.1 escribe BOM.
+function Escribir-Utf8 {
+    param([string]$Ruta, [string]$Texto, [switch]$ConBom)
+    $dir = Split-Path -Parent $Ruta
+    if ($dir) { New-Item -ItemType Directory -Force $dir | Out-Null }
+    $enc = New-Object System.Text.UTF8Encoding([bool]$ConBom)
+    [System.IO.File]::WriteAllText($Ruta, $Texto, $enc)
+}
+
+function Estado-Repo {
+    $lineas = @(git status --porcelain) + @(git for-each-ref --format='%(refname) %(objectname)' refs/heads/)
+    return (($lineas | Where-Object { $_ }) -join "`n")
+}
+Set-Location (Join-Path $HOME "prueba-modo-local\repo")
+$antes = [System.IO.File]::ReadAllText((Join-Path $HOME "antes-estado.txt"))
+$despues = Estado-Repo
+if ($antes -eq $despues) { "SIN CAMBIOS (estado y ramas)" } else { "CAMBIO: revise antes-estado.txt y el estado actual" }
 ```
 
 Resultado esperado: `SIN CAMBIOS`. Si aparece una diferencia, anótela y no siga: es un fallo que hay que reportar.

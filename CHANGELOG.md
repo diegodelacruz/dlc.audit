@@ -4,6 +4,11 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Unreleased]
 
+### Corregido (D2 y D3, prueba manual en Windows)
+
+- D2: la prueba manual escribe UTF-8 sin BOM en PowerShell 5.1 y 7 (`WriteAllText` con `UTF8Encoding($false)`). Se documenta la variante con BOM.
+- D3: la comparación del estado acepta el estado vacío (`ReadAllText`) y compara también las puntas de `refs/heads/`, igual que en Linux y macOS.
+
 ### Corregido (D1, BOM UTF-8 en Windows)
 
 - Un archivo con BOM (EF BB BF) se analizaba mal: el BOM llegaba al texto, `ast.parse` daba error de sintaxis y no se ejecutaba ninguna regla PYT. Ahora `common.texto_utf8` es el único punto de decodificación del análisis, la exportación y `validate`: quita el BOM y normaliza los finales de línea. Un archivo con y sin BOM dan los mismos hallazgos y las mismas huellas (`tests/test_bom.py`). Los JSON, las plantillas, las skills y el catálogo se leen con `utf-8-sig`.
