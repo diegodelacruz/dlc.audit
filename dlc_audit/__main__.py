@@ -26,11 +26,14 @@ from .ciclo import (
     cmd_validate,
     cmd_workdir,
 )
-from .common import PolicyError
+from .common import PolicyError, comprobar_entorno
 from .gitops import GitError
 
 
 def main(argv: list[str] | None = None) -> int:
+    for flujo in (sys.stdout, sys.stderr):
+        if hasattr(flujo, "reconfigure"):
+            flujo.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(prog="dlc_audit", description="Auditor externo de repositorios: no modifica el código auditado.")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
@@ -171,6 +174,11 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(func=cmd_purge)
 
     args = parser.parse_args(argv)
+    errores = comprobar_entorno()
+    if errores:
+        for error in errores:
+            print(f"ERROR: {error}")
+        return 2
     try:
         return args.func(args)
     except (FileNotFoundError, NotADirectoryError) as exc:

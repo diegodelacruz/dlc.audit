@@ -15,7 +15,7 @@ FILE = "guardia.json"
 
 
 def _estado(path: Path) -> list[str]:
-    proc = subprocess.run(["git", "-C", str(path), "status", "--porcelain"], capture_output=True, text=True,
+    proc = subprocess.run(["git", "-C", str(path), "status", "--porcelain"], capture_output=True, encoding="utf-8", errors="replace",
                           check=False, timeout=120)
     if proc.returncode != 0:
         raise RuntimeError(f"no se pudo leer el estado de git de {path}: {proc.stderr.strip()[:200]}")

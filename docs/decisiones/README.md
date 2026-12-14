@@ -84,6 +84,7 @@ Una decisión de diseño por archivo, con nombre `AAAAMMDD-slug.md`, un `Estado:
 | [20261214-modo-local-d-rutas-largas-windows.md](20261214-modo-local-d-rutas-largas-windows.md) | D Aviso por rutas largas en Windows | aceptada | 2026-12-14 |
 | [20261214-modo-local-l2-cambios-sin-commit.md](20261214-modo-local-l2-cambios-sin-commit.md) | L2 ajustada: archivos sin commit en el modo local | aceptada | 2026-12-14 |
 | [20261214-h21-separacion-ciclo-y-escaneo.md](20261214-h21-separacion-ciclo-y-escaneo.md) | H-21: la orquestación del ciclo y de scan sale de `__main__.py` y `scan.py` | aceptada | 2026-12-14 |
+| [20261214-limpieza-sin-ocultar-error-principal.md](20261214-limpieza-sin-ocultar-error-principal.md) | Limpieza en `finally` sin ocultar el error principal (riesgo 4) | aceptada | 2026-12-14 |
 
 ## No portada
 

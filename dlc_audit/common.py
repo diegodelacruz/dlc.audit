@@ -137,6 +137,52 @@ def borrar_arbol(ruta: Path, raices: Iterable[Path]) -> None:
         raise PolicyError(f"No se pudo borrar {ruta}: {exc}") from exc
 
 
+MIN_PYTHON = (3, 11)
+MIN_GIT = (2, 25, 0)
+AUTO = object()
+
+
+def version_git() -> tuple[int, ...] | None:
+    """Versión de git instalada (tupla), o None si no está o no responde."""
+    try:
+        out = subprocess.run(["git", "--version"], capture_output=True, encoding="utf-8", errors="replace",
+                             timeout=30, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    m = re.search(r"(\d+)\.(\d+)(?:\.(\d+))?", out.stdout) if out.returncode == 0 else None
+    return tuple(int(x or 0) for x in m.groups()) if m else None
+
+
+def _texto(version: tuple[int, ...]) -> str:
+    return ".".join(str(x) for x in version)
+
+
+def comprobar_entorno(py: tuple[int, ...] | None = None, git: object = AUTO) -> list[str]:
+    """Versiones mínimas (decisión 20261214-modo-local-d08). Lista vacía si el entorno sirve."""
+    py = tuple(py or sys.version_info[:3])
+    if git is AUTO:
+        git = version_git()
+    errores = []
+    if py[:2] < MIN_PYTHON:
+        errores.append(f"dlc.audit: se requiere Python >= {_texto(MIN_PYTHON)} (encontrado: {_texto(py)}).")
+    if git is None:
+        errores.append(f"dlc.audit: git no está instalado o no responde; se requiere git >= {_texto(MIN_GIT)}.")
+    elif tuple(git) < MIN_GIT:
+        errores.append(f"dlc.audit: se requiere git >= {_texto(MIN_GIT)} (encontrado: {_texto(tuple(git))}).")
+    return errores
+
+
+def limpiar_carpeta(ruta: Path, raices: Iterable[Path], principal: BaseException | None) -> None:
+    """Para `finally` (riesgo 4): si ya hay un error principal, un fallo de limpieza no lo oculta;
+    se añade como nota al error original. Sin error principal, el fallo se propaga."""
+    try:
+        borrar_arbol(ruta, raices)
+    except PolicyError as fallo:
+        if principal is None:
+            raise
+        principal.add_note(f"Aviso: la limpieza de {ruta} también falló: {fallo}")
+
+
 def load_json(path: Path) -> dict:
     with open(path, encoding="utf-8") as fh:
         return json.load(fh)
@@ -270,7 +316,7 @@ def _git(path: Path, *args: str) -> str | None:
     try:
         out = subprocess.run(
             ["git", "-C", str(path), *args],
-            capture_output=True, text=True, timeout=30, check=False,
+            capture_output=True, encoding="utf-8", errors="replace", timeout=30, check=False,
         )
     except (OSError, subprocess.SubprocessError):
         return None

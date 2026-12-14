@@ -4,6 +4,13 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Unreleased]
 
+### Corregido (commit 3: entorno, UTF-8 y limpieza)
+
+- **C5 versiones mínimas.** Python 3.11 y git 2.25.0 se comprueban al iniciar; error claro con código 2. Git ausente da un mensaje, no una traza. `tests/test_commit3_entorno.py`.
+- **H-13 codificación.** Todas las llamadas a `subprocess` usan `encoding="utf-8"` y `errors="replace"`; la salida de la consola se reconfigura igual. Prueba estática sobre todo el paquete.
+- **Hooks portables (d09).** `core.hooksPath` apunta a una carpeta vacía dentro del workdir en lugar de `/dev/null`.
+- **Riesgo 4.** `limpiar_carpeta` no oculta el error principal de `publish` ni de `simulate` (`docs/decisiones/20261214-limpieza-sin-ocultar-error-principal.md`).
+
 ### Cambiado (H-21, sin cambio de comportamiento)
 
 - La orquestación del ciclo pasa a `dlc_audit/ciclo.py` y la de scan a `dlc_audit/escaneo.py`. `__main__.py` solo tiene la CLI. Verificado con la suite y con la salida de `scan` idéntica byte a byte. `docs/decisiones/20261214-h21-separacion-ciclo-y-escaneo.md`.

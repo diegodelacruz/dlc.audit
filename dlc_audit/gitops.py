@@ -15,9 +15,13 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from .common import borrar_arbol, ensure_outside_repo, load_json, sanitize_url, split_z, subcarpeta_trabajo, workdir
+from .common import ensure_outside_repo, limpiar_carpeta, load_json, sanitize_url, split_z, subcarpeta_trabajo, workdir
 
-NO_HOOKS = ["-c", "core.hooksPath=/dev/null"]
+def no_hooks() -> list[str]:
+    """Desactiva los hooks con una carpeta vacía dentro del workdir (portable; decisión d09)."""
+    return ["-c", f"core.hooksPath={subcarpeta_trabajo('hooks')}"]
+
+
 AUDIT_IDENTITY = ["-c", "user.name=dlc.audit", "-c", "user.email=dlc-audit@users.noreply.github.com"]
 
 
@@ -27,7 +31,8 @@ class GitError(RuntimeError):
 
 def _run(args: list[str], cwd: Path | None = None, check: bool = True) -> subprocess.CompletedProcess:
     env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
-    proc = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, env=env, timeout=600)
+    proc = subprocess.run(["git", *args], cwd=cwd, capture_output=True, encoding="utf-8", errors="replace", env=env,
+                          timeout=600)
     if check and proc.returncode != 0:
         raise GitError(f"git {' '.join(args[:3])} falló: {sanitize_url(proc.stderr.strip() or proc.stdout.strip())}")
     return proc
@@ -83,14 +88,14 @@ def fetch(source: str, dest_root: Path, ref: str | None = None) -> dict:
         origin = _run(["remote", "get-url", "origin"], cwd=dest, check=False).stdout.strip()
         if not _same_repo(origin, source):
             raise GitError(f"{dest} ya contiene otro repositorio ({sanitize_url(origin)}); use otra carpeta con --dest.")
-        _run([*NO_HOOKS, "fetch", "--all", "--prune", "--tags", "-q"], cwd=dest)
+        _run([*no_hooks(), "fetch", "--all", "--prune", "--tags", "-q"], cwd=dest)
     else:
-        _run([*NO_HOOKS, "clone", "-q", "--", source, str(dest)])
+        _run([*no_hooks(), "clone", "-q", "--", source, str(dest)])
     if ref is None:
         head = _run(["symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"], cwd=dest, check=False).stdout.strip()
         ref = head.removeprefix("origin/") or "HEAD"
     sha = resolve_ref(dest, ref) if ref != "HEAD" else _run(["rev-parse", "HEAD"], cwd=dest).stdout.strip()
-    _run([*NO_HOOKS, "checkout", "-q", "--detach", sha], cwd=dest)
+    _run([*no_hooks(), "checkout", "-q", "--detach", sha], cwd=dest)
     return {"path": str(dest), "ref": ref, "revision": sha, "url": sanitize_url(source)}
 
 
@@ -135,12 +140,13 @@ def publish(run_path: Path, push: bool = False, remote_url: str | None = None) -
         p.relative_to(run_dir).as_posix() in ("hallazgos.json", "informe.md", "prompt-integrador.md", "decisiones.json")
         or (p.parent == run_dir / "prompts" and p.suffix == ".md"))]
     work = Path(tempfile.mkdtemp(prefix="dlc-audit-publish-", dir=subcarpeta_trabajo("publish")))
+    principal = None
     try:
         clone = work / "clone"
-        _run([*NO_HOOKS, "clone", "-q", "--no-checkout", "--", str(target), str(clone)])
+        _run([*no_hooks(), "clone", "-q", "--no-checkout", "--", str(target), str(clone)])
         # La revisión auditada puede estar solo en refs/remotes/* o desacoplada del clon de trabajo.
-        _run([*NO_HOOKS, "fetch", "-q", str(target), "+refs/*:refs/dlc-src/*", "HEAD:refs/dlc-src/head"], cwd=clone)
-        _run([*NO_HOOKS, "checkout", "-q", "-b", branch, revision], cwd=clone)
+        _run([*no_hooks(), "fetch", "-q", str(target), "+refs/*:refs/dlc-src/*", "HEAD:refs/dlc-src/head"], cwd=clone)
+        _run([*no_hooks(), "checkout", "-q", "-b", branch, revision], cwd=clone)
         for f in files:
             dest = clone / prefix / f.relative_to(run_dir).as_posix()
             dest.parent.mkdir(parents=True, exist_ok=True)
@@ -153,7 +159,7 @@ def publish(run_path: Path, push: bool = False, remote_url: str | None = None) -
                 shutil.copyfile(f, dest)
         _run(["add", "--", ".audit"], cwd=clone)
         n = len(run["findings"])
-        _run([*NO_HOOKS, *AUDIT_IDENTITY, "commit", "-q", "-m",
+        _run([*no_hooks(), *AUDIT_IDENTITY, "commit", "-q", "-m",
               f"Auditoría {run['run_id']}: {n} hallazgo(s), ronda {run.get('round', 1)}"], cwd=clone)
 
         changed = split_z(_run(["diff", "--name-only", "-z", revision, "HEAD"], cwd=clone).stdout)
@@ -166,7 +172,7 @@ def publish(run_path: Path, push: bool = False, remote_url: str | None = None) -
             # P15: en modo remoto la rama audit/<run_id> es obligatoria (lleva el baseline y la memoria del ciclo).
             # Sin permiso de escritura se detiene: no hay flujo sin rama publicada.
             try:
-                _run([*NO_HOOKS, "push", "-q", url, f"{branch}:refs/heads/{branch}"], cwd=clone)
+                _run([*no_hooks(), "push", "-q", url, f"{branch}:refs/heads/{branch}"], cwd=clone)
             except GitError as exc:
                 raise GitError(
                     f"No se pudo publicar {branch}: {str(exc)[:300]}. La rama de auditoría es obligatoria en modo "
@@ -174,8 +180,11 @@ def publish(run_path: Path, push: bool = False, remote_url: str | None = None) -
                     "(decisión 20261210-rama-de-auditoria-obligatoria).") from exc
             result["pushed"] = True
         return result
+    except BaseException as exc:
+        principal = exc
+        raise
     finally:
-        borrar_arbol(work, [workdir()])
+        limpiar_carpeta(work, [workdir()], principal)
 
 
 # ---------------------------------------------------------------- ciclos abiertos (P12)
@@ -325,7 +334,7 @@ def cleanup_abandoned(repo: Path, ref: str, run_id: str | None = None, delete: b
     (decisión 20261210-limpieza-de-ciclos-abandonados). No guarda ningún registro."""
     if delete:
         _confirmar(confirmacion)
-    _run([*NO_HOOKS, "fetch", "--all", "--prune", "-q"], cwd=repo)
+    _run([*no_hooks(), "fetch", "--all", "--prune", "-q"], cwd=repo)
     url = _run(["remote", "get-url", "origin"], cwd=repo).stdout.strip()
     grupos = classify_cycles(open_cycles(repo), ref, run_id)
     report = {"deleted": [], "refused": [], "kept": [], "dry_run": not delete,
@@ -353,13 +362,13 @@ def cleanup_abandoned(repo: Path, ref: str, run_id: str | None = None, delete: b
                            "confirme con el usuario la lista exacta. No se borró nada.")
         for b in candidatas:
             try:
-                _run([*NO_HOOKS, "push", "-q", url, "--delete", b], cwd=repo)
+                _run([*no_hooks(), "push", "-q", url, "--delete", b], cwd=repo)
             except GitError as exc:
                 # H-07: un fallo por rama no pierde lo ya borrado; se acumula y el resto sigue.
                 report["refused"].append({"branch": b, "reason": f"borrado rechazado: {exc}"})
                 continue
             report["deleted"].append(b)
-        _run([*NO_HOOKS, "fetch", "--prune", "-q"], cwd=repo, check=False)
+        _run([*no_hooks(), "fetch", "--prune", "-q"], cwd=repo, check=False)
     else:
         report["kept"] = candidatas
     return report
@@ -381,7 +390,7 @@ def cleanup(repo: Path, final_run: dict, delete: bool = False, allow_observation
     if dictamen not in allowed:
         raise GitError(f"El dictamen es {dictamen}: el ciclo no está cerrado; no se borra nada.")
 
-    _run([*NO_HOOKS, "fetch", "--all", "--prune", "-q"], cwd=repo)
+    _run([*no_hooks(), "fetch", "--all", "--prune", "-q"], cwd=repo)
     url = _run(["remote", "get-url", "origin"], cwd=repo).stdout.strip()
     entries, notes = cycle_branches(repo, final_run)
     report = {"verdict": dictamen, "deleted": [], "refused": [], "kept": [], "notes": notes,
@@ -394,7 +403,7 @@ def cleanup(repo: Path, final_run: dict, delete: bool = False, allow_observation
             continue
         if delete:
             try:
-                _run([*NO_HOOKS, "push", "-q", url, "--delete", branch], cwd=repo)
+                _run([*no_hooks(), "push", "-q", url, "--delete", branch], cwd=repo)
             except GitError as exc:
                 report["refused"].append({"branch": branch, "reason": f"borrado rechazado: {exc}"})
                 continue
@@ -402,7 +411,7 @@ def cleanup(repo: Path, final_run: dict, delete: bool = False, allow_observation
         else:
             report["kept"].append(branch)
     if delete:
-        _run([*NO_HOOKS, "fetch", "--prune", "-q"], cwd=repo, check=False)
+        _run([*no_hooks(), "fetch", "--prune", "-q"], cwd=repo, check=False)
     others = _run(["for-each-ref", "--format=%(refname:strip=3)", "refs/remotes/origin/audit/"], cwd=repo).stdout.split()
     mine = {e["branch"] for e in entries}
     report["not_in_cycle"] = sorted(b for b in others if b not in mine)
@@ -454,6 +463,7 @@ def simulate_integration(source: str, base: str, branch: str, allow_behind: bool
     # Solo se borra el clon que crea esta llamada (C1): nunca una ruta recalculada.
     clone = work / repo_name(source)
     creado, keep = False, False
+    principal = None
     try:
         if clone.exists():
             # Nunca se reutiliza ni se borra una carpeta ajena: la comprobación es la misma que en fetch (_same_repo).
@@ -463,9 +473,9 @@ def simulate_integration(source: str, base: str, branch: str, allow_behind: bool
                 raise GitError(f"{clone} ya contiene otro repositorio ({sanitize_url(origen_existente)}); no se usa ni se borra.")
             raise GitError(f"{clone} ya existe; cada simulación usa una carpeta nueva. No se borra.")
         creado = True
-        _run([*NO_HOOKS, "clone", "-q", "--", source, str(clone)])
+        _run([*no_hooks(), "clone", "-q", "--", source, str(clone)])
         # P16: las ramas que el origen solo conoce como remotas (clon de fetch) también se resuelven.
-        _run([*NO_HOOKS, "fetch", "-q", source, "+refs/remotes/origin/*:refs/remotes/upstream/*"],
+        _run([*no_hooks(), "fetch", "-q", source, "+refs/remotes/origin/*:refs/remotes/upstream/*"],
              cwd=clone, check=False)
         _run(["remote", "set-url", "origin", _real_remote(source)], cwd=clone)
         base_ref = _resolve_branch(clone, base)
@@ -481,8 +491,8 @@ def simulate_integration(source: str, base: str, branch: str, allow_behind: bool
             result["reason"] = (f"'{branch}' está atrasada: {behind} commit(s) de '{base}' no están en '{branch}'. "
                                 "Hay que informar al usuario y pedir su confirmación antes de auditar.")
             return result
-        _run([*NO_HOOKS, "checkout", "-q", "--detach", branch_sha], cwd=clone)
-        merge = _run([*NO_HOOKS, *AUDIT_IDENTITY, "merge", "-q", "--no-ff", "--no-edit", "-m",
+        _run([*no_hooks(), "checkout", "-q", "--detach", branch_sha], cwd=clone)
+        merge = _run([*no_hooks(), *AUDIT_IDENTITY, "merge", "-q", "--no-ff", "--no-edit", "-m",
                       f"Simulación: {base} + {branch}", base_sha], cwd=clone, check=False)
         if merge.returncode != 0:
             conflicts = split_z(_run(["diff", "--name-only", "-z", "--diff-filter=U"], cwd=clone, check=False).stdout)
@@ -504,8 +514,11 @@ def simulate_integration(source: str, base: str, branch: str, allow_behind: bool
             # El análisis se hace dentro del árbol combinado (conservado con keep_dir o temporal).
             result["run"] = on_merged(clone)
         return result
+    except BaseException as exc:
+        principal = exc
+        raise
     finally:
         if keep_dir is None:
-            borrar_arbol(work, [workdir()])
+            limpiar_carpeta(work, [workdir()], principal)
         elif creado and not keep:
-            borrar_arbol(clone, [keep_dir])
+            limpiar_carpeta(clone, [keep_dir], principal)
