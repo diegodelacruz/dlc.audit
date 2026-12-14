@@ -4,6 +4,13 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Unreleased]
 
+### Cambio incompatible (commit 9): `DLC_AUDIT_WORKDIR` es la base
+
+- **Antes:** `DLC_AUDIT_WORKDIR` era la carpeta de trabajo, y por defecto era `<temporal del sistema>/dlc-audit` (en todos los modos).
+- **Ahora:** `DLC_AUDIT_WORKDIR` es la carpeta base. El trabajo va en `<base>/trabajo/` y la memoria de los ciclos locales en `<base>/ciclos/`. Por defecto la base es la carpeta persistente del sistema: Windows `%LOCALAPPDATA%\dlc-audit`, macOS `~/Library/Application Support/dlc-audit`, Linux `$XDG_STATE_HOME/dlc-audit` o `~/.local/state/dlc-audit`.
+- **Migración:** quien fijaba `DLC_AUDIT_WORKDIR=/ruta/x` debe fijar `DLC_AUDIT_WORKDIR=/ruta/x` como base; el trabajo antiguo en `/ruta/x/runs` queda en `/ruta/x/trabajo/runs`. Ningún dato se mueve solo.
+- Explicado en README (sección *Cambio incompatible*).
+
 ### Añadido (commit 8: carpeta persistente, bloqueo, identidad y aviso de ruta)
 
 - Carpeta persistente por sistema operativo (`base_dlc_audit`); `workdir()` pasa a `<base>/trabajo` y `ciclos_dir()` a `<base>/ciclos` (D-03).
