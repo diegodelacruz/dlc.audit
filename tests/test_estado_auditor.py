@@ -10,7 +10,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from dlc_audit import __main__ as cli_mod
+from dlc_audit import ciclo as cli_mod
+from dlc_audit.__main__ import main as cli_main
 from apoyo_ciclo import commit, git
 
 
@@ -45,8 +46,8 @@ class EstadoAuditorTests(unittest.TestCase):
         target.mkdir()
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf), \
-                mock.patch("dlc_audit.__main__.auditor_errors", return_value=["dlc.audit: cambios sin commit"]):
-            code = cli_mod.main(["scan", str(target)])
+                mock.patch("dlc_audit.ciclo.auditor_errors", return_value=["dlc.audit: cambios sin commit"]):
+            code = cli_main(["scan", str(target)])
         self.assertEqual(code, 1)
         self.assertIn("ERROR: dlc.audit: cambios sin commit", buf.getvalue())
         self.assertIn("No se generaron hallazgos.", buf.getvalue())

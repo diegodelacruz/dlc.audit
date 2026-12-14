@@ -64,7 +64,7 @@ class NombreDeRepositorioTests(unittest.TestCase):
 
 class DestinoDeBaselineTests(unittest.TestCase):
     def test_baseline_con_ruta_de_windows_queda_dentro_de_runs(self):
-        from dlc_audit.__main__ import destino_baseline
+        from dlc_audit.ciclo import destino_baseline
         
         with tempfile.TemporaryDirectory() as tmp:
             old = os.environ.get("DLC_AUDIT_WORKDIR")

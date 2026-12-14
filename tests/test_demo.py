@@ -11,7 +11,7 @@ from pathlib import Path
 from dlc_audit.__main__ import main
 from dlc_audit.common import ROOT, PolicyError, load_profile, verdict
 from dlc_audit.demo import EXPECTED, FILES, build_demo
-from dlc_audit.scan import run_scan
+from dlc_audit.escaneo import run_scan
 from dlc_audit.validate import validate_run
 from test_protocol import finish
 

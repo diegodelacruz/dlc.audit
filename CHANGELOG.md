@@ -4,6 +4,10 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Unreleased]
 
+### Cambiado (H-21, sin cambio de comportamiento)
+
+- La orquestación del ciclo pasa a `dlc_audit/ciclo.py` y la de scan a `dlc_audit/escaneo.py`. `__main__.py` solo tiene la CLI. Verificado con la suite y con la salida de `scan` idéntica byte a byte. `docs/decisiones/20261214-h21-separacion-ciclo-y-escaneo.md`.
+
 ### Corregido (modo local, Bloque 2, commit 1)
 
 Decisiones: `docs/decisiones/20261214-modo-local-d07-proteccion-borrado.md` y `20261214-modo-local-c-identidad-del-repositorio.md`.

@@ -12,7 +12,7 @@ from dlc_audit.common import load_catalog, load_profile, save_json
 from dlc_audit.gitops import publish
 from dlc_audit.__main__ import main
 from dlc_audit.render import render_integrator_prompt, render_report
-from dlc_audit.scan import run_scan
+from dlc_audit.escaneo import run_scan
 from dlc_audit.validate import validate_run
 from test_protocol import finish
 

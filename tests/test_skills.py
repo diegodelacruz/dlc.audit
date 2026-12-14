@@ -11,7 +11,8 @@ from pathlib import Path
 
 from dlc_audit.__main__ import main
 from dlc_audit.common import ROOT, PolicyError
-from dlc_audit.scan import domains_of, run_scan
+from dlc_audit.escaneo import run_scan
+from dlc_audit.scan import domains_of
 from dlc_audit.skills import TARGETS, check_portability, check_sync, list_skills, package_zip, sync
 
 GOOD = """---

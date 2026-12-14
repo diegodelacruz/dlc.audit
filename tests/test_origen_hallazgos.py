@@ -1,7 +1,7 @@
 import unittest
 from pathlib import Path
 
-from dlc_audit.__main__ import _integration_run
+from dlc_audit.ciclo import _integration_run
 from dlc_audit.common import corregibles, is_blocking, load_profile
 from dlc_audit.render import render_integrator_prompt
 

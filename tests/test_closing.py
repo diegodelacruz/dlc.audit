@@ -10,7 +10,7 @@ from pathlib import Path
 from dlc_audit.common import save_json
 from dlc_audit.gitops import GitError, cleanup, default_branch, fetch, publish
 from dlc_audit.render import render_merge_prompt, render_prompts, render_report, render_integrator_prompt
-from dlc_audit.scan import run_scan
+from dlc_audit.escaneo import run_scan
 from test_audit import build_target
 from test_protocol import finish, git
 

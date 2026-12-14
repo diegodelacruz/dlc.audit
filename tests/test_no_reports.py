@@ -16,7 +16,7 @@ from dlc_audit.__main__ import main
 from dlc_audit.common import ROOT, PolicyError, ensure_outside_repo, save_json, workdir
 from dlc_audit.gitops import fetch
 from dlc_audit.render import render_prompts
-from dlc_audit.scan import run_scan
+from dlc_audit.escaneo import run_scan
 from test_audit import build_target
 from test_protocol import finish
 
@@ -46,7 +46,7 @@ def snapshot() -> set[str]:
 class NoReportsPolicyTests(unittest.TestCase):
     def setUp(self):
         # P13: el estado de dlc.audit se prueba en test_estado_auditor; aquí no depende del checkout local.
-        guard = mock.patch("dlc_audit.__main__.auditor_errors", return_value=[])
+        guard = mock.patch("dlc_audit.ciclo.auditor_errors", return_value=[])
         guard.start()
         self.addCleanup(guard.stop)
 

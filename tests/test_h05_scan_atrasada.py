@@ -19,7 +19,7 @@ from dlc_audit.gitops import fetch, rama_base_por_defecto
 
 def cli(*args: str) -> tuple[int, str]:
     buf = io.StringIO()
-    with contextlib.redirect_stdout(buf), mock.patch("dlc_audit.__main__.auditor_errors", return_value=[], create=True):
+    with contextlib.redirect_stdout(buf), mock.patch("dlc_audit.ciclo.auditor_errors", return_value=[], create=True):
         code = main(list(args))
     return code, buf.getvalue()
 

@@ -74,7 +74,7 @@ class CicloExtremoAExtremoTests(unittest.TestCase):
     # ------------------------------------------------------------ apoyo
     def cli(self, *args: str, code: int | None = 0) -> str:
         buf = io.StringIO()
-        with contextlib.redirect_stdout(buf), mock.patch("dlc_audit.__main__.auditor_errors", return_value=[]):
+        with contextlib.redirect_stdout(buf), mock.patch("dlc_audit.ciclo.auditor_errors", return_value=[]):
             rc = main(list(args))
         if code is not None:
             self.assertEqual(rc, code, f"{args[0]}: {buf.getvalue()}")
@@ -279,9 +279,9 @@ class CicloExtremoAExtremoTests(unittest.TestCase):
     # ------------------------------------------------------------ g
     def test_g_regla_cambiada_entre_rondas_avisa_y_solo_bloquea_always_block(self):
         ctx = self.preparar()
-        from dlc_audit import render, scan, validate
+        from dlc_audit import escaneo, render, validate
         cambiado = catalogo_con_regla_cambiada(common.load_catalog)
-        with mock.patch.object(scan, "load_catalog", cambiado), mock.patch.object(validate, "load_catalog", cambiado), \
+        with mock.patch.object(escaneo, "load_catalog", cambiado), mock.patch.object(validate, "load_catalog", cambiado), \
                 mock.patch.object(render, "load_catalog", cambiado):
             fp = dict(FP, rule_version="1.1.0")
             medio = agente("TRN-005", "app.py", 4, "    except ValueError:", version="1.1.0")

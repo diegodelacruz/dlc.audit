@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from dlc_audit.scan import run_scan
+from dlc_audit.escaneo import run_scan
 
 
 def detecta(valor: str) -> bool:

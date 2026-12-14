@@ -42,7 +42,7 @@ class RemoteGuardTests(unittest.TestCase):
     def setUp(self):
         # P13: el estado de dlc.audit (limpio y subido) se prueba en test_estado_auditor; aquí no depende
         # del checkout de quien ejecuta las pruebas.
-        guard = mock.patch("dlc_audit.__main__.auditor_errors", return_value=[])
+        guard = mock.patch("dlc_audit.ciclo.auditor_errors", return_value=[])
         guard.start()
         self.addCleanup(guard.stop)
         self._tmp = tempfile.TemporaryDirectory()

@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 from dlc_audit.closure import check_closure
-from dlc_audit.scan import run_scan
+from dlc_audit.escaneo import run_scan
 from test_audit import build_target
 from test_protocol import git
 

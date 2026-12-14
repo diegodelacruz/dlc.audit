@@ -1,0 +1,140 @@
+"""Orquestación de scan: recorre el objetivo, aplica las reglas y las excepciones (H-21)."""
+
+from __future__ import annotations
+
+import fnmatch
+from pathlib import Path
+
+from . import __version__
+from .common import (
+    SCHEMA_VERSION,
+    ROOT,
+    _git,
+    current_ref,
+    finding_id,
+    git_info,
+    load_catalog,
+    load_profile,
+    sanitize_url,
+    utc_now,
+)
+from .scan import Ctx, DETECTORS, domains_of, package_domains, walk
+
+
+def active_exceptions(profile: dict, target_name: str, today: str) -> list[dict]:
+    """Excepciones del perfil vigentes hoy y aplicables al objetivo (por nombre o '*')."""
+    out = []
+    for exc in profile.get("accepted_exceptions", []):
+        if exc.get("repo") not in (target_name, "*"):
+            continue
+        if exc.get("valid_from", "0000-01-01") > today:
+            continue
+        if exc.get("valid_to") and exc["valid_to"] < today:
+            continue
+        out.append(exc)
+    return out
+
+
+def apply_exceptions(findings: list[dict], exceptions: list[dict]) -> tuple[list[dict], list[dict]]:
+    """Separa (hallazgos vigentes, excepciones usadas). Un hallazgo queda cubierto solo si
+    toda su evidencia coincide con los globs de una excepción de su misma regla."""
+    kept, used = [], {}
+    for f in findings:
+        covering = None
+        for exc in exceptions:
+            if exc["rule_id"] != f["rule_id"]:
+                continue
+            if all(any(fnmatch.fnmatch(ev["path"], g) for g in exc["paths"]) for ev in f["evidence"]):
+                covering = exc
+                break
+        if covering is None:
+            kept.append(f)
+        else:
+            entry = used.setdefault(covering["id"], {"id": covering["id"], "rule_id": covering["rule_id"],
+                                                     "reason": covering["reason"],
+                                                     "approved_by": covering["approved_by"], "paths": []})
+            entry["paths"].extend(ev["path"] for ev in f["evidence"])
+    return kept, list(used.values())
+
+
+# ---------------------------------------------------------------- orquestación
+
+def run_scan(target: Path, profile_name: str = "default", root: Path = ROOT,
+             ref: str | None = None, baseline: dict | None = None) -> dict:
+    target = target.resolve()
+    if not target.is_dir():
+        raise SystemExit(f"El objetivo no es un directorio: {target}")
+    profile = load_profile(profile_name, root)
+    catalog = load_catalog(profile, root)
+    started = utc_now()
+    files, sizes, excluded = walk(target, profile.get("exclude_globs", []))
+    ctx = Ctx(target, files, sizes)
+
+    by_domain: dict[str, int] = {}
+    for rel in files:
+        for d in domains_of(rel):
+            by_domain[d] = by_domain.get(d, 0) + 1
+    for doms in package_domains(ctx).values():
+        for d in doms:
+            by_domain[d] = by_domain.get(d, 0) + 1
+    present = set(by_domain)
+
+    rules_status, findings = [], []
+    for rule in catalog.values():
+        applies = rule["applies_to"]
+        applicable = "*" in applies or bool(present.intersection(applies))
+        entry = {"id": rule["id"], "version": rule["version"], "method": rule["method"]}
+        if not applicable:
+            entry.update(status="not_applicable", note=f"Sin archivos de dominio: {', '.join(applies)}.")
+        elif rule["method"] == "judgment":
+            entry["status"] = "pending"
+        else:
+            entry["status"] = "evaluated"
+            findings.extend(DETECTORS[rule["detector"]](ctx, rule))
+        rules_status.append(entry)
+
+    exceptions = active_exceptions(profile, target.name, started[:10])
+    findings, exceptions_used = apply_exceptions(findings, exceptions)
+
+    for f in findings:
+        f["id"] = finding_id(f["rule_id"], f["evidence"])
+
+    info = git_info(target)
+    limitations = sorted(set(ctx.limitations))
+    for exc in exceptions_used:
+        limitations.append(
+            f"Excepción aceptada {exc['id']} ({exc['rule_id']}, aprobada por {exc['approved_by']}): "
+            f"{len(exc['paths'])} hallazgo(s) no se informan. Motivo: {exc['reason']}")
+    if info["dirty"]:
+        limitations.append("El repositorio objetivo tiene cambios sin commitear; la auditoría no es reproducible por revisión.")
+    if info["revision"] == "no-git":
+        limitations.append("El objetivo no es un repositorio git (o git no está disponible); no hay revisión registrada.")
+    limitations.append("Los hallazgos con confidence=inferential provienen de detección heurística y pueden ser falsos positivos.")
+
+    name = target.name
+    stamp = started.replace("-", "").replace(":", "")[:15] + "Z"
+    round_no = (baseline.get("round", 1) + 1) if baseline else 1
+    run_id = f"{stamp}-{name}" if round_no == 1 else f"{stamp}-r{round_no}-{name}"
+    run = {
+        "schema_version": SCHEMA_VERSION,
+        "run_id": run_id,
+        "auditor": {"name": "dlc.audit", "version": __version__,
+                    "revision": _git(root, "rev-parse", "HEAD") or "no-git"},
+        "profile": {"name": profile["name"], "version": profile["version"]},
+        "round": round_no,
+        "baseline_run_id": baseline["run_id"] if baseline else None,
+        "target": {"name": name, "path": str(target), **info,
+                   "url": sanitize_url(_git(target, "remote", "get-url", "origin") or ""),
+                   "ref": ref or current_ref(target)},
+        "started_at": started, "finished_at": None,
+        "coverage": {"files_total": len(files), "files_by_domain": dict(sorted(by_domain.items())),
+                     "excluded": excluded, "accepted_exceptions": exceptions_used,
+                     "exceptions_vigentes": exceptions},
+        "rules": rules_status,
+        "executive_summary": "",
+        "limitations": limitations,
+        "findings": findings,
+    }
+    from .bloqueo import contexto_ciclo
+    contexto_ciclo(run, baseline, target if baseline else None)
+    return run

@@ -100,7 +100,7 @@ def _check_occurrences(f: dict, target: Path | None, label: str, errors: list[st
 
 def _apply_judgment_exceptions(run: dict) -> None:
     """P6: las excepciones vigentes del perfil también filtran los hallazgos de juicio."""
-    from .scan import apply_exceptions
+    from .escaneo import apply_exceptions
     exceptions = run.get("coverage", {}).get("exceptions_vigentes") or []
     agent = [f for f in run["findings"] if f.get("detected_by") == "agent"]
     if not exceptions or not agent:

@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 from dlc_audit.common import ROOT
-from dlc_audit.scan import run_scan
+from dlc_audit.escaneo import run_scan
 from dlc_audit.validate import validate_run
 from test_javascript import make_repo
 

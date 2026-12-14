@@ -8,7 +8,7 @@ from pathlib import Path
 from dlc_audit.bloqueo import decisiones_validas
 from dlc_audit.closure import check_closure
 from dlc_audit.gitops import fetch
-from dlc_audit.scan import run_scan
+from dlc_audit.escaneo import run_scan
 from test_hardening import make_remote
 
 

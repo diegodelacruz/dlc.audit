@@ -10,7 +10,7 @@ from pathlib import Path
 
 from dlc_audit.closure import cross_check
 from dlc_audit.common import ROOT, line_key
-from dlc_audit.scan import run_scan
+from dlc_audit.escaneo import run_scan
 from dlc_audit.validate import validate_run
 from apoyo_ciclo import hallazgo, run_sintetico
 
