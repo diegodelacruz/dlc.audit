@@ -27,7 +27,7 @@ MOTIVO_ES = {
 DEFAULT_ALWAYS_BLOCK = [{"severity": "critical", "confidence": ["verified", "inferential", "unverified"]},
                         {"severity": "high", "confidence": ["verified"]}]
 DEFAULT_NO_LIMITATION = ["STB-*", "TRN-001"]
-UTC_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+UTC_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{6})?Z$")
 
 
 def _instant(text: object) -> dt.datetime | None:
@@ -35,7 +35,8 @@ def _instant(text: object) -> dt.datetime | None:
     if not UTC_RE.match(s):
         return None
     try:
-        return dt.datetime.strptime(s, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc)
+        formato = "%Y-%m-%dT%H:%M:%S.%fZ" if "." in s else "%Y-%m-%dT%H:%M:%SZ"
+        return dt.datetime.strptime(s, formato).replace(tzinfo=dt.timezone.utc)
     except ValueError:
         return None
 

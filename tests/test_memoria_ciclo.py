@@ -91,7 +91,7 @@ class DecisionesTests(unittest.TestCase):
 
     def test_p8_approved_at_is_computed_by_code_in_utc(self):
         entry = memoria.registrar(self.baseline_path, self.fid, "limitacion", "m", "usuario", profile=self.profile, confirmacion="Lo apruebo en esta conversación")
-        self.assertRegex(entry["approved_at"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+        self.assertRegex(entry["approved_at"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{6})?Z$")
 
     def test_p4_decisions_are_inherited_by_the_next_run(self):
         memoria.registrar(self.baseline_path, self.fid, "falso_positivo", "m", "usuario", now="2026-12-10T09:00:00Z", confirmacion="Lo apruebo en esta conversación")

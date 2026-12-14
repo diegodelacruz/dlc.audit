@@ -7,6 +7,7 @@ from pathlib import Path
 
 from . import __version__
 from .common import (
+    utc_now_us,
     SCHEMA_VERSION,
     ROOT,
     _git,
@@ -16,7 +17,6 @@ from .common import (
     load_catalog,
     load_profile,
     sanitize_url,
-    utc_now,
 )
 from .common import borrar_arbol, subcarpeta_trabajo, workdir
 from .objetos import cambios_sin_commit, contenidos, exportar, manifiesto, recorrer
@@ -70,7 +70,7 @@ def run_scan(target: Path, profile_name: str = "default", root: Path = ROOT,
         raise SystemExit(f"El objetivo no es un directorio: {target}")
     profile = load_profile(profile_name, root)
     catalog = load_catalog(profile, root)
-    started = utc_now()
+    started = utc_now_us()
     globs = profile.get("exclude_globs", [])
     info = git_info(target)
     head_checkout = info["revision"]

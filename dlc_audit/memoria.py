@@ -18,7 +18,7 @@ import shutil
 import socket
 from pathlib import Path
 
-from .common import ciclos_dir, ensure_outside_repo, exigir_confirmacion, load_json, load_profile, save_json, utc_now
+from .common import ciclos_dir, ensure_outside_repo, exigir_confirmacion, load_json, load_profile, save_json, utc_now, utc_now_us
 
 
 FILE = "decisiones.json"
@@ -137,7 +137,7 @@ def registrar(baseline_path: Path, finding_id: str, tipo: str, motivo: str, appr
     _exigir_confirmacion_grave(finding, tipo, profile, confirmo_grave)
     entry = {"huella": finding_id, "rule_id": finding["rule_id"], "path": finding["evidence"][0]["path"],
              "tipo": tipo, "motivo": str(motivo).strip(), "approved_by": str(approved_by).strip(),
-             "approved_at": now or utc_now(), "run_id": baseline["run_id"], "confirmacion": confirmacion,
+             "approved_at": now or utc_now_us(), "run_id": baseline["run_id"], "confirmacion": confirmacion,
              **({"confirmo_grave": True} if confirmo_grave and tipo == "falso_positivo" else {}),
              **evidencia_aprobada(finding)}
     run_dir = Path(baseline_path).parent
@@ -184,7 +184,7 @@ def extender(run_path: Path, finding_id: str, huella: str, approved_by: str, mot
     _exigir_confirmacion_grave(finding, original["tipo"], profile, confirmo_grave)
     entry = {"huella": finding_id, "rule_id": finding["rule_id"], "path": finding["evidence"][0]["path"],
              "tipo": original["tipo"], "motivo": str(motivo or original["motivo"]).strip(),
-             "approved_by": str(approved_by).strip(), "approved_at": now or utc_now(), "run_id": run["run_id"],
+             "approved_by": str(approved_by).strip(), "approved_at": now or utc_now_us(), "run_id": run["run_id"],
              "extiende": huella, "confirmacion": confirmacion,
              **({"confirmo_grave": True} if confirmo_grave and original["tipo"] == "falso_positivo" else {}),
              **evidencia_aprobada(finding)}

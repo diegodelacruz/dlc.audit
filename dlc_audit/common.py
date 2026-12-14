@@ -502,5 +502,10 @@ def verdict(findings: list[dict], profile: dict) -> str:
     return "APROBADO CON OBSERVACIONES"
 
 
+def utc_now_us() -> str:
+    """Instante UTC con microsegundos (decisión 20261214-resolucion-temporal-microsegundos): aprobaciones e inicios de ronda."""
+    return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
 def utc_now() -> str:
     return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")

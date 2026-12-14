@@ -12,7 +12,7 @@ STATUSES = ("fixed", "not_applicable", "not_fixed", "partial")
 NEEDS_NOTE = ("not_applicable", "not_fixed", "partial")
 CONTROL_STATES = ("implemented", "stub", "absent")
 UTC_INSTANT = "%Y-%m-%dT%H:%M:%SZ"
-UTC_INSTANT_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+UTC_INSTANT_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{6})?Z$")
 HEX = re.compile(r"^[0-9a-f]{7,40}$")
 SAFE_BRANCH = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$")
 REQUIRED = ("run_id", "base_revision", "head_revision", "branch", "findings")
@@ -71,7 +71,8 @@ def _parse_instant(value: object) -> dt.datetime | None:
     if not UTC_INSTANT_RE.match(text):
         return None
     try:
-        return dt.datetime.strptime(text, UTC_INSTANT).replace(tzinfo=dt.timezone.utc)
+        formato = "%Y-%m-%dT%H:%M:%S.%fZ" if "." in text else UTC_INSTANT
+        return dt.datetime.strptime(text, formato).replace(tzinfo=dt.timezone.utc)
     except ValueError:
         return None
 

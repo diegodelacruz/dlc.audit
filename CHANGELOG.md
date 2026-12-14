@@ -7,7 +7,7 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 ### Añadido (E2E del ciclo local, punto 6)
 
 - `tests/test_e2e_local.py`: ronda 1 local; el integrador corrige en la rama A con commit y declara `fixed` con sus archivos; propone un falso positivo; cierre con `closure`; exclusión mutua en vivo (la rama se mueve después de declarar el cierre, en un repositorio de prueba); `decide`; ronda 2 leída solo desde la carpeta persistente; `validate --final`; `closure --new-run`; `cleanup` (APROBADO, ciclo cerrado); `purge --ciclo` y `purge` sin rastro.
-- Limitación real: las decisiones tienen resolución de segundos. Una decisión aprobada en el mismo segundo en que empieza la ronda no se aplica (P8, falla segura). La E2E espera un segundo entre ambas.
+- Resolución temporal con microsegundos (UTC) en `started_at` y `approved_at`: una decisión aprobada justo antes de iniciar la ronda se aplica (`docs/decisiones/20261214-resolucion-temporal-microsegundos.md`).
 
 ### Cambiado (aislamiento independiente del orden de carga)
 

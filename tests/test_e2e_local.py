@@ -11,7 +11,6 @@ import json
 import os
 import subprocess
 import tempfile
-import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -188,9 +187,7 @@ class CicloLocalE2ETests(unittest.TestCase):
                            "--motivo", "La consulta no usa SELECT *.", "--aprobado-por", "Diego",
                            "--confirmacion", FRASE)
         self.assertEqual(rc, 0, out)
-        # Las decisiones valen solo en rondas que empiezan DESPUÉS de su aprobación (P8), con resolución de segundos:
-        # se espera un segundo para que la ronda 2 empiece en un instante posterior a la aprobación.
-        time.sleep(1.1)
+        # Las decisiones valen solo en rondas que empiezan DESPUÉS de su aprobación (P8), con resolución de microsegundos.
 
         # --- Ronda 2: "conversación nueva": solo la carpeta persistente ---------------------------------
         rc, out = self.cli("scan", str(self.repo), "--ref", "A", "--base", "main", "--baseline", str(self.ronda(1)))

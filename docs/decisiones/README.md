@@ -86,6 +86,7 @@ Una decisión de diseño por archivo, con nombre `AAAAMMDD-slug.md`, un `Estado:
 | [20261214-h21-separacion-ciclo-y-escaneo.md](20261214-h21-separacion-ciclo-y-escaneo.md) | H-21: la orquestación del ciclo y de scan sale de `__main__.py` y `scan.py` | aceptada | 2026-12-14 |
 | [20261214-limpieza-sin-ocultar-error-principal.md](20261214-limpieza-sin-ocultar-error-principal.md) | Limpieza en `finally` sin ocultar el error principal (riesgo 4) | aceptada | 2026-12-14 |
 | [20261214-aislamiento-de-pruebas.md](20261214-aislamiento-de-pruebas.md) | Aislamiento de las pruebas independiente del orden de carga | aceptada | 2026-12-14 |
+| [20261214-resolucion-temporal-microsegundos.md](20261214-resolucion-temporal-microsegundos.md) | Resolución temporal con microsegundos (UTC) para aprobaciones e inicios de ronda | aceptada | 2026-12-14 |
 
 ## No portada
 
