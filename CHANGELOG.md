@@ -4,6 +4,10 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Unreleased]
 
+### Pruebas (riesgo 4 en publish)
+
+- `tests/test_riesgo4_publish.py`: un fallo de push con limpieza bloqueada conserva el error de git y deja el fallo de limpieza como nota. Sobre el código del commit 150ab67 esta prueba falla (la ocultación se reproduce).
+
 ### Cambiado (D-01: modo por entrada y texto de cambios sin commit)
 
 - `clasificar_origen`: URL remota o ruta local. El modo remoto rechaza las rutas con un mensaje de modo local. `file://` se decodifica; un host remoto en `file://` se rechaza (`tests/test_d01_modo.py`).
