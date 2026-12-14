@@ -1,6 +1,6 @@
 # 2026-12-04 Solo se audita lo commiteado y subido al remoto
 
-Estado: aceptada
+Estado: aceptada para el modo remoto; reemplazada parcialmente para el modo local por `20261214-modo-local-d11-reemplazo-parcial-solo-lo-subido.md` (2026-12-14, anotado sin borrar).
 
 ## Contexto
 
