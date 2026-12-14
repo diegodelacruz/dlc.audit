@@ -18,7 +18,7 @@ from .common import (
     sanitize_url,
     utc_now,
 )
-from .objetos import contenidos, manifiesto, recorrer
+from .objetos import cambios_sin_commit, contenidos, manifiesto, recorrer
 from .scan import Ctx, DETECTORS, domains_of, package_domains, walk
 
 
@@ -116,7 +116,12 @@ def run_scan(target: Path, profile_name: str = "default", root: Path = ROOT,
         limitations.append(
             f"Excepción aceptada {exc['id']} ({exc['rule_id']}, aprobada por {exc['approved_by']}): "
             f"{len(exc['paths'])} hallazgo(s) no se informan. Motivo: {exc['reason']}")
-    if info["dirty"]:
+    if info["dirty"] and info["revision"] != "no-git":
+        cambios = cambios_sin_commit(target)
+        lista = ", ".join(ruta + (" (sin seguimiento)" if sin else "") for ruta, sin in sorted(cambios))
+        limitations.append(f"Se auditó el commit {info['revision']}. Los cambios sin commit NO se auditaron "
+                           f"({len(cambios)}): {lista}.")
+    elif info["dirty"]:
         limitations.append("El repositorio objetivo tiene cambios sin commitear; la auditoría no es reproducible por revisión.")
     if info["revision"] == "no-git":
         limitations.append("El objetivo no es un repositorio git (o git no está disponible); no hay revisión registrada.")

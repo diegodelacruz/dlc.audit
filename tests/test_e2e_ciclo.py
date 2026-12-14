@@ -25,6 +25,20 @@ from dlc_audit.__main__ import main
 from dlc_audit.common import load_json, save_json
 from apoyo_ciclo import commit, git, remoto_con_rama, run_sintetico
 
+
+import modo_remoto  # noqa: E402  (parche de prueba, decisión d01 opción A)
+
+_parche_remoto = None
+
+
+def setUpModule():
+    global _parche_remoto
+    _parche_remoto = modo_remoto.activar()
+
+
+def tearDownModule():
+    _parche_remoto.stop()
+
 ARCHIVOS_A = {
     "config.py": 'URL_PROD = "https://prod.ejemplo.invalid/api"\nURL_PROD_API = "https://prod.ejemplo.invalid/v2"\n',
     "etl.py": "def cargar(filas, destino):\n    for fila in filas:\n        destino.append(fila)\n",

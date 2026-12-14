@@ -15,6 +15,20 @@ from test_audit import build_target
 from test_protocol import finish, git
 
 
+import modo_remoto  # noqa: E402  (parche de prueba, decisión d01 opción A)
+
+_parche_remoto = None
+
+
+def setUpModule():
+    global _parche_remoto
+    _parche_remoto = modo_remoto.activar()
+
+
+def tearDownModule():
+    _parche_remoto.stop()
+
+
 def heads(remote: Path) -> set[str]:
     out = subprocess.run(["git", "-C", str(remote), "for-each-ref", "--format=%(refname:short)", "refs/heads/"],
                          capture_output=True, text=True, check=True).stdout.split()

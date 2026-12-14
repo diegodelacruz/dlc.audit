@@ -11,6 +11,20 @@ from dlc_audit.gitops import fetch, simulate_integration
 from dlc_audit.validate import _assign_origin
 from apoyo_ciclo import commit, git, remoto_con_rama
 
+
+import modo_remoto  # noqa: E402  (parche de prueba, decisión d01 opción A)
+
+_parche_remoto = None
+
+
+def setUpModule():
+    global _parche_remoto
+    _parche_remoto = modo_remoto.activar()
+
+
+def tearDownModule():
+    _parche_remoto.stop()
+
 RUTA = "configuración-ñandú.py"
 
 

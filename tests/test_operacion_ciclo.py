@@ -21,6 +21,20 @@ from dlc_audit.render import render_integrator_prompt, render_report
 from apoyo_ciclo import commit, git, hallazgo, remoto_con_rama, run_sintetico
 
 
+import modo_remoto  # noqa: E402  (parche de prueba, decisión d01 opción A)
+
+_parche_remoto = None
+
+
+def setUpModule():
+    global _parche_remoto
+    _parche_remoto = modo_remoto.activar()
+
+
+def tearDownModule():
+    _parche_remoto.stop()
+
+
 class SospechasGravesTests(unittest.TestCase):
     """critical y high unverified no bloquean, pero el informe los destaca al inicio: decide el usuario."""
 

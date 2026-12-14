@@ -20,6 +20,20 @@ from dlc_audit.gitops import fetch
 from apoyo_ciclo import commit, git, hallazgo, remoto_con_rama, run_sintetico
 
 
+import modo_remoto  # noqa: E402  (parche de prueba, decisión d01 opción A)
+
+_parche_remoto = None
+
+
+def setUpModule():
+    global _parche_remoto
+    _parche_remoto = modo_remoto.activar()
+
+
+def tearDownModule():
+    _parche_remoto.stop()
+
+
 def cli(*args: str) -> tuple[int, str]:
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf), mock.patch("dlc_audit.ciclo.auditor_errors", return_value=[], create=True):

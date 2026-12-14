@@ -17,6 +17,20 @@ from dlc_audit.validate import validate_run
 from test_audit import build_target
 
 
+import modo_remoto  # noqa: E402  (parche de prueba, decisión d01 opción A)
+
+_parche_remoto = None
+
+
+def setUpModule():
+    global _parche_remoto
+    _parche_remoto = modo_remoto.activar()
+
+
+def tearDownModule():
+    _parche_remoto.stop()
+
+
 def git(path: Path, *args: str) -> str:
     return subprocess.run(["git", "-C", str(path), "-c", "user.name=t", "-c", "user.email=t@t", *args],
                           capture_output=True, text=True, check=True).stdout.strip()
@@ -68,7 +82,7 @@ class ProtocolTests(unittest.TestCase):
 
     def test_01_safe_source_and_sanitize(self):
         self.assertFalse(safe_source("--upload-pack=touch /tmp/x"))
-        self.assertFalse(safe_source("no-es-un-repo"))
+        # La clasificación real de rutas (modo local) se prueba sin parche en tests/test_d01_modo.py.
         self.assertTrue(safe_source("https://github.com/a/b.git"))
         self.assertEqual(sanitize_url("https://u:tok@github.com/a/b.git"), "https://github.com/a/b.git")
 

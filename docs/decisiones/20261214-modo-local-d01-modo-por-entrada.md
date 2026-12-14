@@ -19,3 +19,9 @@ Una sola regla, verificable y sin ambigüedad entre sistemas operativos. Una let
 ## Consecuencias
 - Un `fetch <ruta>` que hoy clona pasa a ser modo local (sin clonar).
 - Pruebas: tabla de entradas de ejemplo en `tests/` (Bloque 2).
+
+## Aplicación (commit 5, 2026-12-14)
+- `gitops.clasificar_origen` es la única clasificación: URL `https`, `http`, `ssh` y `git@` son remotas; cualquier otra entrada es local, incluidas `C:\...`, `C:/...`, `\\servidor\...`, rutas relativas y `file://` (decodificado con `url2pathname`). `file://host/...` con host distinto de vacío o `localhost` se rechaza.
+- En modo remoto, `fetch` y `simulate` rechazan las rutas con el mensaje de modo local (aún no disponible en esta versión). Sin parámetro, variable de entorno ni flag que lo cambie en producción.
+- **Opción A (confirmada por el responsable):** las pruebas del modo remoto que usan un repositorio bare local como origen activan un parche de la clasificación (`tests/modo_remoto.py`, `setUpModule`). El parche existe solo en las pruebas.
+- Pruebas sin parche: `tests/test_d01_modo.py` comprueba que toda ruta, incluidas `C:\...`, `\\servidor\...`, `./x` y `file://`, se clasifica como local, y que `fetch`, `simulate` y la CLI del modo remoto rechazan rutas.

@@ -11,6 +11,20 @@ from dlc_audit.gitops import GitError, cleanup, cleanup_abandoned
 from test_closing import ClosingTests
 
 
+import modo_remoto  # noqa: E402  (parche de prueba, decisión d01 opción A)
+
+_parche_remoto = None
+
+
+def setUpModule():
+    global _parche_remoto
+    _parche_remoto = modo_remoto.activar()
+
+
+def tearDownModule():
+    _parche_remoto.stop()
+
+
 class BorradoParcialTests(unittest.TestCase):
     # Se reutiliza el escenario de ClosingTests sin heredar sus pruebas.
     setUp = ClosingTests.setUp

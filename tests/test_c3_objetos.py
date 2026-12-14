@@ -102,5 +102,23 @@ class SinFnmatchSinMayusculasTests(unittest.TestCase):
         self.assertEqual(malas, [], "usar fnmatch.fnmatchcase para rutas POSIX")
 
 
+class TextoDeLimitacionTests(unittest.TestCase):
+    """Texto de la limitación de cambios sin commit (decisión d02 y punto 2 del responsable)."""
+
+    def test_cambios_sin_commit_se_listan_como_no_auditados(self):
+        r = repo(Path(tempfile.mkdtemp()) / "r", {"app.py": b"def run(x):\n    return eval(x)\n", "otro.md": b"# Otro\n"})
+        (r / "app.py").write_bytes(b"def run(x):\n    return x\n")
+        (r / "nuevo.py").write_bytes(b"x = 1\n")
+        run = run_scan(r, "default", ref="main")
+        rev = git(r, "rev-parse", "HEAD")
+        texto = [x for x in run["limitations"] if "NO se auditaron" in x]
+        self.assertEqual(len(texto), 1, run["limitations"])
+        self.assertIn(rev, texto[0])
+        self.assertIn("app.py", texto[0])
+        self.assertIn("nuevo.py", texto[0])
+        self.assertNotIn("otro.md", texto[0])
+        self.assertIn("sin seguimiento", texto[0])
+
+
 if __name__ == "__main__":
     unittest.main()

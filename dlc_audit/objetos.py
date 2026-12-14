@@ -83,6 +83,22 @@ def texto_de(raw: bytes) -> str:
     return raw.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
 
 
+def cambios_sin_commit(repo: Path) -> list[tuple[str, bool]]:
+    """Archivos con cambios sin commit: (ruta, sin_seguimiento). Incluye modificados, borrados, en staging y nuevos."""
+    registros = _git(repo, ["status", "--porcelain", "-z", "--untracked-files=all"]).split(b"\0")
+    cambios, i = [], 0
+    while i < len(registros):
+        registro = registros[i]
+        i += 1
+        if not registro:
+            continue
+        estado, ruta = registro[:2], registro[3:]
+        if estado[:1] in (b"R", b"C"):
+            i += 1  # en renombrados, la ruta original va en el registro siguiente
+        cambios.append((ruta.decode("utf-8", errors="replace"), estado == b"??"))
+    return cambios
+
+
 def excluida_carpeta(rel: str, globs: list[str]) -> bool:
     return any(fnmatch.fnmatchcase(rel + "/x", g) or fnmatch.fnmatchcase(rel, g.rstrip("/*")) for g in globs)
 

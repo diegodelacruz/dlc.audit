@@ -10,6 +10,20 @@ from dlc_audit import common
 from dlc_audit.common import load_json
 import test_e2e_ciclo as e2e
 
+
+import modo_remoto  # noqa: E402  (parche de prueba, decisión d01 opción A)
+
+_parche_remoto = None
+
+
+def setUpModule():
+    global _parche_remoto
+    _parche_remoto = modo_remoto.activar()
+
+
+def tearDownModule():
+    _parche_remoto.stop()
+
 agente = e2e.agente
 FP, LIM = e2e.FP, e2e.LIM
 RUTA_NO_ASCII = "configuración-ñandú.py"

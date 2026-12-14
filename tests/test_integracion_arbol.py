@@ -11,6 +11,20 @@ from dlc_audit.common import save_json
 from dlc_audit.gitops import GitError, publish, simulate_integration
 from dlc_audit.escaneo import run_scan
 
+
+import modo_remoto  # noqa: E402  (parche de prueba, decisión d01 opción A)
+
+_parche_remoto = None
+
+
+def setUpModule():
+    global _parche_remoto
+    _parche_remoto = modo_remoto.activar()
+
+
+def tearDownModule():
+    _parche_remoto.stop()
+
 ID = ["-c", "user.name=t", "-c", "user.email=t@t"]
 
 

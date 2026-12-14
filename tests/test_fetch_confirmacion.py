@@ -15,6 +15,20 @@ from unittest import mock
 from apoyo_ciclo import remoto_con_rama
 from dlc_audit.__main__ import main
 
+
+import modo_remoto  # noqa: E402  (parche de prueba, decisión d01 opción A)
+
+_parche_remoto = None
+
+
+def setUpModule():
+    global _parche_remoto
+    _parche_remoto = modo_remoto.activar()
+
+
+def tearDownModule():
+    _parche_remoto.stop()
+
 FRASE = "Acepto ver el ciclo abierto de otra rama"
 
 

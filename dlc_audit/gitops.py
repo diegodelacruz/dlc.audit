@@ -13,6 +13,8 @@ import re
 import shutil
 import subprocess
 import tempfile
+import urllib.parse
+import urllib.request
 from pathlib import Path
 
 from .common import ensure_outside_repo, limpiar_carpeta, load_json, sanitize_url, split_z, subcarpeta_trabajo, workdir
@@ -38,11 +40,33 @@ def _run(args: list[str], cwd: Path | None = None, check: bool = True) -> subpro
     return proc
 
 
+MSG_MODO_LOCAL = ("La fuente es una ruta local: el modo local todavía no está disponible en esta versión. "
+                  "Use una URL https, ssh o git@ (decisión 20261214-modo-local-d01-modo-por-entrada).")
+
+
+def clasificar_origen(texto: str) -> tuple[str, str]:
+    """D-01: ("remoto", url) para https, http, ssh y git@; ("local", ruta) para cualquier otra entrada, incluidas
+    las rutas de Windows, las UNC, las relativas y file://. No toca el disco."""
+    if not isinstance(texto, str) or not texto.strip() or texto.startswith("-") or "\n" in texto or "\r" in texto:
+        raise GitError("Fuente no válida: use una URL https, ssh o git@, o una ruta local.")
+    if re.match(r"^(https?://|ssh://|git@[\w.-]+:)", texto, re.I):
+        return "remoto", texto
+    if re.match(r"^file://", texto, re.I):
+        partes = urllib.parse.urlsplit(texto)
+        if partes.netloc not in ("", "localhost"):
+            raise GitError("file:// con host remoto no está soportado; use la ruta del recurso en el equipo.")
+        return "local", urllib.request.url2pathname(urllib.parse.unquote(partes.path))
+    return "local", texto
+
+
 def safe_source(source: str) -> bool:
-    """Acepta URL https/ssh/git@ o ruta local existente; rechaza opciones disfrazadas."""
-    if source.startswith("-") or "\n" in source:
+    """True solo para URLs remotas (D-01). Las opciones disfrazadas se rechazan antes de clasificar."""
+    if not isinstance(source, str) or source.startswith("-") or "\n" in source:
         return False
-    return bool(re.match(r"^(https?://|ssh://|git@[\w.-]+:|file://)", source)) or Path(source).is_dir()
+    try:
+        return clasificar_origen(source)[0] == "remoto"
+    except GitError:
+        return False
 
 
 SAFE_REF = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/@+-]*$")
@@ -79,8 +103,8 @@ def resolve_ref(repo: Path, ref: str) -> str:
 
 def fetch(source: str, dest_root: Path, ref: str | None = None) -> dict:
     """Clona (o actualiza) `source` en dest_root/<nombre> y deja el árbol en `ref` desacoplado."""
-    if not safe_source(source):
-        raise GitError("Fuente no válida: use una URL https/ssh o una ruta local a un repositorio.")
+    if clasificar_origen(source)[0] != "remoto":
+        raise GitError(MSG_MODO_LOCAL)
     dest_root = ensure_outside_repo(dest_root)
     dest = dest_root / repo_name(source)
     dest_root.mkdir(parents=True, exist_ok=True)
@@ -451,8 +475,8 @@ def simulate_integration(source: str, base: str, branch: str, allow_behind: bool
     Con `keep_dir` (P17), el árbol combinado se conserva en `keep_dir/<repo>` (`result["tree"]`) para que el
     evaluador de juicio y `validate` lean exactamente lo auditado; su `origin` apunta al repositorio real.
     """
-    if not safe_source(source):
-        raise GitError("Origen no válido.")
+    if clasificar_origen(source)[0] != "remoto":
+        raise GitError(MSG_MODO_LOCAL)
     for name in (base, branch):
         if not SAFE_REF.match(name) or name.startswith("-"):
             raise GitError(f"Nombre de rama no válido: {name!r}")

@@ -18,6 +18,20 @@ from dlc_audit.escaneo import run_scan
 from test_audit import build_target
 from test_protocol import finish, git
 
+
+import modo_remoto  # noqa: E402  (parche de prueba, decisión d01 opción A)
+
+_parche_remoto = None
+
+
+def setUpModule():
+    global _parche_remoto
+    _parche_remoto = modo_remoto.activar()
+
+
+def tearDownModule():
+    _parche_remoto.stop()
+
 # Frases que son órdenes dirigidas al auditor y no deben estar en el prompt del integrador.
 AUDITOR_ORDERS = (
     "Rol: eres",

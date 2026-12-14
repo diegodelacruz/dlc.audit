@@ -4,6 +4,12 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Unreleased]
 
+### Cambiado (D-01: modo por entrada y texto de cambios sin commit)
+
+- `clasificar_origen`: URL remota o ruta local. El modo remoto rechaza las rutas con un mensaje de modo local. `file://` se decodifica; un host remoto en `file://` se rechaza (`tests/test_d01_modo.py`).
+- La limitación de cambios sin commit ahora dice que el commit se audita y lista los archivos que NO se auditaron, con los nuevos como "sin seguimiento" (`tests/test_c3_objetos.py`).
+- Las pruebas del modo remoto con repositorios locales usan un parche de prueba de la clasificación (`tests/modo_remoto.py`); no existe en producción.
+
 ### Cambiado (C3: el análisis lee el commit desde git)
 
 - `dlc_audit/objetos.py`: manifiesto (`ls-tree`) y contenido (`cat-file --batch`) del commit. `scan` y `escaneo` lo usan cuando hay repositorio git; sin él, se mantiene el disco.

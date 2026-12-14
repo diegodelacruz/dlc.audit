@@ -10,6 +10,20 @@ from pathlib import Path
 from apoyo_ciclo import commit, git, remoto_con_rama
 from dlc_audit.gitops import GitError, classify_cycles, cleanup_abandoned, fetch, open_cycles
 
+
+import modo_remoto  # noqa: E402  (parche de prueba, decisión d01 opción A)
+
+_parche_remoto = None
+
+
+def setUpModule():
+    global _parche_remoto
+    _parche_remoto = modo_remoto.activar()
+
+
+def tearDownModule():
+    _parche_remoto.stop()
+
 RID = "20261210T100000Z-origin"
 RAMA = f"audit/{RID}"
 

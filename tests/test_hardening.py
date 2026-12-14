@@ -16,6 +16,20 @@ from test_audit import build_target
 from test_protocol import finish, git
 
 
+import modo_remoto  # noqa: E402  (parche de prueba, decisión d01 opción A)
+
+_parche_remoto = None
+
+
+def setUpModule():
+    global _parche_remoto
+    _parche_remoto = modo_remoto.activar()
+
+
+def tearDownModule():
+    _parche_remoto.stop()
+
+
 def make_remote(base: Path, name: str = "origin.git") -> tuple[Path, Path]:
     src = build_target(base / f"src-{name}")
     git(src, "branch", "-M", "main")

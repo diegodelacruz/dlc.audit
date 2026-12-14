@@ -16,6 +16,20 @@ from dlc_audit.escaneo import run_scan
 from dlc_audit.validate import validate_run
 from test_protocol import finish
 
+
+import modo_remoto  # noqa: E402  (parche de prueba, decisión d01 opción A)
+
+_parche_remoto = None
+
+
+def setUpModule():
+    global _parche_remoto
+    _parche_remoto = modo_remoto.activar()
+
+
+def tearDownModule():
+    _parche_remoto.stop()
+
 GOOD_SKILL = "---\nname: buena-skill\ndescription: Hace algo y se usa cuando el usuario lo pide.\n---\ncuerpo\n"
 
 

@@ -20,6 +20,20 @@ from dlc_audit.escaneo import run_scan
 from test_audit import build_target
 from test_protocol import finish
 
+
+import modo_remoto  # noqa: E402  (parche de prueba, decisión d01 opción A)
+
+_parche_remoto = None
+
+
+def setUpModule():
+    global _parche_remoto
+    _parche_remoto = modo_remoto.activar()
+
+
+def tearDownModule():
+    _parche_remoto.stop()
+
 FORBIDDEN_DIRS = ("audits/", "auditorias/", ".audit/", "work/", "runs/", "clones/")
 REPORT_NAMES = re.compile(
     r"(^|/)(hallazgos[^/]*\.json|informe[^/]*\.md|prompt-integrador[^/]*\.md|prompt-merge[^/]*\.md|"
