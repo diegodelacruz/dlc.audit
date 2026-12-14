@@ -91,7 +91,9 @@ def cmd_scan(args: argparse.Namespace) -> int:
     rama = args.ref or current_ref(target)
     base = args.base or rama_base_por_defecto(target)
     if base is None:
-        print("ERROR: no se puede determinar la rama base (el clon no tiene HEAD de origin). Indique --base <rama>.")
+        print("ERROR: no se puede determinar la rama base (el clon no tiene HEAD de origin).")
+        print(f"Ejecute: python -m dlc_audit scan {args.target} --ref {rama} --base <rama-base>  "
+              "(sustituya <rama-base> por la rama contra la que se integra; no se asume main ni master).")
         print("No se generaron hallazgos.")
         return 1
     behind, frase = 0, None

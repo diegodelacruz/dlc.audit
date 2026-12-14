@@ -6,6 +6,7 @@ import contextlib
 import io
 import json
 import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -64,6 +65,20 @@ class ScanAtrasadaTests(unittest.TestCase):
         run = json.loads(archivo.read_text(encoding="utf-8"))
         self.assertEqual(run["scan_base"]["behind"], 0)
         self.assertEqual(run["scan_base"]["branch"], run["scan_base"]["base"])
+
+    def test_sin_head_de_origin_pide_el_comando_exacto_con_base(self):
+        # Sin HEAD de origin no se sabe cuál es la base: no se asume main ni master.
+        sin_head = self.base / "sin-head"
+        subprocess.run(["git", "clone", "-q", str(self.bare), str(sin_head)], check=True)
+        subprocess.run(["git", "-C", str(sin_head), "remote", "set-head", "origin", "-d"], check=True, capture_output=True)
+        code, out = cli("scan", str(sin_head), "--ref", "A")
+        self.assertEqual(code, 1)
+        self.assertIn(f"Ejecute: python -m dlc_audit scan {sin_head} --ref A --base <rama-base>", out)
+        self.assertNotIn("--base main", out)
+        # Con la base indicada, la comparación funciona y detecta el atraso.
+        code, out = cli("scan", str(sin_head), "--ref", "A", "--base", "main")
+        self.assertEqual(code, 1)
+        self.assertIn("atrasada", out)
 
     def test_allow_behind_sin_frase_no_audita(self):
         code, out = cli("scan", self.clone, "--ref", "A", "--allow-behind")
