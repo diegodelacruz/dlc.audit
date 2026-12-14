@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import aislamiento  # noqa: F401  (restaura el directorio de trabajo de la suite)
+import aislamiento
 import dlc_audit.ciclo as ciclo
 from dlc_audit.__main__ import main
 from dlc_audit.memoria import Bloqueo
@@ -50,6 +50,7 @@ class BloqueoCierresTests(unittest.TestCase):
                         mock.patch.object(ciclo, "auditor_errors", return_value=[])]
         for p in self.patches:
             p.start()
+        self.addCleanup(aislamiento.restaurar_workdir)
         self.cli("fetch", str(self.repo), "--ref", "A")
         rc, out = self.cli("scan", str(self.repo), "--ref", "A", "--base", "main")
         self.assertEqual(rc, 0, out)
