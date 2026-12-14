@@ -8,13 +8,13 @@ import shutil
 import sys
 from pathlib import Path
 
-from . import memoria
+from . import guardia, memoria
 from .bloqueo import asignar_bloqueo, cambios_auditor, contexto_ciclo, decisiones_no_aplicadas
 from .closure import check_closure, cross_check
 from .demo import build_demo
 from .common import (ROOT, PolicyError, ensure_outside_repo, purge_root_is_safe, load_json, load_profile, max_rondas_of,
-                     remote_errors, round_warning, save_json, utc_now, workdir)
-from .gitops import GitError, _run, cleanup, default_branch, fetch, publish, simulate_integration
+                     current_ref, remote_errors, round_warning, save_json, utc_now, workdir)
+from .gitops import GitError, _run, cleanup, commits_atras, default_branch, fetch, publish, rama_base_por_defecto, simulate_integration
 from .render import render_integrator_prompt, render_merge_prompt, render_prompts, render_report, render_revision_prompt
 from .scan import run_scan
 from .skills import check_portability, check_sync, package_zip, sync as sync_skills
@@ -53,6 +53,26 @@ def _avisos_ciclo(run: dict) -> None:
         run["limitations"].append(f"Cambio del auditor en el ciclo: {aviso}")
 
 
+def cmd_guardia(args: argparse.Namespace) -> int:
+    """H-11 (P5): instantánea antes de la evaluación de juicio y comparación después."""
+    run_dir = Path(args.run).parent
+    try:
+        if args.action == "antes":
+            print(f"Guardia antes registrada: {guardia.antes(run_dir, Path(args.repo))}")
+            return 0
+        cambios = guardia.despues(run_dir, Path(args.repo))
+    except (RuntimeError, ValueError) as exc:
+        print(f"ERROR: {exc}")
+        return 1
+    if cambios:
+        for c in cambios:
+            print(f"CAMBIO: {c}")
+        print("ERROR: la evaluación de juicio cambió el objetivo o dlc.audit. No se acepta la ronda.")
+        return 1
+    print("Guardia correcta: sin cambios en el objetivo ni en dlc.audit.")
+    return 0
+
+
 def cmd_scan(args: argparse.Namespace) -> int:
     own = auditor_errors()
     if own:
@@ -67,7 +87,34 @@ def cmd_scan(args: argparse.Namespace) -> int:
         print("No se generaron hallazgos.")
         return 1
     baseline = load_json(Path(args.baseline)) if args.baseline else None
-    run = run_scan(Path(args.target), args.profile, ref=args.ref, baseline=baseline)
+    target = Path(args.target)
+    rama = args.ref or current_ref(target)
+    base = args.base or rama_base_por_defecto(target)
+    if base is None:
+        print("ERROR: no se puede determinar la rama base (el clon no tiene HEAD de origin).")
+        print(f"Ejecute: python -m dlc_audit scan {args.target} --ref {rama} --base <rama-base>  "
+              "(sustituya <rama-base> por la rama contra la que se integra; no se asume main ni master).")
+        print("No se generaron hallazgos.")
+        return 1
+    behind, frase = 0, None
+    if rama != base:
+        # H-05 (Q7): una rama atrasada respecto a su base no se audita sin permiso explícito.
+        behind = commits_atras(target, rama, base)
+        if behind:
+            if not args.allow_behind:
+                print(f"ERROR: la rama '{rama}' está atrasada {behind} commit(s) respecto a '{base}'. Integre '{base}' o "
+                      "use --allow-behind con la confirmación del usuario (--confirmacion).")
+                print("No se generaron hallazgos.")
+                return 1
+            try:
+                frase = _frase_obligatoria(args.confirmacion, "--allow-behind")
+            except ValueError as exc:
+                print(f"ERROR: {exc}")
+                return 1
+    run = run_scan(target, args.profile, ref=args.ref, baseline=baseline)
+    run["scan_base"] = {"base": base, "behind": behind, "branch": rama}
+    run["confirmaciones"] = memoria.consumir_pendientes(target) + (
+        [memoria.confirmacion_entry("scan --allow-behind", frase)] if frase else [])
     _avisos_ciclo(run)
     out = Path(args.out) if args.out else workdir() / "runs" / run["target"]["name"] / run["run_id"] / "hallazgos.json"
     save_json(out, run)
@@ -88,6 +135,8 @@ def cmd_validate(args: argparse.Namespace) -> int:
         run["finished_at"] = utc_now()
     errors, warnings = validate_run(run, Path(args.target) if args.target else None,
                                     final=args.final, assign_ids=args.assign_ids)
+    # H-11 (P5): si hubo guardia, sus errores bloquean la ronda (la evaluación de juicio no debe haber cambiado nada).
+    errors = list(errors) + guardia.errores(path.parent)
     if args.assign_ids or args.final:
         _preparar(run, path)
         # Caso e, punto 3: coincide con una decisión solo por regla y ruta: se pregunta al usuario, no se silencia.
@@ -131,19 +180,38 @@ def cmd_render(args: argparse.Namespace) -> int:
     return 0
 
 
+def _frase_obligatoria(frase, flag=None) -> str:
+    """H-06 (Q5): exige la frase literal del usuario (decisión 20261214-confirmacion-literal-del-usuario)."""
+    from .common import exigir_confirmacion
+    try:
+        return exigir_confirmacion(frase)
+    except ValueError as exc:
+        raise ValueError((flag + ": " if flag else "") + str(exc)) from None
+
+
 def cmd_fetch(args: argparse.Namespace) -> int:
+    if args.allow_open_cycle:
+        try:
+            _frase_obligatoria(args.confirmacion, "--allow-open-cycle")
+        except ValueError as exc:
+            print(f"ERROR: {exc}")
+            return 1
     try:
         info = fetch(args.source, Path(args.dest) if args.dest else workdir() / "clones", args.ref)
     except GitError as exc:
         print(f"ERROR: {exc}")
         return 1
     print(f"Ruta: {info['path']}\nRama: {info['ref']}\nRevisión: {info['revision']}\nURL: {info['url']}")
+    if args.allow_open_cycle:
+        # Q5 (ajuste 2026-12-14): la frase no queda solo impresa; el siguiente run la incorpora con fecha UTC.
+        memoria.guardar_pendiente(Path(info["path"]), "fetch --allow-open-cycle", _frase_obligatoria(args.confirmacion))
     # P12: una sola rama en ciclo de auditoría a la vez (bloqueo duro; decisión 20261210-conversacion-nueva-y-una-rama-en-ciclo).
     from .gitops import classify_cycles, open_cycles
     grupos = classify_cycles(open_cycles(Path(info["path"])), info["ref"], args.run_id)
     for c in grupos["abandonadas"]:
-        print(f"AVISO: {c['branch']} es de un ciclo abandonado de esta misma rama ('{c['ref']}'): no pertenece al ciclo "
-              "en curso. Informe al usuario; con su confirmación explícita se puede limpiar con cleanup --abandoned.")
+        extra = " (hallazgos.json ilegible: no se puede confirmar su rama)" if c.get("ilegible") else ""
+        print(f"AVISO: {c['branch']} es de un ciclo abandonado{extra}: no pertenece al ciclo en curso. Informe al usuario; "
+              "con su confirmación explícita se puede limpiar con cleanup --abandoned.")
     if grupos["otras"]:
         for c in grupos["otras"]:
             nivel = "AVISO" if args.allow_open_cycle else "ERROR"
@@ -242,6 +310,12 @@ def _simulation_out(args: argparse.Namespace) -> Path:
 
 
 def cmd_simulate(args: argparse.Namespace) -> int:
+    if args.allow_behind:
+        try:
+            _frase_obligatoria(args.confirmacion, "--allow-behind")
+        except ValueError as exc:
+            print(f"ERROR: {exc}")
+            return 1
     if args.scan:
         own = auditor_errors()
         if own:
@@ -283,6 +357,10 @@ def cmd_simulate(args: argparse.Namespace) -> int:
     print(f"Salida: {out}")
     if run is not None:
         run = _integration_run(run, res, args.source, args.base, args.branch, baseline)
+        pendientes = memoria.consumir_pendientes(Path(args.source)) if Path(args.source).is_dir() else []
+        run["confirmaciones"] = pendientes + (
+            [memoria.confirmacion_entry("simulate --allow-behind", _frase_obligatoria(args.confirmacion))]
+            if args.allow_behind else [])
         _avisos_ciclo(run)
         run_out = workdir() / "runs" / run["target"]["name"] / run["run_id"] / "hallazgos.json"
         save_json(run_out, run)
@@ -307,10 +385,13 @@ def cmd_cleanup(args: argparse.Namespace) -> int:
         return 2
     final = load_json(Path(args.run))
     try:
-        rep = cleanup(Path(args.repo), final, delete=args.delete, allow_observations=args.allow_observations)
+        rep = cleanup(Path(args.repo), final, delete=args.delete, allow_observations=args.allow_observations,
+                      confirmacion=args.confirmacion)
     except GitError as exc:
         print(f"ERROR: {exc}")
         return 1
+    if args.delete and rep["deleted"]:
+        memoria.anotar_confirmacion(Path(args.run).parent, "cleanup --delete", _frase_obligatoria(args.confirmacion))
     print(f"Dictamen: {rep['verdict']}")
     for b in rep["deleted"]:
         print(f"ELIMINADA: {b}")
@@ -336,7 +417,8 @@ def _cleanup_abandoned(args: argparse.Namespace) -> int:
         return 2
     confirmed = [b.strip() for b in (args.ramas or "").split(",") if b.strip()]
     try:
-        rep = cleanup_abandoned(Path(args.repo), args.branch, args.run_id, delete=args.delete, confirmed=confirmed)
+        rep = cleanup_abandoned(Path(args.repo), args.branch, args.run_id, delete=args.delete, confirmed=confirmed,
+                                confirmacion=args.confirmacion)
     except GitError as exc:
         print(f"ERROR: {exc}")
         return 1
@@ -404,12 +486,12 @@ def cmd_decide(args: argparse.Namespace) -> int:
     try:
         if args.extiende:
             entry = memoria.extender(Path(args.baseline), args.finding, args.extiende, args.aprobado_por, args.motivo,
-                                     confirmo_grave=args.confirmo_grave)
+                                     confirmo_grave=args.confirmo_grave, confirmacion=args.confirmacion)
         elif not args.tipo or not args.motivo:
             raise ValueError("indique --tipo y --motivo (o --extiende con la huella de una decisión vigente).")
         else:
             entry = memoria.registrar(Path(args.baseline), args.finding, args.tipo, args.motivo, args.aprobado_por,
-                                      confirmo_grave=args.confirmo_grave)
+                                      confirmo_grave=args.confirmo_grave, confirmacion=args.confirmacion)
     except ValueError as exc:
         print(f"ERROR: {exc}")
         return 1
@@ -499,12 +581,21 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="dlc_audit", description="Auditor externo de repositorios: no modifica el código auditado.")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
+    p = sub.add_parser("guardia", help="Comprueba que la evaluación de juicio no cambió el objetivo ni dlc.audit.")
+    p.add_argument("action", choices=("antes", "despues"))
+    p.add_argument("run", help="hallazgos.json del run.")
+    p.add_argument("--repo", required=True, help="Clon del repositorio objetivo.")
+    p.set_defaults(func=cmd_guardia)
+
     p = sub.add_parser("scan", help="Inventario y reglas deterministas.")
     p.add_argument("target", help="Ruta del clon del repositorio objetivo (no se modifica).")
     p.add_argument("--out", help="Ruta de hallazgos.json (por defecto, el directorio de trabajo temporal; nunca dentro de dlc.audit).")
     p.add_argument("--profile", default="default")
     p.add_argument("--ref", help="Nombre de la rama auditada (por defecto, la rama actual del clon).")
     p.add_argument("--baseline", help="hallazgos.json de la ronda anterior (fija ronda y baseline).")
+    p.add_argument("--base", help="Rama base contra la que se mide el atraso (por defecto, HEAD de origin).")
+    p.add_argument("--allow-behind", action="store_true", help="Audita aunque la rama esté atrasada. Solo con confirmación del usuario.")
+    p.add_argument("--confirmacion", help="Frase literal con la que el usuario confirma --allow-behind.")
     p.set_defaults(func=cmd_scan)
 
     p = sub.add_parser("validate", help="Valida estructura, catálogo y evidencia.")
@@ -530,6 +621,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--run-id", help="Reauditoría: run_id del cierre. Sus ramas audit/* son el ciclo en curso.")
     p.add_argument("--allow-open-cycle", action="store_true",
                    help="Continúa aunque otra rama tenga un ciclo abierto. Solo con confirmación explícita del usuario.")
+    p.add_argument("--confirmacion", help="Frase literal con la que el usuario confirma esta acción (su texto, no uno inventado).")
     p.set_defaults(func=cmd_fetch)
 
     p = sub.add_parser("publish", help="Publica la rama audit/<run_id> en el repositorio auditado.")
@@ -549,6 +641,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--allow-behind", action="store_true",
                    help="Permite simular aunque la rama esté atrasada; solo si el usuario lo pide explícitamente.")
     p.add_argument("--out", help="Ruta del JSON de salida (por defecto, en el directorio de trabajo).")
+    p.add_argument("--confirmacion", help="Frase literal con la que el usuario confirma esta acción (su texto, no uno inventado).")
     p.set_defaults(func=cmd_simulate)
 
     p = sub.add_parser("closure", help="Verifica el cierre del integrador contra el repositorio.")
@@ -570,6 +663,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--branch", help="Con --abandoned: rama del objetivo.")
     p.add_argument("--run-id", help="Con --abandoned: run_id del ciclo en curso (su cadena no se toca).")
     p.add_argument("--ramas", help="Con --abandoned --delete: lista exacta (separada por comas) que el usuario confirmó.")
+    p.add_argument("--confirmacion", help="Frase literal con la que el usuario confirma esta acción (su texto, no uno inventado).")
     p.set_defaults(func=cmd_cleanup)
 
     p = sub.add_parser("merge-prompt", help="Genera el prompt para que el integrador integre la rama aprobada.")
@@ -603,6 +697,7 @@ def main(argv: list[str] | None = None) -> int:
                    help="Falso positivo sobre un hallazgo de approval.always_block. Solo con la confirmación literal "
                         "del usuario en la conversación para ese hallazgo concreto.")
     p.add_argument("--aprobado-por", required=True, help="Quién aprobó (el usuario).")
+    p.add_argument("--confirmacion", help="Frase literal con la que el usuario confirma esta acción (su texto, no uno inventado).")
     p.set_defaults(func=cmd_decide)
 
     p = sub.add_parser("skills", help="Valida, sincroniza o empaqueta las skills portables (skills/ es la fuente).")

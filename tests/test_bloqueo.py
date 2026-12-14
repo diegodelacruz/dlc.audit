@@ -30,7 +30,8 @@ class CampoBloqueoTests(unittest.TestCase):
         # Si el campo dice que no bloquea, verdict lo respeta aunque la severidad sea alta.
         run["findings"][0]["bloqueo"] = {"bloquea": False, "motivo": "heredado"}
         self.assertFalse(is_blocking(run["findings"][0], self.profile))
-        self.assertEqual(verdict(run["findings"], self.profile), "APROBADO CON OBSERVACIONES")
+        # Q3 (decisión 20261214-dictamen-heredados-aprobado): un heredado solo no pide observaciones.
+        self.assertEqual(verdict(run["findings"], self.profile), "APROBADO")
 
     def test_p18_inherited_and_unverified_motives(self):
         f1 = hallazgo("A", "legado.py")
@@ -87,7 +88,8 @@ class RondaDosTests(unittest.TestCase):
     def test_p1_round_two_without_regressions_is_approved_with_observations(self):
         self.run["findings"] = [f for f in self.run["findings"] if f["id"] in ("N-fuera", "N-high-inf")]
         asignar_bloqueo(self.run, self.profile)
-        self.assertEqual(verdict(self.run["findings"], self.profile), "APROBADO CON OBSERVACIONES")
+        # P2 (decisión 20261214-informativos-no-bloquean-dictamen): solo informativos -> APROBADO.
+        self.assertEqual(verdict(self.run["findings"], self.profile), "APROBADO")
 
     def test_p1_unknown_diff_is_conservative(self):
         self.run["ciclo"]["diff_files"] = None
@@ -191,7 +193,8 @@ class RenderBloqueoTests(unittest.TestCase):
             prompt = render_integrator_prompt(run, out).read_text(encoding="utf-8")
             report = render_report(run, out, index).read_text(encoding="utf-8")
             change = "".join(p.read_text(encoding="utf-8") for p in (out / "prompts").glob("0*.md"))
-        self.assertIn("no (nuevo en un archivo no tocado)", prompt)
+        # Q1 (H-03): un hallazgo fuera del diff es informativo; el prompt del integrador no lo pide.
+        self.assertNotIn("PYT-002-bbbbbbbbbb", prompt)
         self.assertIn("Bloquea: no (nuevo en un archivo no tocado)", report)
         self.assertIn("Bloquea: sí", report)
         for text in (report, change):

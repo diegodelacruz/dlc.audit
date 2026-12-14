@@ -240,7 +240,9 @@ SECRET_PATTERNS = [
         r"(?i)\b(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token)\b"
         r"\s*[:=]\s*['\"]([^'\"\s]{8,})['\"]")),
 ]
-PLACEHOLDER = re.compile(r"(?i)^(x+|\*+|changeme|change_me|your[_-].*|example.*|<.*>|\$\{.*\}|\{\{.*\}\}|none|null|dummy.*|test.*)$")
+# H-02/P6: solo valores exactos o marcadores que ocupan el valor completo. Prefijos abiertos (test, example,
+# dummy, your) no suprimen credenciales reales.
+PLACEHOLDER = re.compile(r"(?i)^(x+|\*+|changeme|change_me|none|null|<[^<>\s'\"]+>|\$\{[A-Za-z_][A-Za-z0-9_]*\}|\{\{\s*[A-Za-z_][A-Za-z0-9_.]*\s*\}\})$")
 
 
 def _redact_line(line: str, spans: list[tuple[int, int]]) -> str:

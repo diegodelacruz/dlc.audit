@@ -1,6 +1,6 @@
 {
   "name": "default",
-  "version": "1.8.0",
+  "version": "1.10.0",
   "description": "Perfil base: todos los catálogos de Fase 1 con severidades por defecto.",
   "catalogs": [
     "transversal",
@@ -55,7 +55,7 @@
       "medium"
     ],
     "unverified_blocks": false,
-    "description": "Hallazgos de estas severidades bloquean la aprobación; los no verificados nunca bloquean. always_block: hallazgos que siguen bloqueando aunque estén fuera del diff, en max_rondas o con su regla cambiada en el ciclo. no_limitation_rules: reglas (globs) que no admiten limitación aceptada. Decisión 20261210-bloqueo-calculado-y-dictamen.",
+    "description": "Hallazgos de estas severidades bloquean la aprobación; los no verificados nunca bloquean. always_block: hallazgos que siguen bloqueando aunque estén fuera del diff, en max_rondas o con su regla cambiada en el ciclo. Los hallazgos heredados de la base (origen base) no bloquean, ni siquiera critical: se evalúan antes (decisión 20261210-heredado-antes-que-severidad). no_limitation_rules: reglas (globs) que no admiten limitación aceptada. Decisión 20261210-bloqueo-calculado-y-dictamen.",
     "always_block": [
       {
         "severity": "critical",
@@ -90,5 +90,49 @@
   "merge": {
     "strategy": "no-ff",
     "description": "Estrategia del prompt de merge: no-ff, squash o ff-only."
+  },
+  "observaciones": {
+    "descripcion": "Política de observaciones (H-21, decisión 20261214-politica-de-observaciones-en-perfil). no_corregibles: motivos que no se piden al integrador. grupos: secciones del informe, en orden.",
+    "no_corregibles": [
+      "heredado",
+      "falso_positivo",
+      "limitacion_aceptada",
+      "fuera_del_diff",
+      "regla_cambiada"
+    ],
+    "grupos": [
+      {
+        "clave": "pendientes",
+        "titulo": "Observaciones pendientes (no bloquean, pero siguen abiertas)",
+        "motivos": [
+          "severidad",
+          "no_verificado",
+          "max_rondas"
+        ]
+      },
+      {
+        "clave": "decididas",
+        "titulo": "Resueltas por decisión del usuario (falso positivo aprobado, limitación aceptada)",
+        "motivos": [
+          "falso_positivo",
+          "limitacion_aceptada"
+        ]
+      },
+      {
+        "clave": "heredadas",
+        "titulo": "Heredadas de la base",
+        "motivos": [
+          "heredado"
+        ]
+      },
+      {
+        "clave": "informativas",
+        "titulo": "Informativas (fuera del diff, regla cambiada en el ciclo)",
+        "motivos": [
+          "fuera_del_diff",
+          "regla_cambiada"
+        ]
+      }
+    ]
   }
 }

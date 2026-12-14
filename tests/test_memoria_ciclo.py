@@ -42,7 +42,7 @@ class DecisionesTests(unittest.TestCase):
 
     def test_p4_approved_false_positive_does_not_reappear_as_blocking(self):
         entry = memoria.registrar(self.baseline_path, self.fid, "falso_positivo", "es código de ejemplo",
-                                  "usuario", now="2026-12-10T09:00:00Z")
+                                  "usuario", now="2026-12-10T09:00:00Z", confirmacion="Lo apruebo en esta conversación")
         self.assertEqual(entry["huella"], self.fid)
         decisiones = memoria.cargar(self.baseline_path.parent)
         # La ronda siguiente vuelve a detectar exactamente lo mismo (misma huella).
@@ -52,7 +52,7 @@ class DecisionesTests(unittest.TestCase):
         self.assertEqual(verdict(run["findings"], self.profile), "APROBADO")
 
     def test_p4_new_case_of_same_rule_in_same_file_is_not_silenced(self):
-        memoria.registrar(self.baseline_path, self.fid, "falso_positivo", "m", "usuario", now="2026-12-10T09:00:00Z")
+        memoria.registrar(self.baseline_path, self.fid, "falso_positivo", "m", "usuario", now="2026-12-10T09:00:00Z", confirmacion="Lo apruebo en esta conversación")
         other = hallazgo("PYT-002-otra", "a.py", excerpt="except Exception:")
         run = run_sintetico([other], round_no=2)
         asignar_bloqueo(run, self.profile, memoria.cargar(self.baseline_path.parent))
@@ -60,25 +60,25 @@ class DecisionesTests(unittest.TestCase):
 
     def test_p4_decide_rejects_unknown_findings_and_bad_limitations(self):
         with self.assertRaises(ValueError):
-            memoria.registrar(self.baseline_path, "NO-EXISTE", "falso_positivo", "m", "usuario")
+            memoria.registrar(self.baseline_path, "NO-EXISTE", "falso_positivo", "m", "usuario", confirmacion="Lo apruebo en esta conversación")
         high = hallazgo("H", "b.py", severity="high", rule_id="PYT-007")
         stub = hallazgo("S", "c.py", rule_id="STB-005")
         self.baseline["findings"] += [high, stub]
         save_json(self.baseline_path, self.baseline)
         for fid in ("H", "S"):
             with self.assertRaises(ValueError):
-                memoria.registrar(self.baseline_path, fid, "limitacion", "m", "usuario", profile=self.profile)
+                memoria.registrar(self.baseline_path, fid, "limitacion", "m", "usuario", profile=self.profile, confirmacion="Lo apruebo en esta conversación")
         with self.assertRaises(ValueError):
-            memoria.registrar(self.baseline_path, self.fid, "otro", "m", "usuario")
+            memoria.registrar(self.baseline_path, self.fid, "otro", "m", "usuario", confirmacion="Lo apruebo en esta conversación")
         with self.assertRaises(ValueError):
-            memoria.registrar(self.baseline_path, self.fid, "falso_positivo", " ", "usuario")
+            memoria.registrar(self.baseline_path, self.fid, "falso_positivo", " ", "usuario", confirmacion="Lo apruebo en esta conversación")
 
     def test_p8_approved_at_is_computed_by_code_in_utc(self):
-        entry = memoria.registrar(self.baseline_path, self.fid, "limitacion", "m", "usuario", profile=self.profile)
+        entry = memoria.registrar(self.baseline_path, self.fid, "limitacion", "m", "usuario", profile=self.profile, confirmacion="Lo apruebo en esta conversación")
         self.assertRegex(entry["approved_at"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 
     def test_p4_decisions_are_inherited_by_the_next_run(self):
-        memoria.registrar(self.baseline_path, self.fid, "falso_positivo", "m", "usuario", now="2026-12-10T09:00:00Z")
+        memoria.registrar(self.baseline_path, self.fid, "falso_positivo", "m", "usuario", now="2026-12-10T09:00:00Z", confirmacion="Lo apruebo en esta conversación")
         dest = self.base / "ronda2"
         memoria.heredar(self.baseline_path, dest)
         self.assertEqual([d["huella"] for d in memoria.cargar(dest)], [self.fid])
@@ -103,7 +103,7 @@ class DecisionPorOcurrenciasTests(unittest.TestCase):
         self.baseline_path = self.base / "baseline" / "hallazgos.json"
         save_json(self.baseline_path, run_sintetico([f], started_at="2026-12-09T10:00:00Z"))
         self.entry = memoria.registrar(self.baseline_path, "PYT-002-aaaa", "falso_positivo", "m", "usuario",
-                                       now="2026-12-10T09:00:00Z")
+                                       now="2026-12-10T09:00:00Z", confirmacion="Lo apruebo en esta conversación")
 
     def ronda2(self, f: dict) -> dict:
         run = run_sintetico([f], round_no=2)
@@ -136,7 +136,7 @@ class DecisionPorOcurrenciasTests(unittest.TestCase):
         run_path = run_dir / "hallazgos.json"
         save_json(run_path, run)
         memoria.heredar(self.baseline_path, run_dir)
-        entry = memoria.extender(run_path, "PYT-002-cccc", "PYT-002-aaaa", "usuario", now="2026-12-10T10:05:00Z")
+        entry = memoria.extender(run_path, "PYT-002-cccc", "PYT-002-aaaa", "usuario", now="2026-12-10T10:05:00Z", confirmacion="Lo apruebo en esta conversación")
         self.assertEqual((entry["tipo"], entry["extiende"], entry["run_id"]),
                          ("falso_positivo", "PYT-002-aaaa", run["run_id"]))
         asignar_bloqueo(run, self.profile, memoria.cargar(run_dir))
@@ -154,9 +154,9 @@ class DecisionPorOcurrenciasTests(unittest.TestCase):
         save_json(run_dir / "hallazgos.json", run)
         memoria.heredar(self.baseline_path, run_dir)
         with self.assertRaises(ValueError):
-            memoria.extender(run_dir / "hallazgos.json", "TRN-005-x", "PYT-002-aaaa", "usuario")
+            memoria.extender(run_dir / "hallazgos.json", "TRN-005-x", "PYT-002-aaaa", "usuario", confirmacion="Lo apruebo en esta conversación")
         with self.assertRaises(ValueError):
-            memoria.extender(run_dir / "hallazgos.json", "TRN-005-x", "PYT-002-noexiste", "usuario")
+            memoria.extender(run_dir / "hallazgos.json", "TRN-005-x", "PYT-002-noexiste", "usuario", confirmacion="Lo apruebo en esta conversación")
 
 
 class MemoriaEnRamaTests(unittest.TestCase):

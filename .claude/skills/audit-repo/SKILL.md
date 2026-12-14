@@ -30,7 +30,7 @@ Entrada: el usuario indica la URL del repositorio y, opcionalmente, una rama o u
 
    Anota `Ruta`, `Rama` y `Revisión`. La auditoría se hace sobre ese commit exacto. El clon queda en el directorio temporal.
 
-   Si `fetch` termina con `ERROR: ciclo abierto de la rama ...` y `Detenido`, **detente**: otra rama del mismo repositorio está en ciclo de auditoría (ramas `audit/*` sin limpiar). Solo una rama puede estar en ciclo a la vez. Informa al usuario qué rama tiene el ciclo abierto y pregúntale si lo cierra primero. Solo si el usuario confirma de forma explícita que quiere seguir igualmente, repite `fetch` con `--allow-open-cycle`. Nunca uses esa opción por tu cuenta.
+   Si `fetch` termina con `ERROR: ciclo abierto de la rama ...` y `Detenido`, **detente**: otra rama del mismo repositorio está en ciclo de auditoría (ramas `audit/*` sin limpiar). Solo una rama puede estar en ciclo a la vez. Informa al usuario qué rama tiene el ciclo abierto y pregúntale si lo cierra primero. Solo si el usuario confirma de forma explícita que quiere seguir igualmente, repite `fetch` con `--allow-open-cycle --confirmacion "<frase literal del usuario>"`. La frase tiene que ser literal, la que escribió el usuario en esta conversación; nunca la redactes tú. El auditor la guarda en el clon y el siguiente run la incorpora al informe con fecha. Nunca uses esa opción por tu cuenta.
 
    Si la salida muestra `AVISO: audit/<run_id> es de un ciclo abandonado de esta misma rama`, no bloquea: informa al usuario qué ramas son y ofrécele limpiarlas. Solo si acepta:
 
@@ -41,7 +41,7 @@ Entrada: el usuario indica la URL del repositorio y, opcionalmente, una rama o u
    Muéstrale la lista `SE ELIMINARÍA` (y las `RECHAZADA`, que no se borran) y pide su confirmación explícita de esa lista exacta. Solo con ella:
 
    ```
-   python -m dlc_audit cleanup --abandoned --repo <Ruta> --branch <Rama> --delete --ramas <lista-separada-por-comas>
+   python -m dlc_audit cleanup --abandoned --repo <Ruta> --branch <Rama> --delete --ramas <lista-separada-por-comas> --confirmacion "<frase literal del usuario>"
    ```
 
    Nunca borra ciclos de otras ramas ni el ciclo en curso (regla 2 de `AGENTS.md`).
@@ -56,7 +56,16 @@ Entrada: el usuario indica la URL del repositorio y, opcionalmente, una rama o u
 
    Si `scan` termina con `ERROR:` y `No se generaron hallazgos.`, lo auditado no está commiteado o no está en el remoto, o el propio dlc.audit tiene cambios sin commit o un commit que no está en el remoto. Detente e informa al usuario el mensaje exacto; después repite desde `fetch`.
 
-3. **Evaluar las reglas de juicio.** Sigue el procedimiento de [evaluacion-juicio.md](references/evaluacion-juicio.md). Si tu plataforma ofrece subagentes, delega la evaluación en uno (en Claude Code, el subagente `dlc-auditor`) pasándole la ruta del `hallazgos.json` y la del clon, con esas mismas instrucciones. Quien prepara el cierre no evalúa sus propios juicios; si no hay subagentes, evalúa tú y decláralo en `limitations`.
+3. **Evaluar las reglas de juicio.** Sigue el procedimiento de [evaluacion-juicio.md](references/evaluacion-juicio.md). Si tu plataforma ofrece subagentes, delega la evaluación en uno (en Claude Code, el subagente `dlc-auditor`, sin shell) pasándole la ruta del `hallazgos.json` y la del clon, con esas mismas instrucciones. Quien prepara el cierre no evalúa sus propios juicios; si no hay subagentes, evalúa tú y decláralo en `limitations`.
+
+   Antes de delegar, y solo entonces, ejecuta la guardia de integridad; al terminar el juicio, compara:
+
+   ```
+   python -m dlc_audit guardia antes <hallazgos.json> --repo <Ruta>
+   python -m dlc_audit guardia despues <hallazgos.json> --repo <Ruta>
+   ```
+
+   Si `guardia despues` termina con error, el objetivo o dlc.audit cambió durante el juicio: no valides la ronda, informa al usuario de los cambios listados y detente. La guardia no ve escrituras fuera del clon ni en archivos ignorados.
 
 4. **Validar**
 
@@ -97,11 +106,11 @@ python -m dlc_audit simulate <repositorio> --base main --branch <rama> --scan
 Con `--scan` se genera el run del árbol combinado `main + <rama>`, que sustituye al `scan` normal de esa rama.
 
 - Si `simulate` termina con código `2` (rama atrasada), no se genera ningún run. **Detente**: informa al usuario de cuántos commits de `main` faltan en la rama y pregúntale si confirma que quieres auditarla igualmente. No ejecutes `scan` ni evaluación hasta su respuesta.
-- Solo si el usuario confirma, repite el comando con `--allow-behind`. El resultado será informativo y no se publicará.
+- Solo si el usuario confirma, repite el comando con `--allow-behind --confirmacion "<frase literal del usuario>"`. El resultado será informativo y no se publicará.
 - Si el resultado es conflicto, no audites: informa qué archivos están en conflicto y qué debe resolver el usuario.
 - Si la integración es limpia, audita la rama y registra el commit simulado en el informe. La aprobación vale mientras `main + <rama>` no cambie.
 - El árbol combinado queda en el directorio temporal; la salida muestra su ruta. Evalúa las reglas de juicio **sobre esa ruta**, no sobre el clon de la rama.
-- Los hallazgos que ya estaban en `main` salen como heredados (`origin: inherited`) y no bloquean: son deuda previa, no de la rama.
+- Los hallazgos que ya estaban en `main` salen como heredados (`origen: base`) y no bloquean: son deuda previa, no de la rama.
 - No modifiques la rama ni el repositorio auditado durante la auditoría (regla 12 de `AGENTS.md`).
 
 ## Terminado cuando

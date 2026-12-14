@@ -25,7 +25,7 @@ Esta tabla es la regla de trabajo de cada rol. Lo que no aparece en "puede" est�
 ### Checklist: quién marca qué
 
 - El informe trae una casilla por hallazgo. El integrador **no edita el informe**: marca el estado en su cierre.
-- `fixed` solo con commits y verificación que el auditor pueda repetir.
+- `fixed` exige `commits`, `files` y `verification` (una verificación que el auditor pueda repetir). Su ausencia es un error del cierre, y el cierre reporta todos los campos que faltan en una pasada (decisión `decisiones/20261214-fixed-exige-commits-files-verification.md`).
 - Cualquier otro estado (`not_applicable`, `not_fixed`, `partial`) exige una observación (`note`).
 - El auditor confirma cada marca contra el repositorio. Una marca sin evidencia se devuelve como no verificada en la siguiente ronda.
 
@@ -43,6 +43,8 @@ Regla 12 de `AGENTS.md`. Solo se audita lo commiteado y subido al remoto: `scan`
 4. **Cierre:** el integrador declara la punta exacta de `B` en `head_revision`. `closure` comprueba que esa es la punta actual; si `B` cambió después, el cierre se rechaza.
 5. **Re-auditoría** de la nueva punta con `simulate --scan --baseline <hallazgos.json>`: se audita otra vez `main + B`, no `B` sola (decisión `decisiones/20261210-simulacion-en-reauditoria-y-arbol-combinado.md`). Si `main` avanzó mientras tanto, el pre-chequeo vuelve a detectarlo.
 6. **Merge:** solo con `APROBADO`, el integrador ejecuta el prompt de merge. Después, el usuario decide si borra `B`; el auditor no lo hace.
+
+**Atraso en `scan` (decisiones `20261214-scan-rama-atrasada-bloquea` y `20261214-base-de-scan-rama-por-defecto`).** Si la rama auditada es distinta de la base, `scan` mide cuántos commits le faltan a la rama respecto a la base (HEAD de origin, o `--base`). Con `behind > 0` termina con error; solo con `--allow-behind` y la frase del usuario se audita, y el run registra `scan_base`. Si la rama auditada es la propia base, no se compara ni se exige `--base`. Sin HEAD de origin y sin `--base`, `scan` termina con error y pide `--base <rama>`.
 
 **Una sola rama en ciclo a la vez** (P12, decisión `decisiones/20261210-conversacion-nueva-y-una-rama-en-ciclo.md`). Puede haber varias ramas de trabajo en paralelo, pero solo una en ciclo de auditoría; las demás esperan a que esa se integre a `main`. `fetch` termina con error si el remoto tiene ramas `audit/*` sin limpiar de otra rama del mismo repositorio; solo continúa con `--allow-open-cycle`, que la skill usa únicamente tras la confirmación explícita del usuario. Las ramas `audit/*` de ciclos abandonados de la misma rama solo generan un aviso (en la reauditoría, `--run-id` identifica la cadena del ciclo en curso). Con la confirmación explícita del usuario se limpian con `cleanup --abandoned` (simulación, lista confirmada y `--delete --ramas`); nunca toca ciclos de otras ramas ni el ciclo en curso (decisión `decisiones/20261210-limpieza-de-ciclos-abandonados.md`).
 
@@ -98,10 +100,10 @@ Un ciclo puede cerrarse con hallazgos remanentes solo si se cumplen **todos**:
 
 Con dictamen `APROBADO`:
 
-1. **Limpieza (automática):** el auditor elimina del remoto las ramas `audit/*` del ciclo. No guarda ningún registro. Las ramas se identifican siguiendo `baseline_run_id` desde el run final; no se borra ninguna otra. Antes de borrar cada una se comprueba que contiene únicamente `.audit/<run_id>/`; si alguien le añadió código, se rechaza y se informa. **Si el borrado falla** (por ejemplo, HTTP 403), el ciclo se cierra igual: el auditor lista las ramas exactas para que el usuario las borre a mano (decisión `decisiones/20261211-cierre-con-borrado-manual-de-ramas.md`).
+1. **Limpieza (automática, con confirmación):** `cleanup --delete` exige `--confirmacion "<frase literal del usuario>"`, la frase literal del usuario. El auditor elimina del remoto las ramas `audit/*` del ciclo. No guarda ningún registro. Las ramas se identifican siguiendo `baseline_run_id` desde el run final; no se borra ninguna otra. Antes de borrar cada una se comprueba que contiene únicamente `.audit/<run_id>/`; si alguien le añadió código, se rechaza y se informa. **Si el borrado falla** (por ejemplo, HTTP 403), el ciclo se cierra igual: el auditor lista las ramas exactas para que el usuario las borre a mano (decisión `decisiones/20261211-cierre-con-borrado-manual-de-ramas.md`).
 2. **Pregunta al usuario:** ¿genera el prompt de merge a la rama principal?
 3. **Purga:** al final, `purge` elimina de este equipo los archivos de trabajo (informes, prompts, clones). Es el último paso y solo se ejecuta después de la respuesta del usuario, para poder mostrar el informe final en la conversación si lo pide. Si el borrado falló, `purge` espera además a que el usuario confirme que borró las ramas: `cleanup` necesita el `hallazgos.json` final para comprobarlo, y `purge` lo elimina.
-4. **Prompt C (merge), solo si se acepta:** lo ejecuta el integrador. Se detiene si la rama tiene commits posteriores a la auditoría o si la rama principal avanzó (el resultado del merge no habría sido auditado), no fuerza el push, y retira worktrees y ramas locales de la auditoría.
+4. **Prompt C (merge), solo si se acepta:** lo ejecuta el integrador. Sus nombres de ramas y worktrees son literales, tomados de la cadena de rondas del run (`ciclo.cadena`), y no ordena borrar la rama integrada: eso lo decide el usuario (decisión `20261214-merge-sin-borrado-de-rama-b`). Se detiene si la rama tiene commits posteriores a la auditoría o si la rama principal avanzó (el resultado del merge no habría sido auditado), no fuerza el push, y retira worktrees y ramas locales de la auditoría.
 
 Con `APROBADO CON OBSERVACIONES` se pregunta antes: cerrar aceptándolas u otra ronda. Con `NO APROBADO` no se borra nada.
 
@@ -144,6 +146,8 @@ Requisito para el auditor en conversación nueva: abrir la sesión en el reposit
 | No se esconden cambios | Cualquier archivo cambiado que nadie declaró se reporta como **deriva** |
 | No se declara lo no hecho | Un `fixed` cuyo hallazgo sigue detectándose se reporta como **contradicho** |
 | El auditor no confía solo en el delta | Cada ronda es una auditoría completa, no solo de lo declarado |
+| La evaluación de juicio no cambia el objetivo ni dlc.audit | `guardia antes` antes de delegar y `guardia despues` al terminar; `validate` falla si cambió algo. No ve escrituras fuera del clon ni en archivos ignorados (decisión `20261214-guardia-de-integridad`) |
+| El usuario confirma las acciones sensibles con su propia frase | `--confirmacion` guarda la frase literal y el informe la muestra junto a quién y cuándo. El código no puede verificar que la escribió el usuario (decisión `20261214-confirmacion-literal-del-usuario`) |
 | El integrador no puede contaminar el árbol auditado | La presencia de `.audit/` en su rama se reporta; `.audit/` se excluye del escaneo |
 
 ## Limitación o incumplimiento
@@ -153,12 +157,21 @@ Decisión: `decisiones/20261201-limite-limitacion-incumplimiento.md`.
 - Una **limitación** solo es aceptable si es de **funcionalidad** y **no afecta a un control de seguridad** que el código debería tener.
 - Un control de seguridad **ausente** o un **stub** (existe el símbolo pero no protege) es un **hallazgo**: no se cierra como `fixed` ni se acepta como limitación.
 - **El integrador solo propone.** En el cierre añade `proposal` al hallazgo: `{"tipo": "falso_positivo"|"limitacion", "motivo": "..."}`. `closure` la lista como `PROPUESTA del integrador`. Un `approved_by` o `approved_at` escrito por el integrador no cuenta como aprobación: `closure` emite un aviso.
-- **El usuario aprueba** en la conversación del auditor: `python -m dlc_audit decide <hallazgos.json> --finding <id> --tipo falso_positivo|limitacion --motivo "..." --aprobado-por "<usuario>"`. El código fija `approved_at` (UTC). La decisión vale desde la ronda siguiente a su registro, para la misma huella, mientras dure el ciclo.
+- **El usuario aprueba** en la conversación del auditor: `python -m dlc_audit decide <hallazgos.json> --finding <id> --tipo falso_positivo|limitacion --motivo "..." --aprobado-por "<usuario>" --confirmacion "<frase literal del usuario>"`. El código fija `approved_at` (UTC). La decisión vale desde la ronda siguiente a su registro, para la misma huella, mientras dure el ciclo.
 - `decide` rechaza una limitación sobre un hallazgo `critical` o `high` o de una regla de `approval.no_limitation_rules`.
 - Un falso positivo sobre un hallazgo de `approval.always_block` exige `decide --confirmo-grave`, que el auditor usa solo con la confirmación literal del usuario para ese hallazgo concreto. Sin esa marca, la decisión no silencia el hallazgo. El informe muestra esos casos al inicio: "Hallazgos graves marcados como falso positivo por el usuario".
 - `decide` guarda la evidencia y todas las ocurrencias aprobadas (línea y `key`). La decisión cubre otro extracto de la misma regla y archivo solo si todas sus líneas estaban aprobadas. Si coincide solo por regla y ruta, `validate` avisa (`posible decisión no aplicada`) y el auditor pregunta al usuario si la extiende con `decide --extiende`, que vale en esa misma ronda; no vuelve al integrador (decisión `decisiones/20261210-decision-por-huella-y-extracto-distinto.md`).
 - En un `fixed` sobre un control de seguridad, `control_state` es `implemented`; `stub` o `absent` se rechazan.
 - Un stub que el integrador no declara solo lo detecta la auditoría completa de la ronda **[Inferencial]**.
+
+## Confirmaciones del usuario
+
+Decisión `20261214-confirmacion-literal-del-usuario`. Exigen `--confirmacion` con la frase literal del usuario: `decide` (también `--extiende` y `--confirmo-grave`), `cleanup --delete`, `cleanup --abandoned --delete`, `fetch --allow-open-cycle`, `simulate --allow-behind` y `scan --allow-behind`. La frase se normaliza, tiene al menos 8 caracteres y no puede ser un marcador `<...>`.
+
+- `decide` la guarda en la decisión; los borrados y los `--allow-*` la guardan en `decisiones.json` o en `confirmaciones` del run.
+- `fetch --allow-open-cycle` no tiene run: la frase se guarda en `.git/dlc-audit-confirmaciones.json` del clon (dentro del workdir) y el siguiente `scan` o `simulate --scan` la incorpora a `confirmaciones`, con fecha UTC.
+- El informe muestra cada frase junto a `approved_by` y la fecha.
+- Límite: deja rastro y eleva la exigencia. **No garantiza** que el agente no haya inventado la frase; el control real es la conversación con el usuario.
 
 ## Dictamen
 
@@ -168,7 +181,7 @@ Cada hallazgo lleva el campo calculado `bloqueo` = `{bloquea, motivo}` (decisió
 
 | Dictamen | Condición |
 |---|---|
-| `APROBADO` | Sin hallazgos, o solo falsos positivos aprobados |
+| `APROBADO` | Sin hallazgos, o solo falsos positivos aprobados, heredados de la base o informativos (fuera del diff, regla cambiada en el ciclo). Estos últimos siguen listados en su grupo del informe |
 | `APROBADO CON OBSERVACIONES` | Hay hallazgos, pero ninguno bloquea. El informe separa: observaciones pendientes (las únicas que cuenta como "observaciones"), resueltas por decisión, heredadas e informativas |
 | `NO APROBADO` | Al menos un hallazgo con `bloqueo.bloquea = true` |
 
@@ -177,7 +190,7 @@ Motivos por los que un hallazgo **no** bloquea, en orden de evaluación:
 | Motivo | Significado |
 |---|---|
 | `falso_positivo` | El usuario lo aprobó como falso positivo (`decide`) |
-| `heredado` | Ya estaba en la base (`main`); es deuda previa, no de la rama. Se evalúa antes que `severidad` y `no_verificado` (decisión `20261210-heredado-antes-que-severidad.md`) |
+| `heredado` | Ya estaba en la base (`main`); es deuda previa, no de la rama. Se evalúa antes que `severidad` y `no_verificado` (decisión `20261210-heredado-antes-que-severidad.md`). No cuenta como observación del dictamen (decisión `20261214-dictamen-heredados-aprobado.md`) |
 | `severidad` | Su severidad no está en `approval.block_on` |
 | `no_verificado` | Certeza `unverified` con `approval.unverified_blocks: false` (no bloquea ni siquiera si es `critical`) |
 | `limitacion_aceptada` | El usuario aceptó la limitación (`decide`) |
@@ -187,6 +200,8 @@ Motivos por los que un hallazgo **no** bloquea, en orden de evaluación:
 
 Los tres últimos no se aplican a los hallazgos de `approval.always_block` (`critical` con cualquier certeza; `high` `verified`).
 
+**Deuda grave heredada.** Los `critical` o `high` con motivo `heredado` no bloquean esta rama. El informe los muestra en la sección "Deuda grave heredada de la base", separados de las sospechas, con la recomendación de abrir un ciclo propio sobre `main` (decisión `20261214-deuda-heredada.md`).
+
 **Sospechas graves sin verificar.** Los hallazgos `critical` o `high` `unverified` no bloquean, pero el informe los muestra al inicio, en "Sospechas graves sin verificar: decide el usuario", y las skills los mencionan primero en el resumen.
 
 **Ocurrencias.** Un hallazgo agrupa todas sus líneas en `occurrences`. El integrador corrige todas; persiste mientras quede alguna de las líneas declaradas.
@@ -195,7 +210,7 @@ Los tres últimos no se aplican a los hallazgos de `approval.always_block` (`cri
 
 | Valor | Significado | Exige |
 |---|---|---|
-| `fixed` | Corregido | `commits`, `files`, `verification` |
+| `fixed` | Corregido | `commits`, `files`, `verification` (error si falta cualquiera) |
 | `not_applicable` | El integrador sostiene que no aplica | `note` con evidencia |
 | `not_fixed` | No se corrigió | `note` con el motivo |
 | `partial` | Corrección parcial | `note`, y `commits`/`files` de lo hecho |
@@ -206,7 +221,7 @@ La decisión sobre `not_applicable` y `not_fixed` es del auditor: si la evidenci
 
 - **Permisos:** publicar la rama exige escritura en el repositorio auditado. Sin ella, `publish --push` se detiene con error y el auditor pide permiso de escritura al usuario; no hay flujo sin rama (decisión `decisiones/20261210-rama-de-auditoria-obligatoria.md`, que reemplaza en ese punto a `20261203-validacion-estructural-checklist-y-entrega-md.md`).
 - **Versión del auditor:** `scan` exige que `dlc.audit` esté limpio y su commit en una rama remota (decisión `decisiones/20261210-estado-del-auditor.md`). Si el auditor, el perfil o una regla cambian durante el ciclo, la ronda emite `AVISO`. Durante una auditoría el auditor no modifica `dlc.audit`: un defecto del propio auditor se reporta, el ciclo se detiene y se corrige en una conversación de desarrollo aparte (regla 13 de `AGENTS.md`; decisión `decisiones/20261211-auditor-no-se-modifica-durante-auditoria.md`).
-- **Ramas `audit/*`:** una por ronda; se eliminan al cerrar el ciclo. Si el ciclo se abandona sin `APROBADO`, quedan hasta que se cierre otro ciclo o se borren a mano.
+- **Ramas `audit/*`:** una por ronda; se eliminan al cerrar el ciclo. Si el ciclo se abandona sin `APROBADO`, quedan hasta que se limpian con `cleanup --abandoned` (simulación, lista exacta confirmada por el usuario y frase literal con `--confirmacion`) o se borran a mano. Una rama cuyo `hallazgos.json` no es legible cuenta como abandonada, con aviso, y solo se borra por nombre confirmado (decisiones `20261210-limpieza-de-ciclos-abandonados` y `20261214-rama-ilegible-limpieza-por-nombre`).
 - **No hay registros tras el cierre.** Este repositorio no guarda informes: el informe de cada ronda vive en la rama `audit/*` del repositorio auditado mientras dura el ciclo, y el informe final solo en la conversación. Al cerrar, `purge` elimina los archivos de trabajo. La trazabilidad que perdura es la del repositorio auditado (los commits de corrección y el merge del integrador).
 - **Permiso de borrado:** eliminar ramas remotas exige escritura; si el remoto lo rechaza (puede ocurrir aunque `publish` haya funcionado en la misma sesión), `cleanup` falla y se informa sin reintentar por otra vía. El ciclo se cierra igual: el usuario borra a mano las ramas listadas y `purge` se ejecuta solo tras su confirmación.
 - **Repositorios privados en la nube:** requieren adjuntar el repositorio a la sesión con acceso de escritura.

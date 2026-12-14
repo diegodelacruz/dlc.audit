@@ -111,7 +111,8 @@ def max_rondas_of(run: dict, root: Path = ROOT) -> int | None:
 
 def load_catalog(profile: dict, root: Path = ROOT, as_of: dt.date | None = None) -> dict:
     """Devuelve {rule_id: rule} con reglas vigentes y habilitadas en el perfil."""
-    as_of = as_of or dt.date.today()
+    # H-15: fecha UTC, como las excepciones (scan) y approved_at (memoria).
+    as_of = as_of or dt.datetime.now(dt.timezone.utc).date()
     rules: dict[str, dict] = {}
     for name in profile["catalogs"]:
         path = root / "rules" / f"{name}.json"
@@ -185,6 +186,21 @@ def match_findings(baseline: list[dict], current: list[dict]) -> dict:
     return {"pairs": pairs, "new": new, "resolved": resolved}
 
 
+def exigir_confirmacion(frase: object) -> str:
+    """H-06 (Q5): la frase literal con la que el usuario confirma una acción sensible. Se normaliza y se guarda;
+    el código no puede verificar que la haya escrito el usuario (decisión 20261214-confirmacion-literal-del-usuario)."""
+    texto = " ".join(str(frase or "").split())
+    if len(texto) < 8 or (texto.startswith("<") and texto.endswith(">")):
+        raise ValueError("falta la frase literal de confirmación del usuario (--confirmacion), con al menos 8 "
+                         "caracteres y sin marcadores <...>. Pregunte al usuario y use sus palabras.")
+    return texto
+
+
+def split_z(out: str) -> list[str]:
+    """Rutas de git producidas con `-z`: separadas por NUL y sin entrecomillar (H-01)."""
+    return [p for p in out.split("\0") if p]
+
+
 def _git(path: Path, *args: str) -> str | None:
     try:
         out = subprocess.run(
@@ -224,7 +240,8 @@ def remote_errors(path: Path) -> list[str]:
 
 def sanitize_url(url: str) -> str:
     """Quita credenciales incrustadas (https://usuario:token@host/...) antes de registrar una URL."""
-    return re.sub(r"^([a-z][a-z0-9+.-]*://)[^/@\s]+@", r"\1", url.strip(), flags=re.I)
+    # H-10: sin ancla, para sanear también un mensaje de error de git que incluya la URL en mitad del texto.
+    return re.sub(r"([a-z][a-z0-9+.-]*://)[^/@\s]+@", r"\1", url.strip(), flags=re.I)
 
 
 def current_ref(path: Path) -> str:
@@ -245,7 +262,9 @@ def es_heredado(finding: dict) -> bool:
 
 
 # Motivos de no bloqueo que no se piden al integrador: no son de su rama, no son reales o ya se aceptaron.
-NO_CORREGIBLES = ("heredado", "falso_positivo", "limitacion_aceptada")
+# H-03 (Q1): fuera_del_diff y regla_cambiada son informativos: no se piden al integrador ni se exigen en el cierre.
+# H-21: la política vive en profiles/*.json (clave `observaciones`); estos valores son solo el respaldo por defecto.
+NO_CORREGIBLES_DEFECTO = ("heredado", "falso_positivo", "limitacion_aceptada", "fuera_del_diff", "regla_cambiada")
 
 
 def motivo_de(finding: dict, profile: dict | None = None) -> str | None:
@@ -256,14 +275,24 @@ def motivo_de(finding: dict, profile: dict | None = None) -> str | None:
     return clasificar(finding, profile or {})["motivo"]
 
 
-def corregibles(findings: list[dict]) -> list[dict]:
+def politica_observaciones(profile: dict | None = None) -> dict:
+    """H-21: motivos no corregibles y grupos del informe, desde el perfil o, si faltan, por defecto."""
+    obs = (profile or {}).get("observaciones") or {}
+    no_corregibles = tuple(obs.get("no_corregibles", NO_CORREGIBLES_DEFECTO))
+    grupos = (tuple((g["clave"], g["titulo"], tuple(g["motivos"])) for g in obs["grupos"]) if obs.get("grupos")
+              else GRUPOS_OBSERVACION_DEFECTO)
+    return {"no_corregibles": no_corregibles, "grupos": grupos}
+
+
+def corregibles(findings: list[dict], profile: dict | None = None) -> list[dict]:
     """Hallazgos que el integrador debe atender en la rama: se excluyen los heredados de la base, los falsos
-    positivos aprobados y las limitaciones aceptadas."""
-    return [f for f in findings if not es_heredado(f) and motivo_de(f) not in NO_CORREGIBLES]
+    positivos aprobados, las limitaciones aceptadas y los informativos (H-03)."""
+    no_corregibles = politica_observaciones(profile)["no_corregibles"]
+    return [f for f in findings if not es_heredado(f) and motivo_de(f) not in no_corregibles]
 
 
-# Grupos de observaciones (no bloqueantes) del informe, por motivo de `bloqueo`.
-GRUPOS_OBSERVACION = (
+# Grupos de observaciones (no bloqueantes) del informe, por motivo de `bloqueo`. Valores por defecto (H-21).
+GRUPOS_OBSERVACION_DEFECTO = (
     ("pendientes", "Observaciones pendientes (no bloquean, pero siguen abiertas)", ("severidad", "no_verificado", "max_rondas")),
     ("decididas", "Resueltas por decisión del usuario (falso positivo aprobado, limitación aceptada)",
      ("falso_positivo", "limitacion_aceptada")),
@@ -275,14 +304,15 @@ GRUPOS_OBSERVACION = (
 def grupos_observacion(findings: list[dict], profile: dict) -> dict[str, list[dict]]:
     """Separa los hallazgos en `bloqueantes` y en los cuatro grupos de observaciones. Solo `pendientes` cuenta
     como "observación" en el texto del dictamen."""
+    grupos = politica_observaciones(profile)["grupos"]
     out: dict[str, list[dict]] = {"bloqueantes": []}
-    out.update({k: [] for k, _, _ in GRUPOS_OBSERVACION})
+    out.update({k: [] for k, _, _ in grupos})
     for f in findings:
         if is_blocking(f, profile):
             out["bloqueantes"].append(f)
             continue
         motivo = motivo_de(f, profile)
-        key = next((k for k, _, motivos in GRUPOS_OBSERVACION if motivo in motivos), "pendientes")
+        key = next((k for k, _, motivos in grupos if motivo in motivos), "pendientes")
         out[key].append(f)
     return out
 
@@ -296,9 +326,14 @@ def is_blocking(finding: dict, profile: dict) -> bool:
     return clasificar(finding, profile)["bloquea"]
 
 
+# Motivos que no cuentan como observación pendiente del dictamen (Q3 y P2): falso positivo aprobado, heredado de la
+# base e informativos (fuera del diff, regla cambiada). Siguen listados en el informe, en su grupo.
+SIN_OBSERVACION = ("falso_positivo", "heredado", "fuera_del_diff", "regla_cambiada")
+
+
 def verdict(findings: list[dict], profile: dict) -> str:
-    """Dictamen a partir del campo `bloqueo`. Un falso positivo aprobado no cuenta como observación."""
-    reales = [f for f in findings if motivo_de(f, profile) != "falso_positivo"]
+    """Dictamen a partir del campo `bloqueo`. Heredados, informativos y falsos positivos aprobados no cuentan."""
+    reales = [f for f in findings if motivo_de(f, profile) not in SIN_OBSERVACION]
     if not reales:
         return "APROBADO"
     if any(is_blocking(f, profile) for f in reales):

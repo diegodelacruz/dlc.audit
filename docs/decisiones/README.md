@@ -19,7 +19,7 @@ Una decisión de diseño por archivo, con nombre `AAAAMMDD-slug.md`, un `Estado:
 | [20261126-protocolo-auditor-integrador.md](20261126-protocolo-auditor-integrador.md) | Protocolo auditor-integrador | aceptada | 2026-11-26 |
 | [20261126-sin-informes-en-este-repositorio.md](20261126-sin-informes-en-este-repositorio.md) | Este repositorio no guarda informes de auditoría | aceptada | 2026-11-26 |
 | [20261203-exclusion-mutua-y-simulacion.md](20261203-exclusion-mutua-y-simulacion.md) | Exclusión mutua, simulación de integración y punta de la rama en el cierre | aceptada | 2026-12-03 |
-| [20261203-validacion-estructural-checklist-y-entrega-md.md](20261203-validacion-estructural-checklist-y-entrega-md.md) | Validación estructural, checklist del informe y entrega en .md | aceptada | 2026-12-03 |
+| [20261203-validacion-estructural-checklist-y-entrega-md.md](20261203-validacion-estructural-checklist-y-entrega-md.md) | Validación estructural, checklist del informe y entrega en .md | aceptada, reemplazada parcialmente por `20261210-rama-de-auditoria-obligatoria.md` (punto de la entrega sin rama) | 2026-12-03 |
 | [20261127-evidencia-file-size-y-forma-out-of-scope.md](20261127-evidencia-file-size-y-forma-out-of-scope.md) | Evidencia `file_size` para TRN-007 y forma de `out_of_scope_changes` | aceptada | 2026-11-27 |
 | [20261201-dominios-javascript-node-frontend.md](20261201-dominios-javascript-node-frontend.md) | Dominios JavaScript, TypeScript, Node.js y frameworks de front-end | aceptada | 2026-12-01 |
 | [20261201-limite-limitacion-incumplimiento.md](20261201-limite-limitacion-incumplimiento.md) | Límite entre limitación e incumplimiento | aceptada | 2026-12-01 |
@@ -50,6 +50,22 @@ Una decisión de diseño por archivo, con nombre `AAAAMMDD-slug.md`, un `Estado:
 | [20261210-limpieza-de-ciclos-abandonados.md](20261210-limpieza-de-ciclos-abandonados.md) | Limpieza de ramas de ciclos abandonados de la misma rama (`cleanup --abandoned`) | aceptada | 2026-12-10 |
 | [20261211-auditor-no-se-modifica-durante-auditoria.md](20261211-auditor-no-se-modifica-durante-auditoria.md) | El auditor no modifica dlc.audit durante una auditoría (regla 13) | aceptada | 2026-12-11 |
 | [20261211-cierre-con-borrado-manual-de-ramas.md](20261211-cierre-con-borrado-manual-de-ramas.md) | Cierre del ciclo cuando falla el borrado de ramas | aceptada | 2026-12-11 |
+| [20261214-informativos-fuera-del-diff-y-regla-cambiada.md](20261214-informativos-fuera-del-diff-y-regla-cambiada.md) | Q1: fuera_del_diff y regla_cambiada son informativos (H-03) | aceptada | 2026-12-14 |
+| [20261214-deuda-heredada.md](20261214-deuda-heredada.md) | Q2: deuda grave heredada visible (H-19) | aceptada | 2026-12-14 |
+| [20261214-dictamen-heredados-aprobado.md](20261214-dictamen-heredados-aprobado.md) | Q3: solo heredados dan APROBADO (H-20) | aceptada | 2026-12-14 |
+| [20261214-fixed-exige-commits-files-verification.md](20261214-fixed-exige-commits-files-verification.md) | Q4: fixed exige commits, files y verification (H-09) | aceptada | 2026-12-14 |
+| [20261214-confirmacion-literal-del-usuario.md](20261214-confirmacion-literal-del-usuario.md) | Q5: frase literal de confirmación (H-06) | aceptada | 2026-12-14 |
+| [20261214-merge-sin-borrado-de-rama-b.md](20261214-merge-sin-borrado-de-rama-b.md) | Q6: el prompt de merge no ordena borrar la rama integrada (H-04) | aceptada | 2026-12-14 |
+| [20261214-scan-rama-atrasada-bloquea.md](20261214-scan-rama-atrasada-bloquea.md) | Q7: scan bloquea una rama atrasada (H-05) | aceptada | 2026-12-14 |
+| [20261214-h12-h13-diferidos-modo-local.md](20261214-h12-h13-diferidos-modo-local.md) | Q8: H-12 y H-13 se difieren al modo local (multiplataforma) | aceptada | 2026-12-14 |
+| [20261214-rama-ilegible-limpieza-por-nombre.md](20261214-rama-ilegible-limpieza-por-nombre.md) | P1: rama audit/* ilegible: limpieza solo por nombre confirmado (H-08) | aceptada | 2026-12-14 |
+| [20261214-informativos-no-bloquean-dictamen.md](20261214-informativos-no-bloquean-dictamen.md) | P2: informativos no bloquean el dictamen (H-20) | aceptada | 2026-12-14 |
+| [20261214-base-de-scan-rama-por-defecto.md](20261214-base-de-scan-rama-por-defecto.md) | P3: base por defecto de scan (H-05) | aceptada | 2026-12-14 |
+| [20261214-cadena-de-rondas-en-el-run.md](20261214-cadena-de-rondas-en-el-run.md) | P4: cadena de rondas del ciclo en el run (H-04) | aceptada | 2026-12-14 |
+| [20261214-guardia-de-integridad.md](20261214-guardia-de-integridad.md) | P5: guardia de integridad de la evaluación de juicio (H-11) | aceptada | 2026-12-14 |
+| [20261214-placeholders-valor-completo.md](20261214-placeholders-valor-completo.md) | P6: placeholders de secretos solo por valor completo (H-02) | aceptada | 2026-12-14 |
+| [20261214-rama-de-trabajo-designada.md](20261214-rama-de-trabajo-designada.md) | P7: rama de trabajo designada | aceptada | 2026-12-14 |
+| [20261214-politica-de-observaciones-en-perfil.md](20261214-politica-de-observaciones-en-perfil.md) | H-21: motivos no corregibles y grupos del informe en el perfil | aceptada | 2026-12-14 |
 
 ## No portada
 

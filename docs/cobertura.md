@@ -10,7 +10,7 @@ Al añadir o versionar una regla, añade su fila en el mismo cambio.
 
 | Regla | Dominio | Detector o método | Pruebas |
 |---|---|---|---|
-| `TRN-001` | `transversal` | `secrets` | `test_audit.py` |
+| `TRN-001` | `transversal` | `secrets` | `test_audit.py`, `test_hardening.py`, `test_h02_placeholders.py` (placeholders solo por valor completo, versión 1.1.0) |
 | `TRN-002` | `transversal` | `readme` | `test_rules_catalog.py` |
 | `TRN-003` | `transversal` | `changelog` | `test_audit.py` |
 | `TRN-004` | `transversal` | `gitignore` | `test_audit.py`, `test_closing.py` |
