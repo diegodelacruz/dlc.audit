@@ -33,3 +33,6 @@ La memoria del ciclo debe sobrevivir a conversaciones nuevas (L3) y el resto de 
 ## Consecuencias
 - Si el usuario borra `ciclos/`, se pierde la memoria del ciclo. Se avisa en el informe.
 - `purge` respeta `ciclos/` salvo `--ciclo` con confirmación literal.
+
+## Aplicación
+- Commit 8: `common.base_dlc_audit` (Windows: `%LOCALAPPDATA%\dlc-audit`, con respaldo `AppData\Local`; macOS: `~/Library/Application Support/dlc-audit`; Linux: `$XDG_STATE_HOME` o `~/.local/state`). `DLC_AUDIT_WORKDIR` fija la base. `workdir()` = base/trabajo; `ciclos_dir()` = base/ciclos. `purge` valida la base (`tests/test_d03_bloqueo_identidad.py`).

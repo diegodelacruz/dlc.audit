@@ -14,3 +14,6 @@ Advertir pronto sin ampliar la superficie de rutas especiales.
 
 ## Consecuencias
 - Se prueba la comprobación de longitud en Linux; el comportamiento en Windows queda pendiente del CI.
+
+## Aplicación
+- Commit 8: `common.aviso_ruta_larga` (más de 240 caracteres) y AVISO en `scan` al escribir `hallazgos.json`.

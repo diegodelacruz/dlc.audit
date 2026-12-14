@@ -10,7 +10,6 @@ import shutil
 import stat
 import subprocess
 import sys
-import tempfile
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -69,11 +68,42 @@ def purge_root_is_safe(base: Path) -> None:
         )
 
 
+LIMITE_RUTA = 240
+
+
+def base_dlc_audit(env=None, plataforma: str | None = None, home: Path | None = None) -> Path:
+    """Carpeta persistente de dlc.audit (decisión 20261214-modo-local-d03). DLC_AUDIT_WORKDIR la fija."""
+    env = os.environ if env is None else env
+    if env.get("DLC_AUDIT_WORKDIR"):
+        return Path(env["DLC_AUDIT_WORKDIR"])
+    plataforma = plataforma or sys.platform
+    home = Path(home) if home is not None else Path.home()
+    if plataforma.startswith("win"):
+        local = env.get("LOCALAPPDATA")
+        return (Path(local) if local else home / "AppData" / "Local") / "dlc-audit"
+    if plataforma == "darwin":
+        return home / "Library" / "Application Support" / "dlc-audit"
+    estado = env.get("XDG_STATE_HOME")
+    return (Path(estado) if estado else home / ".local" / "state") / "dlc-audit"
+
+
 def workdir() -> Path:
-    """Directorio de trabajo temporal, fuera del repositorio. Se puede fijar con DLC_AUDIT_WORKDIR."""
-    base = os.environ.get("DLC_AUDIT_WORKDIR")
-    path = Path(base) if base else Path(tempfile.gettempdir()) / "dlc-audit"
-    return ensure_outside_repo(path)
+    """Trabajo purgable (clones, exportaciones, simulaciones, runs), fuera del repositorio."""
+    return ensure_outside_repo(base_dlc_audit() / "trabajo")
+
+
+def ciclos_dir() -> Path:
+    """Memoria de los ciclos del modo local: persistente, no se purga hasta cerrar el ciclo."""
+    return ensure_outside_repo(base_dlc_audit() / "ciclos")
+
+
+def aviso_ruta_larga(ruta: Path) -> str | None:
+    """Decisión d-rutas-largas: aviso (no error) por encima de 240 caracteres."""
+    texto = str(ruta)
+    if len(texto) > LIMITE_RUTA:
+        return (f"la ruta tiene {len(texto)} caracteres (más de {LIMITE_RUTA}); en Windows puede fallar sin rutas "
+                f"largas habilitadas: {texto[:80]}...")
+    return None
 
 
 def subcarpeta_trabajo(nombre: str) -> Path:

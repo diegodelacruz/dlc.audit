@@ -16,3 +16,6 @@ Evitar corrupción de la memoria sin que el sistema decida por el usuario.
 
 ## Consecuencias
 - Un bloqueo de otra máquina (carpeta sincronizada) requiere la decisión humana.
+
+## Aplicación
+- Commit 8: `memoria.Bloqueo` (creación exclusiva, PID, host y fecha UTC; error que indica el bloqueo; `liberar` exige la frase literal). Pruebas: bloqueo huérfano y frase. El comando `ciclo liberar` llega con el modo local (pendiente).

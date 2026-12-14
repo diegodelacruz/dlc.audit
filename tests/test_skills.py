@@ -163,7 +163,7 @@ class PackageTests(unittest.TestCase):
             os.environ["DLC_AUDIT_WORKDIR"] = str(Path(tmp) / "wd")
             self.addCleanup(os.environ.pop, "DLC_AUDIT_WORKDIR", None)
             path = package_zip(make_root(Path(tmp)))
-            self.assertEqual(path.parent, (Path(tmp) / "wd" / "packages").resolve())
+            self.assertEqual(path.parent, (Path(tmp) / "wd" / "trabajo" / "packages").resolve())
 
 
 class SelfAuditTests(unittest.TestCase):

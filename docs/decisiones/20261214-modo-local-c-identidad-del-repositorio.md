@@ -14,3 +14,6 @@ Estabilidad sin depender de la ruta, del nombre de carpeta ni de la máquina.
 
 ## Consecuencias
 - Un usuario con dos clones verá el mismo ciclo; la rama de ciclo determina qué se audita.
+
+## Aplicación
+- Commit 8: `objetos.identidad_repo` = menor commit raíz entre todas las referencias (`rev-list --max-parents=0 --all`). Dos clones comparten identidad (`tests/test_d03_bloqueo_identidad.py`).

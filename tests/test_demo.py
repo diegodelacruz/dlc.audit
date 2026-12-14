@@ -108,9 +108,9 @@ class DemoRepositoryTests(unittest.TestCase):
         self.addCleanup(os.environ.pop, "DLC_AUDIT_WORKDIR", None)
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(main(["demo"]), 0)
-            self.assertTrue((self.base / "wd" / "demo" / "demo-auditoria").is_dir())
+            self.assertTrue((self.base / "wd" / "trabajo" / "demo" / "demo-auditoria").is_dir())
             self.assertEqual(main(["purge", "demo-auditoria"]), 0)
-        self.assertFalse((self.base / "wd" / "demo" / "demo-auditoria").exists())
+        self.assertFalse((self.base / "wd" / "trabajo" / "demo" / "demo-auditoria").exists())
 
     def test_cli_prints_the_expected_rules(self):
         buf = io.StringIO()

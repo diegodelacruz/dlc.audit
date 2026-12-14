@@ -10,10 +10,16 @@ Decisión: docs/decisiones/20261210-memoria-del-ciclo-y-aprobaciones.md.
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import os
+import re
+import shutil
+import socket
 from pathlib import Path
 
-from .common import exigir_confirmacion, load_json, load_profile, save_json, utc_now
+from .common import ciclos_dir, ensure_outside_repo, exigir_confirmacion, load_json, load_profile, save_json, utc_now
+
 
 FILE = "decisiones.json"
 TIPOS = ("falso_positivo", "limitacion")
@@ -228,3 +234,95 @@ class MemoriaRamaAuditoria(MemoriaCiclo):
         save_json(dest, json.loads(text))
         guardar(Path(dest_dir), self.leer(run_id))
         return dest
+
+
+class BloqueoError(RuntimeError):
+    """El ciclo está bloqueado por otro proceso (o quedó un bloqueo huérfano)."""
+
+
+def clave_ciclo(identidad: str, rama: str) -> str:
+    """Clave del ciclo: identidad del repositorio + rama, sin depender de la ruta (decisión d04)."""
+    return hashlib.sha1(f"{identidad}\n{rama}".encode("utf-8")).hexdigest()[:16]
+
+
+def carpeta_ciclo(identidad: str, rama: str) -> Path:
+    return ensure_outside_repo(ciclos_dir() / clave_ciclo(identidad, rama))
+
+
+def _leer_bloqueo(ruta: Path) -> dict:
+    try:
+        datos = json.loads(ruta.read_text(encoding="utf-8"))
+        return datos if isinstance(datos, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+class Bloqueo:
+    """ciclo.lock con creación exclusiva (decisión A). Nunca se libera solo: un bloqueo huérfano se informa y
+    solo se libera con la frase literal del usuario (`ciclo liberar`)."""
+    NOMBRE = "ciclo.lock"
+
+    def __init__(self, carpeta: Path):
+        self.carpeta = Path(carpeta)
+        self.ruta = self.carpeta / self.NOMBRE
+        self._propio = False
+
+    def tomar(self) -> None:
+        self.carpeta.mkdir(parents=True, exist_ok=True)
+        try:
+            fd = os.open(self.ruta, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            datos = _leer_bloqueo(self.ruta)
+            raise BloqueoError(
+                f"El ciclo está bloqueado por el proceso {datos.get('pid', '?')} en el equipo {datos.get('host', '?')} "
+                f"desde {datos.get('fecha', '?')} (UTC). Si ese proceso ya no existe, pida la confirmación del usuario y "
+                f"libere con: ciclo liberar {self.carpeta.name} --confirmacion \"<frase literal del usuario>\".")
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+            json.dump({"pid": os.getpid(), "host": socket.gethostname(), "fecha": utc_now()}, fh)
+        self._propio = True
+
+    def liberar(self, frase: str) -> None:
+        exigir_confirmacion(frase)  # ValueError si no es una frase literal
+        if self.ruta.exists():
+            self.ruta.unlink()
+        self._propio = False
+
+    def __enter__(self):
+        self.tomar()
+        return self
+
+    def __exit__(self, *_exc) -> None:
+        if self._propio and self.ruta.exists():
+            self.ruta.unlink()
+        self._propio = False
+
+
+class MemoriaCarpetaCiclo(MemoriaCiclo):
+    """Modo local: la memoria vive en `<ciclo>/rondas/<run_id>/` (decisión d04), no en una rama."""
+
+    def __init__(self, carpeta: Path):
+        self.carpeta = Path(carpeta)
+
+    def _ronda(self, run_id: str) -> Path:
+        if not re.fullmatch(r"[\w.-]+", run_id or ""):
+            raise ValueError(f"run_id no válido: {str(run_id)[:60]!r}")
+        return self.carpeta / "rondas" / run_id
+
+    def guardar_ronda(self, run_id: str, hallazgos: dict, decisiones: list[dict]) -> Path:
+        ronda = self._ronda(run_id)
+        save_json(ronda / "hallazgos.json", hallazgos)
+        guardar(ronda, decisiones)
+        return ronda
+
+    def leer(self, run_id: str) -> list[dict]:
+        return cargar(self._ronda(run_id))
+
+    def descargar(self, run_id: str, dest_dir: Path) -> Path:
+        ronda = self._ronda(run_id)
+        if not (ronda / "hallazgos.json").is_file():
+            raise ValueError(f"No hay hallazgos guardados para la ronda {run_id} en {self.carpeta}.")
+        dest = Path(dest_dir)
+        dest.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ronda / "hallazgos.json", dest / "hallazgos.json")
+        guardar(dest, self.leer(run_id))
+        return dest / "hallazgos.json"

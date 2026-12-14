@@ -48,17 +48,18 @@ class PurgeGuardTests(unittest.TestCase):
 
     def test_purge_all_removes_only_tool_subdirectories(self):
         base = self.tmp / "wd"
+        trabajo = base / "trabajo"  # D-03: DLC_AUDIT_WORKDIR es la base; purge trabaja dentro de trabajo/
         subs = ("runs", "clones", "demo", "simulations", "packages")
         for sub in subs:
-            (base / sub / "x").mkdir(parents=True)
-            (base / sub / "x" / "a.json").write_text("{}", encoding="utf-8")
+            (trabajo / sub / "x").mkdir(parents=True)
+            (trabajo / sub / "x" / "a.json").write_text("{}", encoding="utf-8")
         ajeno = base / "no_es_de_la_herramienta.txt"
         ajeno.write_text("dato ajeno", encoding="utf-8")
         os.environ["DLC_AUDIT_WORKDIR"] = str(base)
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(main(["purge", "--all"]), 0)
         for sub in subs:
-            self.assertFalse((base / sub).exists(), sub)
+            self.assertFalse((trabajo / sub).exists(), sub)
         self.assertTrue(ajeno.exists(), "purge --all no debe tocar archivos fuera de sus subcarpetas")
 
 

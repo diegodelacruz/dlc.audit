@@ -150,7 +150,7 @@ class CicloExtremoAExtremoTests(unittest.TestCase):
         self.assertNotIn("abandonado", out)
         clone = self.campo(out, "Ruta")
         bl = self.campo(self.cli("baseline", clone, "--run-id", r1["run_id"]), "Baseline")
-        cpath = self.wd / "runs" / "ficticio" / "cierre.json"
+        cpath = self.wd / "trabajo" / "runs" / "ficticio" / "cierre.json"
         save_json(cpath, cierre)
         out = self.cli("closure", "--baseline", bl, "--cierre", str(cpath), "--repo", clone)
         self.assertEqual(out.count("PROPUESTA del integrador"), 2)
@@ -207,7 +207,7 @@ class CicloExtremoAExtremoTests(unittest.TestCase):
                              for f in r2["findings"]))
         # i. Converge en la ronda 2.
         self.assertEqual(common.verdict(r2["findings"], common.load_profile("default")), "APROBADO CON OBSERVACIONES")
-        run2 = str(self.wd / "runs" / "ficticio" / r2["run_id"] / "hallazgos.json")
+        run2 = str(self.wd / "trabajo" / "runs" / "ficticio" / r2["run_id"] / "hallazgos.json")
         out = self.cli("closure", "--baseline", ctx["baseline"], "--cierre", ctx["cierre"], "--repo", ctx["clone"],
                        "--new-run", run2)
         check = load_json(Path(self.campo(out, "salida")))
@@ -228,7 +228,7 @@ class CicloExtremoAExtremoTests(unittest.TestCase):
         self.cli("purge", "ficticio")
         remoto = git(self.work, "ls-remote", "origin")
         self.assertNotIn("refs/heads/audit/", remoto)
-        restos = [p for p in self.wd.rglob("*") if p.is_file()]
+        restos = [p for p in (self.wd / "trabajo").rglob("*") if p.is_file()]
         self.assertEqual(restos, [], "purge debe eliminar todos los archivos de trabajo del repositorio")
 
     # ------------------------------------------------------------ heredados de baja severidad o no verificados
@@ -321,7 +321,7 @@ class CicloExtremoAExtremoTests(unittest.TestCase):
         git(self.work, "push", "-q", "origin", f"audit/{rid}")
         out = self.cli("fetch", str(self.bare), "--ref", "A", code=1)
         self.assertIn("ERROR: ciclo abierto de la rama 'B'", out)
-        self.assertFalse((self.wd / "runs").exists(), "no debe generarse ningún run")
+        self.assertFalse((self.wd / "trabajo" / "runs").exists(), "no debe generarse ningún run")
 
 
 if __name__ == "__main__":

@@ -4,6 +4,12 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Unreleased]
 
+### Añadido (commit 8: carpeta persistente, bloqueo, identidad y aviso de ruta)
+
+- Carpeta persistente por sistema operativo (`base_dlc_audit`); `workdir()` pasa a `<base>/trabajo` y `ciclos_dir()` a `<base>/ciclos` (D-03).
+- `memoria.Bloqueo` con `ciclo.lock` (creación exclusiva, PID, host y fecha; bloqueo huérfano informado y liberable solo con frase) y `MemoriaCarpetaCiclo` (A, D-04).
+- `objetos.identidad_repo` (C) y aviso de ruta larga (D).
+
 ### Añadido (commit 7: exportación del commit para el juicio)
 
 - `exportacion.carpeta` del run: copia por blobs del commit auditado. El juicio y `validate` la leen; el clon no. `publish` la redacta; `purge` la elimina. Rutas que solo difieren en mayúsculas: error (`tests/test_exportacion.py`).

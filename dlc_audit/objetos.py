@@ -99,6 +99,15 @@ def texto_de(raw: bytes) -> str:
     return raw.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
 
 
+def identidad_repo(repo: Path) -> str:
+    """Identidad del repositorio (decisión C): el commit raíz menor en orden lexicográfico, entre todas las
+    referencias. Dos clones del mismo repositorio comparten identidad y ciclos."""
+    raices = _git(repo, ["rev-list", "--max-parents=0", "--all"]).decode("ascii").split()
+    if not raices:
+        raise ObjetosError("el repositorio no tiene commits: no tiene identidad")
+    return min(raices)
+
+
 def cambios_sin_commit(repo: Path) -> list[tuple[str, bool]]:
     """Archivos con cambios sin commit: (ruta, sin_seguimiento). Incluye modificados, borrados, en staging y nuevos."""
     registros = _git(repo, ["status", "--porcelain", "-z", "--untracked-files=all"]).split(b"\0")

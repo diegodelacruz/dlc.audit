@@ -11,6 +11,8 @@ from . import guardia, memoria
 from .bloqueo import asignar_bloqueo, cambios_auditor, contexto_ciclo, decisiones_no_aplicadas
 from .closure import check_closure, cross_check
 from .common import (
+    aviso_ruta_larga,
+    base_dlc_audit,
     ROOT,
     PolicyError,
     borrar_arbol,
@@ -144,6 +146,9 @@ def cmd_scan(args: argparse.Namespace) -> int:
     if args.baseline:
         memoria.heredar(Path(args.baseline), out.parent)
     pending = [r["id"] for r in run["rules"] if r["status"] == "pending"]
+    aviso = aviso_ruta_larga(out)
+    if aviso:
+        print(f"AVISO: {aviso}")
     print(f"Run: {run['run_id']}")
     print(f"Archivo: {out}")
     print(f"Archivos: {run['coverage']['files_total']} | hallazgos deterministas: {len(run['findings'])}")
@@ -582,6 +587,7 @@ def cmd_purge(args: argparse.Namespace) -> int:
     """Elimina los archivos de trabajo (informes, prompts y clones). Último paso de cada ciclo."""
     base = workdir()
     try:
+        purge_root_is_safe(base_dlc_audit())
         purge_root_is_safe(base)
     except PolicyError as exc:
         print(f"ERROR: {exc}")
