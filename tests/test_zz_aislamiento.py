@@ -1,17 +1,15 @@
-"""Verifica que la suite no escribió en la carpeta persistente por defecto del sistema (se ejecuta el último)."""
+"""Verifica que la suite no escribió en la carpeta por defecto REAL del usuario (se ejecuta el último).
+Compara rutas, tamaños y mtime contra la instantánea tomada al cargar, exista o no la carpeta antes."""
 import unittest
-from pathlib import Path
 
-import dlc_audit.common as common
-
-DEFECTO = common.base_dlc_audit(env={})
-EXISTIA_AL_CARGAR = DEFECTO.exists()
+import test_0_aislamiento as suite
 
 
 class AislamientoTests(unittest.TestCase):
-    def test_nada_escribio_en_la_carpeta_por_defecto(self):
-        self.assertTrue(EXISTIA_AL_CARGAR or not Path(DEFECTO).exists(),
-                        f"la suite creó {DEFECTO}: alguna prueba no fijó DLC_AUDIT_WORKDIR")
+    def test_la_carpeta_por_defecto_real_no_cambio(self):
+        final = suite.instantanea(suite.DEFECTO_REAL)
+        self.assertEqual(final, suite.INSTANTANEA_INICIAL,
+                         f"la suite modificó {suite.DEFECTO_REAL}: alguna prueba no respeta el aislamiento")
 
 
 if __name__ == "__main__":

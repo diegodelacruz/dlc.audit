@@ -14,7 +14,6 @@ from unittest import mock
 
 import dlc_audit.ciclo as ciclo
 from dlc_audit.__main__ import main
-from dlc_audit.validate import validate_run
 
 GIT = ["git", "-c", "user.name=usuario", "-c", "user.email=usuario@example.invalid"]
 README = "# Demo\n\nRepositorio de prueba inventado para el cierre del ciclo local.\n\n## Uso\n\nEjecute el script.\n"

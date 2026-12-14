@@ -2,6 +2,7 @@
 abandonada con aviso y solo se borra con cleanup --abandoned, por nombre exacto confirmado por el usuario."""
 from __future__ import annotations
 
+import aislamiento
 import os
 import tempfile
 import unittest
@@ -34,7 +35,7 @@ class RamaIlegibleTests(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.base = Path(self._tmp.name)
         os.environ["DLC_AUDIT_WORKDIR"] = str(self.base / "wd")
-        self.addCleanup(os.environ.pop, "DLC_AUDIT_WORKDIR", None)
+        self.addCleanup(aislamiento.restaurar_workdir)
         self.work, self.bare = remoto_con_rama(self.base)
         git(self.work, "checkout", "-q", "A")
         git(self.work, "checkout", "-q", "-b", RAMA)

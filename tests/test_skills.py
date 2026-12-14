@@ -1,6 +1,7 @@
 """Skills portables: fuente única, copias generadas y validación de portabilidad."""
 from __future__ import annotations
 
+import aislamiento
 import contextlib
 import io
 import os
@@ -161,7 +162,7 @@ class PackageTests(unittest.TestCase):
     def test_package_defaults_to_the_work_directory(self):
         with tempfile.TemporaryDirectory() as tmp:
             os.environ["DLC_AUDIT_WORKDIR"] = str(Path(tmp) / "wd")
-            self.addCleanup(os.environ.pop, "DLC_AUDIT_WORKDIR", None)
+            self.addCleanup(aislamiento.restaurar_workdir)
             path = package_zip(make_root(Path(tmp)))
             self.assertEqual(path.parent, (Path(tmp) / "wd" / "trabajo" / "packages").resolve())
 

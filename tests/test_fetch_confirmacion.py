@@ -2,6 +2,7 @@
 dentro del workdir) y el siguiente run la incorpora a sus confirmaciones con fecha UTC, una sola vez."""
 from __future__ import annotations
 
+import aislamiento
 import contextlib
 import io
 import json
@@ -45,7 +46,7 @@ class FetchConfirmacionTests(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.base = Path(self._tmp.name)
         os.environ["DLC_AUDIT_WORKDIR"] = str(self.base / "wd")
-        self.addCleanup(os.environ.pop, "DLC_AUDIT_WORKDIR", None)
+        self.addCleanup(aislamiento.restaurar_workdir)
         _, self.bare = remoto_con_rama(self.base)
 
     def clon_con_confirmacion(self) -> Path:

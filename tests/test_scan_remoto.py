@@ -1,6 +1,7 @@
 """Regla 12: `scan` solo audita lo commiteado y presente en el remoto; si no, se detiene sin hallazgos."""
 from __future__ import annotations
 
+import aislamiento
 import contextlib
 import io
 import os
@@ -52,7 +53,7 @@ class RemoteGuardTests(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.base = Path(self._tmp.name)
         os.environ["DLC_AUDIT_WORKDIR"] = str(self.base / "wd")
-        self.addCleanup(os.environ.pop, "DLC_AUDIT_WORKDIR", None)
+        self.addCleanup(aislamiento.restaurar_workdir)
 
     def run_scan_cli(self, target: Path) -> tuple[int, str]:
         buf = io.StringIO()

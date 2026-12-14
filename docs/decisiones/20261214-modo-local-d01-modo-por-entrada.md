@@ -40,3 +40,6 @@ Una sola regla, verificable y sin ambigüedad entre sistemas operativos. Una let
 - `run["modo"]` y `run["origen"]` salen de esa derivación.
 - Pruebas: `tests/test_derivacion_modo.py` (los tres casos, clon remoto que no se audita como local, repositorio del usuario que no se audita como remoto, `--modo` inexistente).
 
+## Consecuencia aceptada (2026-12-14)
+- Un clon remoto hecho a mano (sin `fetch` ni `simulate`), fuera de `workdir()` y sin metadatos de origen, se trata como repositorio local: exige un ciclo local abierto y, si no lo hay, `scan` se detiene. Lo acepta el responsable. Para auditar un clon remoto hay que prepararlo con `fetch <url>`.
+

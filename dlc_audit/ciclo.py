@@ -385,7 +385,38 @@ def cmd_publish(args: argparse.Namespace) -> int:
     return 0
 
 
+def _carpeta_local_de(ruta_run: str) -> Path | None:
+    """Carpeta del ciclo local de un run (None si el run es remoto). Se usa para el bloqueo (decisión A)."""
+    from .memoria import carpeta_ciclo
+    datos = load_json(Path(ruta_run))
+    if datos.get("modo") != "local":
+        return None
+    return carpeta_ciclo(datos["origen"]["identidad"], datos["scan_base"]["branch"])
+
+
+def _con_bloqueo_si_local(ruta_run: str, cuerpo) -> int:
+    """Ejecuta `cuerpo()` con el ciclo bloqueado si el run es local. Dos cierres de la misma ronda no pasan a la vez."""
+    from .memoria import Bloqueo, BloqueoError
+    try:
+        carpeta = _carpeta_local_de(ruta_run)
+    except (OSError, ValueError, KeyError) as exc:
+        print(f"ERROR: {exc}")
+        return 1
+    if carpeta is None:
+        return cuerpo()
+    try:
+        with Bloqueo(carpeta):
+            return cuerpo()
+    except BloqueoError as exc:
+        print(f"ERROR: {exc}")
+        return 1
+
+
 def cmd_closure(args: argparse.Namespace) -> int:
+    return _con_bloqueo_si_local(args.baseline, lambda: _closure_cuerpo(args))
+
+
+def _closure_cuerpo(args: argparse.Namespace) -> int:
     baseline = load_json(Path(args.baseline))
     cierre = load_json(Path(args.cierre))
     remote = args.remote or _git_output(Path(args.repo), "remote", "get-url", "origin") or None
@@ -679,6 +710,10 @@ def cmd_baseline(args: argparse.Namespace) -> int:
 
 def cmd_decide(args: argparse.Namespace) -> int:
     """P8: registra una decisión que el usuario aprobó en esta conversación, antes de la nueva ronda."""
+    return _con_bloqueo_si_local(args.baseline, lambda: _decide_cuerpo(args))
+
+
+def _decide_cuerpo(args: argparse.Namespace) -> int:
     try:
         if args.extiende:
             entry = memoria.extender(Path(args.baseline), args.finding, args.extiende, args.aprobado_por, args.motivo,
@@ -765,9 +800,11 @@ def _purgar_ciclos_cerrados(args: argparse.Namespace) -> int:
         if datos.get("estado") != "cerrado":
             print(f"NO ELIMINADO (ciclo abierto): {archivo.parent}. Ciérrelo con cleanup antes.")
             continue
+        from .memoria import Bloqueo, BloqueoError
         try:
-            borrar_arbol(archivo.parent, [ciclos_dir()])
-        except PolicyError as exc:
+            with Bloqueo(archivo.parent):
+                borrar_arbol(archivo.parent, [ciclos_dir()])
+        except (BloqueoError, PolicyError) as exc:
             print(f"ERROR: {exc}")
             return 1
         print(f"ELIMINADO: {archivo.parent}")

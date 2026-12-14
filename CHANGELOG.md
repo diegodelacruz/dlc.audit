@@ -4,6 +4,11 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Unreleased]
 
+### Corregido (aislamiento de la suite y bloqueo en cierres)
+
+- **Aislamiento.** La causa era que varias pruebas quitaban `DLC_AUDIT_WORKDIR` y la suite caía al valor por defecto, la carpeta del usuario. Ahora `tests/test_0_aislamiento.py` redirige también `HOME`, `USERPROFILE`, `XDG_STATE_HOME` y `LOCALAPPDATA`, y las pruebas restauran el valor de la suite con `tests/aislamiento.py`. `tests/test_zz_aislamiento.py` compara rutas, tamaños y mtime de la carpeta por defecto real con la instantánea de la carga.
+- **Bloqueo.** `closure`, `decide` y `purge --ciclo` toman `ciclo.lock` en los ciclos locales. Prueba con un proceso hijo real (`tests/test_bloqueo_cierres.py`).
+
 ### Añadido (cierre del ciclo local)
 
 - `publish` de un run local se rechaza: no se publica ninguna rama en modo local.

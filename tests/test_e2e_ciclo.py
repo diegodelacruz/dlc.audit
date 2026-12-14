@@ -8,6 +8,7 @@ Solo datos inventados (regla 1 de AGENTS.md).
 """
 from __future__ import annotations
 
+import aislamiento
 import contextlib
 import io
 import json
@@ -79,7 +80,7 @@ class CicloExtremoAExtremoTests(unittest.TestCase):
         self.base = Path(self._tmp.name)
         self.wd = self.base / "wd"
         os.environ["DLC_AUDIT_WORKDIR"] = str(self.wd)
-        self.addCleanup(os.environ.pop, "DLC_AUDIT_WORKDIR", None)
+        self.addCleanup(aislamiento.restaurar_workdir)
         self.work, self.bare = remoto_con_rama(self.base)
         git(self.work, "checkout", "-q", "A")
         commit(self.work, ARCHIVOS_A, "A agrega config, etl y util")

@@ -2,6 +2,7 @@
 (decisión 20261210-memoria-del-ciclo-y-aprobaciones)."""
 from __future__ import annotations
 
+import aislamiento
 import contextlib
 import io
 import json
@@ -181,7 +182,7 @@ class MemoriaEnRamaTests(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.base = Path(self._tmp.name)
         os.environ["DLC_AUDIT_WORKDIR"] = str(self.base / "wd")
-        self.addCleanup(os.environ.pop, "DLC_AUDIT_WORKDIR", None)
+        self.addCleanup(aislamiento.restaurar_workdir)
         self.work, self.bare = remoto_con_rama(self.base)
         self.rid = "20261210T100000Z-ficticio"
         git(self.work, "checkout", "-q", "-b", f"audit/{self.rid}", "A")

@@ -2,6 +2,7 @@
 y origen asignado a todos los hallazgos (decisión 20261210-simulacion-en-reauditoria-y-arbol-combinado)."""
 from __future__ import annotations
 
+import aislamiento
 import contextlib
 import io
 import os
@@ -44,7 +45,7 @@ class SimulacionCicloTests(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.base = Path(self._tmp.name)
         os.environ["DLC_AUDIT_WORKDIR"] = str(self.base / "wd")
-        self.addCleanup(os.environ.pop, "DLC_AUDIT_WORKDIR", None)
+        self.addCleanup(aislamiento.restaurar_workdir)
         self.work, self.bare = remoto_con_rama(self.base)
         info = fetch(str(self.bare), self.base / "wd" / "trabajo" / "clones", "A")
         self.clone = Path(info["path"])

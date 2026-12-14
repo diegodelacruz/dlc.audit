@@ -1,6 +1,7 @@
 """Política: este repositorio NO guarda informes de auditoría, ni en git ni en disco."""
 from __future__ import annotations
 
+import aislamiento
 import contextlib
 import io
 import json
@@ -108,7 +109,7 @@ class NoReportsPolicyTests(unittest.TestCase):
         before = snapshot()
         with tempfile.TemporaryDirectory() as tmp:
             os.environ["DLC_AUDIT_WORKDIR"] = str(Path(tmp) / "wd")
-            self.addCleanup(os.environ.pop, "DLC_AUDIT_WORKDIR", None)
+            self.addCleanup(aislamiento.restaurar_workdir)
             target = build_target(Path(tmp))
             subprocess.run(["git", "-C", str(target), "branch", "-M", "main"], check=True)
             buf = io.StringIO()

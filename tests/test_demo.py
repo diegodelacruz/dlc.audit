@@ -1,6 +1,7 @@
 """El repositorio de demostración: defectos conocidos, sin secretos y corregible por completo."""
 from __future__ import annotations
 
+import aislamiento
 import contextlib
 import io
 import shutil
@@ -105,7 +106,7 @@ class DemoRepositoryTests(unittest.TestCase):
     def test_purge_removes_the_demo_directory_too(self):
         import os
         os.environ["DLC_AUDIT_WORKDIR"] = str(self.base / "wd")
-        self.addCleanup(os.environ.pop, "DLC_AUDIT_WORKDIR", None)
+        self.addCleanup(aislamiento.restaurar_workdir)
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(main(["demo"]), 0)
             self.assertTrue((self.base / "wd" / "trabajo" / "demo" / "demo-auditoria").is_dir())

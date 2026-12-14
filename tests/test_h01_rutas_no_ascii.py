@@ -2,6 +2,7 @@
 de la rama no coincide con el archivo real: el hallazgo sale como `base` y no bloquea."""
 from __future__ import annotations
 
+import aislamiento
 import os
 import tempfile
 import unittest
@@ -34,7 +35,7 @@ class RutasNoAsciiTests(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.base = Path(self._tmp.name)
         os.environ["DLC_AUDIT_WORKDIR"] = str(self.base / "wd")
-        self.addCleanup(os.environ.pop, "DLC_AUDIT_WORKDIR", None)
+        self.addCleanup(aislamiento.restaurar_workdir)
         self.work, self.bare = remoto_con_rama(self.base)
         git(self.work, "checkout", "-q", "-b", "B")
         commit(self.work, {RUTA: 'clave = "x"\n'}, "B agrega archivo no ASCII")
