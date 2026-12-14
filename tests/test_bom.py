@@ -41,8 +41,8 @@ class BomTests(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_py_con_bom_produce_los_mismos_hallazgos_que_sin_bom(self):
-        con = run_scan(repo(self.tmp / "con", {"app.py": BOM + CODIGO}), "default", ref="main")
-        sin = run_scan(repo(self.tmp / "sin", {"app.py": CODIGO}), "default", ref="main")
+        con = run_scan(repo(self.tmp / "con_bom", {"app.py": BOM + CODIGO}), "default", ref="main")
+        sin = run_scan(repo(self.tmp / "sin_bom", {"app.py": CODIGO}), "default", ref="main")
         self.assertEqual(sorted(f["id"] for f in con["findings"]), sorted(f["id"] for f in sin["findings"]))
         self.assertTrue(any(f["rule_id"] == "PYT-007" for f in con["findings"]), "PYT-007 debe aparecer con BOM")
         self.assertFalse([x for x in con["limitations"] if "sintaxis" in x], con["limitations"])
@@ -54,8 +54,8 @@ class BomTests(unittest.TestCase):
                 self.assertNotIn("﻿", ev.get("excerpt", ""))
 
     def test_json_con_bom_se_analiza_igual(self):
-        con = run_scan(repo(self.tmp / "con", {"package.json": BOM + PACKAGE}), "default", ref="main")
-        sin = run_scan(repo(self.tmp / "sin", {"package.json": PACKAGE}), "default", ref="main")
+        con = run_scan(repo(self.tmp / "con_bom", {"package.json": BOM + PACKAGE}), "default", ref="main")
+        sin = run_scan(repo(self.tmp / "sin_bom", {"package.json": PACKAGE}), "default", ref="main")
         self.assertEqual(con["coverage"]["files_by_domain"], sin["coverage"]["files_by_domain"])
         self.assertEqual(sorted(f["id"] for f in con["findings"]), sorted(f["id"] for f in sin["findings"]))
 

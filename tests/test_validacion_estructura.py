@@ -158,7 +158,7 @@ class ChecklistAndFallbackTests(unittest.TestCase):
         import inspect
         run, _, _ = self.audited_run()
         self.assertNotIn("sin_rama", inspect.signature(render_integrator_prompt).parameters)
-        text = render_integrator_prompt(run, self.base / "con").read_text(encoding="utf-8")
+        text = render_integrator_prompt(run, self.base / "salida_integrador").read_text(encoding="utf-8")
         self.assertIn("git worktree add", text)
         self.assertIn(f"audit/{run['run_id']}", text)
         self.assertNotIn("directorio de trabajo del auditor", text)
