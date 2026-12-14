@@ -59,6 +59,8 @@ class CodificacionGitTests(unittest.TestCase):
                 if isinstance(f, ast.Attribute) and f.attr in ("run", "Popen") and \
                         isinstance(f.value, ast.Name) and f.value.id == "subprocess":
                     claves = {k.arg for k in node.keywords}
+                    if path.name == "objetos.py" and not claves & {"text", "encoding", "universal_newlines"}:
+                        continue  # salida binaria a propósito (cat-file): se decodifica con utf-8 en el propio módulo
                     if "text" in claves or not {"encoding", "errors"} <= claves:
                         malas.append(f"{path.name}:{node.lineno}")
         self.assertEqual(malas, [], "llamadas a subprocess sin encoding='utf-8' y errors='replace'")

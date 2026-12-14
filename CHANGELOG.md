@@ -4,6 +4,13 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Unreleased]
 
+### Cambiado (C3: el análisis lee el commit desde git)
+
+- `dlc_audit/objetos.py`: manifiesto (`ls-tree`) y contenido (`cat-file --batch`) del commit. `scan` y `escaneo` lo usan cuando hay repositorio git; sin él, se mantiene el disco.
+- Los enlaces simbólicos cuentan como archivos con su destino; los submódulos y las rutas no UTF-8 van a `limitations`; `.git/` deja de aparecer en `coverage.excluded`.
+- Las exclusiones comparan rutas POSIX con `fnmatchcase`. El resultado no depende de `core.autocrlf` (`tests/test_c3_objetos.py`).
+- Pendiente: exportación por blobs para el juicio y lectura de `validate` desde el commit (decisión d02).
+
 ### Corregido (commit 3: entorno, UTF-8 y limpieza)
 
 - **C5 versiones mínimas.** Python 3.11 y git 2.25.0 se comprueban al iniciar; error claro con código 2. Git ausente da un mensaje, no una traza. `tests/test_commit3_entorno.py`.

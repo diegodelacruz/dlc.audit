@@ -10,6 +10,7 @@ import re
 from pathlib import Path
 
 from .common import line_key, normalize
+from .objetos import texto_de
 
 
 MAX_TEXT_BYTES = 1_000_000
@@ -29,21 +30,26 @@ LOCKFILES = ("package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock
 # ---------------------------------------------------------------- contexto
 
 class Ctx:
-    def __init__(self, target: Path, files: list[str], sizes: dict[str, int]):
+    """Archivos a analizar. Con `contenido` (commit leído de git, decisión d02) no se toca el disco."""
+
+    def __init__(self, target: Path, files: list[str], sizes: dict[str, int], contenido: dict[str, bytes] | None = None):
         self.target = target
         self.files = files
         self.sizes = sizes
+        self._contenido = contenido
         self._cache: dict[str, str | None] = {}
         self.limitations: list[str] = []
 
     def read(self, rel: str) -> str | None:
         if rel not in self._cache:
-            path = self.target / rel
             if Path(rel).suffix.lower() in BINARY_EXT or self.sizes.get(rel, 0) > MAX_TEXT_BYTES:
                 self._cache[rel] = None
+            elif self._contenido is not None:
+                raw = self._contenido.get(rel)
+                self._cache[rel] = None if raw is None else texto_de(raw)
             else:
                 try:
-                    self._cache[rel] = path.read_text(encoding="utf-8", errors="replace")
+                    self._cache[rel] = (self.target / rel).read_text(encoding="utf-8", errors="replace")
                 except OSError:
                     self._cache[rel] = None
         return self._cache[rel]
@@ -111,14 +117,14 @@ def walk(target: Path, exclude_globs: list[str]) -> tuple[list[str], dict[str, i
         kept = []
         for d in sorted(dirnames):
             rel = d if rel_dir == "." else f"{rel_dir}/{d}"
-            if any(fnmatch.fnmatch(rel + "/x", g) or fnmatch.fnmatch(rel, g.rstrip("/*")) for g in exclude_globs):
+            if any(fnmatch.fnmatchcase(rel + "/x", g) or fnmatch.fnmatchcase(rel, g.rstrip("/*")) for g in exclude_globs):
                 excluded.append(rel + "/")
             else:
                 kept.append(d)
         dirnames[:] = kept
         for name in sorted(filenames):
             rel = name if rel_dir == "." else f"{rel_dir}/{name}"
-            if any(fnmatch.fnmatch(rel, g) for g in exclude_globs):
+            if any(fnmatch.fnmatchcase(rel, g) for g in exclude_globs):
                 excluded.append(rel)
                 continue
             full = Path(dirpath) / name
@@ -587,7 +593,7 @@ def d_skl_agents_md(ctx: Ctx, rule: dict) -> list[dict]:
 def _declared_by_manifest(ctx: Ctx, lang: dict) -> bool:
     """Un manifiesto del lenguaje (nombre o glob, en cualquier carpeta) o un texto dentro de un archivo."""
     manifests = lang.get("manifests", [])
-    if any(fnmatch.fnmatch(Path(rel).name, m) for rel in ctx.files for m in manifests):
+    if any(fnmatch.fnmatchcase(Path(rel).name, m) for rel in ctx.files for m in manifests):
         return True
     for cond in lang.get("manifest_contains", []):
         if any(Path(rel).name == cond["file"] and cond["text"] in (ctx.read(rel) or "") for rel in ctx.files):

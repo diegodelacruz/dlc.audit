@@ -4,6 +4,7 @@ from __future__ import annotations
 import contextlib
 import io
 import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -75,6 +76,10 @@ class DemoRepositoryTests(unittest.TestCase):
             path = repo / rel
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text, encoding="utf-8", newline="\n")
+        # C3 (decisión d02): el análisis lee el commit, así que la corrección se confirma como la haría el integrador.
+        subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
+        subprocess.run(["git", "-C", str(repo), "-c", "user.name=integrador", "-c", "user.email=i@example.invalid",
+                        "commit", "-q", "-m", "Corrección de la demo"], check=True)
         run = run_scan(repo, ref="main")
         self.assertEqual(run["findings"], [], f"El demo corregido aún tiene hallazgos: {rule_ids(run)}")
         run = finish(run, repo)

@@ -24,3 +24,8 @@ Que el resultado dependa solo del commit. Confirmado por el responsable en el Bl
 ## Consecuencias
 - El modo remoto cambia también: deja de leer el disco del clon.
 - Los tamaños de LF y CRLF difieren (son blobs distintos). Las huellas no dependen del tamaño (ver la prueba de huellas estables del Bloque 2, decisión D-02).
+
+## Estado de implementación (2026-12-14)
+- Commit 4: el análisis lee el commit (`manifiesto`, `recorrer` y `contenidos` en `dlc_audit/objetos.py`); `scan` y `escaneo` ya no recorren el disco cuando hay repositorio git. Sin repositorio git, se mantiene el recorrido de disco (caso sin commit).
+- Exclusiones con `fnmatchcase`; orden del recorrido igual que `os.walk`; `.git/` ya no aparece en `coverage.excluded` porque no forma parte del commit.
+- Pendiente (commit 5): exportación por blobs para el juicio (`dlc-auditor` lee disco) y lectura de `validate` desde el commit.

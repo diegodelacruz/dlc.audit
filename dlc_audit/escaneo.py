@@ -18,6 +18,7 @@ from .common import (
     sanitize_url,
     utc_now,
 )
+from .objetos import contenidos, manifiesto, recorrer
 from .scan import Ctx, DETECTORS, domains_of, package_domains, walk
 
 
@@ -44,7 +45,7 @@ def apply_exceptions(findings: list[dict], exceptions: list[dict]) -> tuple[list
         for exc in exceptions:
             if exc["rule_id"] != f["rule_id"]:
                 continue
-            if all(any(fnmatch.fnmatch(ev["path"], g) for g in exc["paths"]) for ev in f["evidence"]):
+            if all(any(fnmatch.fnmatchcase(ev["path"], g) for g in exc["paths"]) for ev in f["evidence"]):
                 covering = exc
                 break
         if covering is None:
@@ -67,8 +68,19 @@ def run_scan(target: Path, profile_name: str = "default", root: Path = ROOT,
     profile = load_profile(profile_name, root)
     catalog = load_catalog(profile, root)
     started = utc_now()
-    files, sizes, excluded = walk(target, profile.get("exclude_globs", []))
-    ctx = Ctx(target, files, sizes)
+    globs = profile.get("exclude_globs", [])
+    info = git_info(target)
+    if info["revision"] != "no-git":
+        # Decisión d02: el análisis lee el commit desde git, no el disco del clon.
+        entradas, lim_objetos = manifiesto(target, info["revision"])
+        files, sizes, excluded = recorrer(entradas, globs)
+        sha_de = {e.ruta: e.sha for e in entradas}
+        por_sha = contenidos(target, [sha_de[r] for r in files])
+        ctx = Ctx(target, files, sizes, {r: por_sha[sha_de[r]] for r in files})
+        ctx.limitations.extend(lim_objetos)
+    else:
+        files, sizes, excluded = walk(target, globs)
+        ctx = Ctx(target, files, sizes)
 
     by_domain: dict[str, int] = {}
     for rel in files:
@@ -99,7 +111,6 @@ def run_scan(target: Path, profile_name: str = "default", root: Path = ROOT,
     for f in findings:
         f["id"] = finding_id(f["rule_id"], f["evidence"])
 
-    info = git_info(target)
     limitations = sorted(set(ctx.limitations))
     for exc in exceptions_used:
         limitations.append(
