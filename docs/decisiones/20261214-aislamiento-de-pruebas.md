@@ -3,7 +3,7 @@
 Estado: aceptada. Origen: respuesta del responsable a la verificación de 6b45535 (2026-12-14).
 
 ## Contexto
-El aislamiento anterior dependía de que `tests/test_0_aislamiento.py` se cargara primero, y varias pruebas quitaban `DLC_AUDIT_WORKDIR`, lo que dejaba la suite en la carpeta por defecto del usuario.
+El aislamiento anterior dependía de que el primer módulo de aislamiento (eliminado) se cargara primero, y varias pruebas quitaban `DLC_AUDIT_WORKDIR`, lo que dejaba la suite en la carpeta por defecto del usuario.
 
 ## Decisión
 - `tests/aislamiento.py` aplica el aislamiento al importarse, una sola vez: fija `DLC_AUDIT_WORKDIR` y redirige `HOME`, `USERPROFILE`, `XDG_STATE_HOME` y `LOCALAPPDATA` a carpetas temporales.
