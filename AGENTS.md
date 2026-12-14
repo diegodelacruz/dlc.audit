@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Reglas para agentes que modifiquen u operen este repositorio. Versión 1.14.
+Reglas para agentes que modifiquen u operen este repositorio. Versión 1.15 (2026-12-14: modo local; decisiones `docs/decisiones/20261214-modo-local-*.md`).
 
 ## 1. Propósito
 
@@ -8,8 +8,8 @@ Reglas para agentes que modifiquen u operen este repositorio. Versión 1.14.
 
 ## 2. Reglas inviolables (modo auditor)
 
-1. **Este repositorio no guarda informes de auditoría, bajo ningún concepto.** Ni versionados en git, ni en ramas, ni en el disco de este repositorio: ni `hallazgos.json`, ni `informe.md`, ni prompts, ni cierres, ni baselines, ni registros de ciclo, ni copias archivadas. Los archivos de trabajo se escriben solo en el directorio temporal (`python -m dlc_audit workdir`), el código rechaza cualquier ruta dentro de este repositorio y `purge` los elimina al cerrar el ciclo. El informe se entrega al usuario en la conversación y, mientras dura el ciclo, vive en la rama `audit/<run_id>` del repositorio auditado. Si un cambio propone guardar un informe aquí (aunque sea de ejemplo), no se hace: se informa al usuario. Las fixtures de pruebas usan repositorios ficticios y datos inventados. La prueba `tests/test_no_reports.py` hace cumplir esta regla.
-2. **No modificar nada del repositorio auditado.** Solo se permiten dos escrituras remotas, ambas sobre ramas `audit/<run_id>`:
+1. **Este repositorio no guarda informes de auditoría, bajo ningún concepto.** Ni versionados en git, ni en ramas, ni en el disco de este repositorio: ni `hallazgos.json`, ni `informe.md`, ni prompts, ni cierres, ni baselines, ni registros de ciclo, ni copias archivadas. Los archivos de trabajo se escriben solo en el directorio temporal (`python -m dlc_audit workdir`), el código rechaza cualquier ruta dentro de este repositorio y `purge` los elimina al cerrar el ciclo. El informe se entrega al usuario en la conversación y, mientras dura el ciclo, vive en la rama `audit/<run_id>` del repositorio auditado (modo remoto). En modo local vive en la carpeta persistente del ciclo (`<base>/ciclos/<clave>/rondas/<run_id>/`), fuera de ambos repositorios, y no hay rama. Si un cambio propone guardar un informe aquí (aunque sea de ejemplo), no se hace: se informa al usuario. Las fixtures de pruebas usan repositorios ficticios y datos inventados. La prueba `tests/test_no_reports.py` hace cumplir esta regla.
+2. **No modificar nada del repositorio auditado.** En modo remoto solo se permiten dos escrituras remotas, ambas sobre ramas `audit/<run_id>`. En modo local dlc.audit no escribe nada en el repositorio del usuario (solo lee commits y referencias; el integrador hace commits en su rama local, fuera de dlc.audit):
    - **Crear** una rama nueva con archivos bajo `.audit/<run_id>/`, a partir de la revisión auditada (`publish`).
    - **Borrar** las ramas `audit/<run_id>` del ciclo cuando el dictamen es `APROBADO` (`cleanup --delete`), tras comprobar que cada rama contiene solo `.audit/<run_id>/`. No se archiva ni se guarda ningún registro.
    - **Modificada el 2026-12-10 (autorizada por el usuario; decisión `20261210-limpieza-de-ciclos-abandonados.md`):** **borrar** también las ramas `audit/<run_id>` de ciclos abandonados de la **misma** rama del objetivo (`cleanup --abandoned`), con simulación previa que las lista, la misma verificación de contenido (solo `.audit/<run_id>/`) y la confirmación explícita del usuario en la conversación de esa lista exacta antes de `--delete`. Nunca borra ciclos de otras ramas ni el ciclo en curso.
@@ -50,7 +50,8 @@ Reglas para agentes que modifiquen u operen este repositorio. Versión 1.14.
 
 Ronda 1 (skill `audit-repo`):
 
-1. `fetch <url>` (si otra rama tiene un ciclo abierto, termina con error: se informa al usuario y solo con su confirmación explícita se repite con `--allow-open-cycle`) → `scan`, o `simulate --scan` si la rama no es `main` → evaluación de reglas de juicio → `validate --assign-ids` → `validate --final` → `render` → `publish --push` (obligatorio en modo remoto).
+0. **Modo local** (ruta del equipo, sin URL): `fetch <ruta> --ref <rama>` (sin clonar) → `scan <ruta> --ref <rama> --base <rama-base>` (sin flag de modo: el modo lo deriva la carpeta) → `closure --repo <ruta>` → `cleanup --repo <ruta>` (cierra el ciclo; no borra ramas). Sin `publish` ni `push`. `baseline <ruta> --run-id <id> --ref <rama>` trae el baseline de la carpeta del ciclo.
+1. `fetch <url>` (modo remoto; si otra rama tiene un ciclo abierto, termina con error: se informa al usuario y solo con su confirmación explícita se repite con `--allow-open-cycle`) → `scan`, o `simulate --scan` si la rama no es `main` → evaluación de reglas de juicio → `validate --assign-ids` → `validate --final` → `render` → `publish --push` (obligatorio en modo remoto).
 2. Entregar al usuario el informe (dictamen, resumen y hallazgos). Solo si el usuario lo solicita, entregar `prompt-integrador.md` completo (bloque de seis acentos graves) con su indicación de conversación.
 
 Ronda N+1 (skill `reaudit`), al recibir el cierre del integrador:

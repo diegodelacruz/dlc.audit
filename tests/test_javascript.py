@@ -4,6 +4,8 @@ Los repositorios son ficticios; ningún secreto es real.
 """
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import json
 import tempfile
 import unittest
@@ -11,7 +13,7 @@ from pathlib import Path
 
 from dlc_audit.common import ROOT, load_catalog, load_profile
 from dlc_audit.requisitos import load_requirements
-from dlc_audit.scan import run_scan
+from dlc_audit.escaneo import run_scan
 from dlc_audit.validate import validate_run
 
 PKG_PINNED = json.dumps({"dependencies": {"left-pad": "1.3.0"}}, indent=2)

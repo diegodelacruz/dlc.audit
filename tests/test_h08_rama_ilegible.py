@@ -2,6 +2,8 @@
 abandonada con aviso y solo se borra con cleanup --abandoned, por nombre exacto confirmado por el usuario."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import os
 import tempfile
 import unittest
@@ -9,6 +11,20 @@ from pathlib import Path
 
 from apoyo_ciclo import commit, git, remoto_con_rama
 from dlc_audit.gitops import GitError, classify_cycles, cleanup_abandoned, fetch, open_cycles
+
+
+import modo_remoto  # noqa: E402  (parche de prueba, decisión d01 opción A)
+
+_parche_remoto = None
+
+
+def setUpModule():
+    global _parche_remoto
+    _parche_remoto = modo_remoto.activar()
+
+
+def tearDownModule():
+    _parche_remoto.stop()
 
 RID = "20261210T100000Z-origin"
 RAMA = f"audit/{RID}"
@@ -20,7 +36,7 @@ class RamaIlegibleTests(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.base = Path(self._tmp.name)
         os.environ["DLC_AUDIT_WORKDIR"] = str(self.base / "wd")
-        self.addCleanup(os.environ.pop, "DLC_AUDIT_WORKDIR", None)
+        self.addCleanup(aislamiento.restaurar_workdir)
         self.work, self.bare = remoto_con_rama(self.base)
         git(self.work, "checkout", "-q", "A")
         git(self.work, "checkout", "-q", "-b", RAMA)

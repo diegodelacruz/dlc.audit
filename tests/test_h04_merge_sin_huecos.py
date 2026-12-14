@@ -2,6 +2,8 @@
 borra las ramas y worktrees del ciclo con nombres literales, tomados de la cadena de rondas del run."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import unittest
 
 from apoyo_ciclo import run_sintetico

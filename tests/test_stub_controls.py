@@ -5,12 +5,14 @@ Los candidatos quedan en severidad low con certeza inferential; no bloquean apro
 """
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import tempfile
 import unittest
 from pathlib import Path
 
 from dlc_audit.common import is_blocking, load_catalog, load_profile
-from dlc_audit.scan import run_scan
+from dlc_audit.escaneo import run_scan
 from dlc_audit.validate import validate_run
 
 

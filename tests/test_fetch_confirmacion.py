@@ -2,6 +2,8 @@
 dentro del workdir) y el siguiente run la incorpora a sus confirmaciones con fecha UTC, una sola vez."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import contextlib
 import io
 import json
@@ -15,12 +17,26 @@ from unittest import mock
 from apoyo_ciclo import remoto_con_rama
 from dlc_audit.__main__ import main
 
+
+import modo_remoto  # noqa: E402  (parche de prueba, decisión d01 opción A)
+
+_parche_remoto = None
+
+
+def setUpModule():
+    global _parche_remoto
+    _parche_remoto = modo_remoto.activar()
+
+
+def tearDownModule():
+    _parche_remoto.stop()
+
 FRASE = "Acepto ver el ciclo abierto de otra rama"
 
 
 def cli(*args: str) -> tuple[int, str]:
     buf = io.StringIO()
-    with contextlib.redirect_stdout(buf), mock.patch("dlc_audit.__main__.auditor_errors", return_value=[], create=True):
+    with contextlib.redirect_stdout(buf), mock.patch("dlc_audit.ciclo.auditor_errors", return_value=[], create=True):
         code = main(list(args))
     return code, buf.getvalue()
 
@@ -31,7 +47,7 @@ class FetchConfirmacionTests(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.base = Path(self._tmp.name)
         os.environ["DLC_AUDIT_WORKDIR"] = str(self.base / "wd")
-        self.addCleanup(os.environ.pop, "DLC_AUDIT_WORKDIR", None)
+        self.addCleanup(aislamiento.restaurar_workdir)
         _, self.bare = remoto_con_rama(self.base)
 
     def clon_con_confirmacion(self) -> Path:

@@ -1,6 +1,8 @@
 """TRN-007 (evidencia file_size) y forma de out_of_scope_changes en el cierre."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import copy
 import tempfile
 import unittest
@@ -8,7 +10,7 @@ from pathlib import Path
 
 from dlc_audit.closure import check_closure
 from dlc_audit.render import render_integrator_prompt, render_prompts, render_report
-from dlc_audit.scan import run_scan
+from dlc_audit.escaneo import run_scan
 from dlc_audit.validate import validate_run
 from test_audit import build_target
 from test_protocol import finish, git

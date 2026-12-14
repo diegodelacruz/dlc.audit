@@ -1,6 +1,8 @@
 """Integridad del repositorio: estructura, enlaces y referencias sin cabos sueltos."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import ast
 import json
 import re
@@ -90,6 +92,18 @@ class DocumentedCommandsTests(unittest.TestCase):
         used = set(re.findall(r"python -m dlc_audit ([a-z][a-z\-]*)", docs))
         self.assertEqual(used - cmds, set(), "se documentan comandos que no existen")
         self.assertEqual(cmds - used, set(), "hay comandos sin documentar")
+
+
+class AislamientoDeModulosTests(unittest.TestCase):
+    """Todo módulo de prueba importa y comprueba el aislamiento (tests/aislamiento.py), con cualquier orden de carga."""
+
+    def test_todo_modulo_de_prueba_importa_el_aislamiento(self):
+        faltan = []
+        for f in sorted((ROOT / "tests").glob("test_*.py")):
+            texto = f.read_text(encoding="utf-8")
+            if not re.search(r"^from tests import aislamiento$", texto, re.M) or "aislamiento.comprobar()" not in texto:
+                faltan.append(f.name)
+        self.assertEqual(faltan, [], "módulos sin aislamiento importado y comprobado")
 
 
 class StructureTests(unittest.TestCase):

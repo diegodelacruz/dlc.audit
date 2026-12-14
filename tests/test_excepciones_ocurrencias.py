@@ -2,6 +2,8 @@
 (decisión 20261210-excepciones-en-juicio-y-ocurrencias)."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import json
 import shutil
 import tempfile
@@ -10,7 +12,7 @@ from pathlib import Path
 
 from dlc_audit.closure import cross_check
 from dlc_audit.common import ROOT, line_key
-from dlc_audit.scan import run_scan
+from dlc_audit.escaneo import run_scan
 from dlc_audit.validate import validate_run
 from apoyo_ciclo import hallazgo, run_sintetico
 
@@ -77,14 +79,14 @@ class OcurrenciasTests(unittest.TestCase):
         run = run_scan(self.target)
         f = next(x for x in run["findings"] if x["rule_id"] == "SQL-001")
         f["occurrences"] = [{"line": 2}, {"line": 99}]
-        errors, _ = validate_run(run, assign_ids=True)
+        errors, _ = validate_run(run, self.target, assign_ids=True)
         self.assertTrue(any("ocurrencia" in e and "99" in e for e in errors), errors)
         f["occurrences"] = [{"line": 2}]
-        errors, _ = validate_run(run, assign_ids=True)
+        errors, _ = validate_run(run, self.target, assign_ids=True)
         self.assertFalse([e for e in errors if "ocurrencia" in e], errors)
         self.assertEqual(f["occurrences"][0]["key"], line_key(SQL.splitlines()[1]))
         f["occurrences"][0]["key"] = "0000000000"
-        errors, _ = validate_run(run)
+        errors, _ = validate_run(run, self.target)
         self.assertTrue(any("ocurrencia" in e for e in errors), errors)
 
     def test_p7_fixed_is_contradicted_only_if_a_listed_occurrence_persists(self):

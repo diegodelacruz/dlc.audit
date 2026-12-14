@@ -217,6 +217,23 @@ Los tres últimos no se aplican a los hallazgos de `approval.always_block` (`cri
 
 La decisión sobre `not_applicable` y `not_fixed` es del auditor: si la evidencia no respalda al integrador, el hallazgo persiste.
 
+## Modo local (repositorio en el equipo)
+
+Decisiones: `docs/decisiones/20261214-modo-local-*.md` y `20261214-aislamiento-de-pruebas.md`.
+
+- **Entrada.** Una **ruta** del equipo es modo local; una URL `https`, `ssh` o `git@` es modo remoto. El modo lo decide la entrada: `scan` no acepta ningún flag de modo. Una carpeta de trabajo de dlc.audit con metadatos de origen (`.git/dlc-audit-origen.json`, escritos por `fetch` y `simulate` remotos) es remota; el repositorio del usuario, fuera de la carpeta de trabajo, es local y necesita un ciclo abierto.
+- **Sin escrituras en el repositorio del usuario.** dlc.audit lee commits y referencias; no hace commits, ramas, checkouts ni push en él. Un clon de trabajo de simulación se crea sin checkout y sin hardlinks.
+- **Ciclo.** `fetch <ruta> --ref <rama>` abre el ciclo de la rama en la carpeta persistente (`<base>/ciclos/<clave>/`). Solo un ciclo abierto por repositorio (exclusión mutua, P12).
+- **Análisis.** `scan` audita el commit de la rama. Los cambios sin commit del checkout detienen el análisis solo si el checkout es la rama auditada; los archivos sin seguimiento son aviso. La limitación lista los archivos que no se auditaron.
+- **Cierre.** `closure` compara la punta declarada con `refs/heads/<rama>` del repositorio del usuario (exclusión mutua en vivo). `cleanup` cierra el ciclo; no borra ramas (no hay ramas `audit/`). `purge <repo> --ciclo --confirmacion "<frase>"` borra la memoria de los ciclos cerrados o abandonados. `ciclo abandonar <clave> --motivo "<texto>" --confirmacion "<frase>"` abandona un ciclo local abierto: no toca el repositorio del usuario, libera la rama para otros ciclos y marca el ciclo como `abandonado`; `fetch` no reabre un ciclo abandonado en silencio.
+- **Memoria y bloqueo.** Las rondas viven en `<ciclo>/rondas/<run_id>/`. `fetch`, `scan`, `closure`, `decide` y `purge --ciclo` toman `ciclo.lock`. Un bloqueo huérfano se informa y solo se libera con `ciclo liberar <clave> --confirmacion "<frase literal>"`.
+- **Integrador local.** Trabaja en su rama local, hace commit y comunica el SHA completo (`git rev-parse HEAD`). No hay push. El merge local usa `git merge --no-ff` en el repositorio del usuario.
+- **Reauditoría.** `baseline <ruta> --run-id <id> --ref <rama>` trae el baseline y las decisiones de la carpeta del ciclo.
+- **Guardia del juicio.** `guardia` compara el estado de git y las puntas de todas las ramas del repositorio del usuario antes y después del juicio.
+- **Resolución temporal.** `started_at` y `approved_at` llevan microsegundos (UTC): una decisión aprobada justo antes de iniciar la ronda se aplica.
+
+Modo remoto: sin cambios de principio; el borrado manual de ramas está listado con su enlace (`cleanup`), y no bloquea el cierre.
+
 ## Riesgos y límites [Inferencial]
 
 - **Permisos:** publicar la rama exige escritura en el repositorio auditado. Sin ella, `publish --push` se detiene con error y el auditor pide permiso de escritura al usuario; no hay flujo sin rama (decisión `decisiones/20261210-rama-de-auditoria-obligatoria.md`, que reemplaza en ese punto a `20261203-validacion-estructural-checklist-y-entrega-md.md`).

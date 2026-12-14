@@ -1,4 +1,5 @@
-"""Inventario y detectores deterministas. Solo lee el repositorio objetivo."""
+"""Detectores de hallazgos de dlc.audit (reglas deterministas)."""
+
 from __future__ import annotations
 
 import ast
@@ -8,11 +9,10 @@ import os
 import re
 from pathlib import Path
 
-from . import __version__
-from .common import (
-    SCHEMA_VERSION, ROOT, _git, current_ref, finding_id, git_info, line_key, load_catalog, load_profile,
-    normalize, sanitize_url, utc_now,
-)
+from .common import line_key, normalize
+from .common import texto_analizable
+from .objetos import texto_de
+
 
 MAX_TEXT_BYTES = 1_000_000
 SQL_EXT = {".sql", ".pks", ".pkb", ".pls", ".plb", ".prc", ".fnc", ".trg", ".vw", ".pck"}
@@ -31,21 +31,26 @@ LOCKFILES = ("package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock
 # ---------------------------------------------------------------- contexto
 
 class Ctx:
-    def __init__(self, target: Path, files: list[str], sizes: dict[str, int]):
+    """Archivos a analizar. Con `contenido` (commit leído de git, decisión d02) no se toca el disco."""
+
+    def __init__(self, target: Path, files: list[str], sizes: dict[str, int], contenido: dict[str, bytes] | None = None):
         self.target = target
         self.files = files
         self.sizes = sizes
+        self._contenido = contenido
         self._cache: dict[str, str | None] = {}
         self.limitations: list[str] = []
 
     def read(self, rel: str) -> str | None:
         if rel not in self._cache:
-            path = self.target / rel
             if Path(rel).suffix.lower() in BINARY_EXT or self.sizes.get(rel, 0) > MAX_TEXT_BYTES:
                 self._cache[rel] = None
+            elif self._contenido is not None:
+                raw = self._contenido.get(rel)
+                self._cache[rel] = None if raw is None else texto_de(raw)
             else:
                 try:
-                    self._cache[rel] = path.read_text(encoding="utf-8", errors="replace")
+                    self._cache[rel] = texto_analizable((self.target / rel).read_bytes())
                 except OSError:
                     self._cache[rel] = None
         return self._cache[rel]
@@ -113,14 +118,14 @@ def walk(target: Path, exclude_globs: list[str]) -> tuple[list[str], dict[str, i
         kept = []
         for d in sorted(dirnames):
             rel = d if rel_dir == "." else f"{rel_dir}/{d}"
-            if any(fnmatch.fnmatch(rel + "/x", g) or fnmatch.fnmatch(rel, g.rstrip("/*")) for g in exclude_globs):
+            if any(fnmatch.fnmatchcase(rel + "/x", g) or fnmatch.fnmatchcase(rel, g.rstrip("/*")) for g in exclude_globs):
                 excluded.append(rel + "/")
             else:
                 kept.append(d)
         dirnames[:] = kept
         for name in sorted(filenames):
             rel = name if rel_dir == "." else f"{rel_dir}/{name}"
-            if any(fnmatch.fnmatch(rel, g) for g in exclude_globs):
+            if any(fnmatch.fnmatchcase(rel, g) for g in exclude_globs):
                 excluded.append(rel)
                 continue
             full = Path(dirpath) / name
@@ -589,7 +594,7 @@ def d_skl_agents_md(ctx: Ctx, rule: dict) -> list[dict]:
 def _declared_by_manifest(ctx: Ctx, lang: dict) -> bool:
     """Un manifiesto del lenguaje (nombre o glob, en cualquier carpeta) o un texto dentro de un archivo."""
     manifests = lang.get("manifests", [])
-    if any(fnmatch.fnmatch(Path(rel).name, m) for rel in ctx.files for m in manifests):
+    if any(fnmatch.fnmatchcase(Path(rel).name, m) for rel in ctx.files for m in manifests):
         return True
     for cond in lang.get("manifest_contains", []):
         if any(Path(rel).name == cond["file"] and cond["text"] in (ctx.read(rel) or "") for rel in ctx.files):
@@ -1334,121 +1339,3 @@ DETECTORS = {
 
 
 # ---------------------------------------------------------------- excepciones aceptadas
-
-def active_exceptions(profile: dict, target_name: str, today: str) -> list[dict]:
-    """Excepciones del perfil vigentes hoy y aplicables al objetivo (por nombre o '*')."""
-    out = []
-    for exc in profile.get("accepted_exceptions", []):
-        if exc.get("repo") not in (target_name, "*"):
-            continue
-        if exc.get("valid_from", "0000-01-01") > today:
-            continue
-        if exc.get("valid_to") and exc["valid_to"] < today:
-            continue
-        out.append(exc)
-    return out
-
-
-def apply_exceptions(findings: list[dict], exceptions: list[dict]) -> tuple[list[dict], list[dict]]:
-    """Separa (hallazgos vigentes, excepciones usadas). Un hallazgo queda cubierto solo si
-    toda su evidencia coincide con los globs de una excepción de su misma regla."""
-    kept, used = [], {}
-    for f in findings:
-        covering = None
-        for exc in exceptions:
-            if exc["rule_id"] != f["rule_id"]:
-                continue
-            if all(any(fnmatch.fnmatch(ev["path"], g) for g in exc["paths"]) for ev in f["evidence"]):
-                covering = exc
-                break
-        if covering is None:
-            kept.append(f)
-        else:
-            entry = used.setdefault(covering["id"], {"id": covering["id"], "rule_id": covering["rule_id"],
-                                                     "reason": covering["reason"],
-                                                     "approved_by": covering["approved_by"], "paths": []})
-            entry["paths"].extend(ev["path"] for ev in f["evidence"])
-    return kept, list(used.values())
-
-
-# ---------------------------------------------------------------- orquestación
-
-def run_scan(target: Path, profile_name: str = "default", root: Path = ROOT,
-             ref: str | None = None, baseline: dict | None = None) -> dict:
-    target = target.resolve()
-    if not target.is_dir():
-        raise SystemExit(f"El objetivo no es un directorio: {target}")
-    profile = load_profile(profile_name, root)
-    catalog = load_catalog(profile, root)
-    started = utc_now()
-    files, sizes, excluded = walk(target, profile.get("exclude_globs", []))
-    ctx = Ctx(target, files, sizes)
-
-    by_domain: dict[str, int] = {}
-    for rel in files:
-        for d in domains_of(rel):
-            by_domain[d] = by_domain.get(d, 0) + 1
-    for doms in package_domains(ctx).values():
-        for d in doms:
-            by_domain[d] = by_domain.get(d, 0) + 1
-    present = set(by_domain)
-
-    rules_status, findings = [], []
-    for rule in catalog.values():
-        applies = rule["applies_to"]
-        applicable = "*" in applies or bool(present.intersection(applies))
-        entry = {"id": rule["id"], "version": rule["version"], "method": rule["method"]}
-        if not applicable:
-            entry.update(status="not_applicable", note=f"Sin archivos de dominio: {', '.join(applies)}.")
-        elif rule["method"] == "judgment":
-            entry["status"] = "pending"
-        else:
-            entry["status"] = "evaluated"
-            findings.extend(DETECTORS[rule["detector"]](ctx, rule))
-        rules_status.append(entry)
-
-    exceptions = active_exceptions(profile, target.name, started[:10])
-    findings, exceptions_used = apply_exceptions(findings, exceptions)
-
-    for f in findings:
-        f["id"] = finding_id(f["rule_id"], f["evidence"])
-
-    info = git_info(target)
-    limitations = sorted(set(ctx.limitations))
-    for exc in exceptions_used:
-        limitations.append(
-            f"Excepción aceptada {exc['id']} ({exc['rule_id']}, aprobada por {exc['approved_by']}): "
-            f"{len(exc['paths'])} hallazgo(s) no se informan. Motivo: {exc['reason']}")
-    if info["dirty"]:
-        limitations.append("El repositorio objetivo tiene cambios sin commitear; la auditoría no es reproducible por revisión.")
-    if info["revision"] == "no-git":
-        limitations.append("El objetivo no es un repositorio git (o git no está disponible); no hay revisión registrada.")
-    limitations.append("Los hallazgos con confidence=inferential provienen de detección heurística y pueden ser falsos positivos.")
-
-    name = target.name
-    stamp = started.replace("-", "").replace(":", "")[:15] + "Z"
-    round_no = (baseline.get("round", 1) + 1) if baseline else 1
-    run_id = f"{stamp}-{name}" if round_no == 1 else f"{stamp}-r{round_no}-{name}"
-    run = {
-        "schema_version": SCHEMA_VERSION,
-        "run_id": run_id,
-        "auditor": {"name": "dlc.audit", "version": __version__,
-                    "revision": _git(root, "rev-parse", "HEAD") or "no-git"},
-        "profile": {"name": profile["name"], "version": profile["version"]},
-        "round": round_no,
-        "baseline_run_id": baseline["run_id"] if baseline else None,
-        "target": {"name": name, "path": str(target), **info,
-                   "url": sanitize_url(_git(target, "remote", "get-url", "origin") or ""),
-                   "ref": ref or current_ref(target)},
-        "started_at": started, "finished_at": None,
-        "coverage": {"files_total": len(files), "files_by_domain": dict(sorted(by_domain.items())),
-                     "excluded": excluded, "accepted_exceptions": exceptions_used,
-                     "exceptions_vigentes": exceptions},
-        "rules": rules_status,
-        "executive_summary": "",
-        "limitations": limitations,
-        "findings": findings,
-    }
-    from .bloqueo import contexto_ciclo
-    contexto_ciclo(run, baseline, target if baseline else None)
-    return run

@@ -2,6 +2,8 @@
 de la rama no coincide con el archivo real: el hallazgo sale como `base` y no bloquea."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import os
 import tempfile
 import unittest
@@ -10,6 +12,20 @@ from pathlib import Path
 from dlc_audit.gitops import fetch, simulate_integration
 from dlc_audit.validate import _assign_origin
 from apoyo_ciclo import commit, git, remoto_con_rama
+
+
+import modo_remoto  # noqa: E402  (parche de prueba, decisión d01 opción A)
+
+_parche_remoto = None
+
+
+def setUpModule():
+    global _parche_remoto
+    _parche_remoto = modo_remoto.activar()
+
+
+def tearDownModule():
+    _parche_remoto.stop()
 
 RUTA = "configuración-ñandú.py"
 
@@ -20,7 +36,7 @@ class RutasNoAsciiTests(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.base = Path(self._tmp.name)
         os.environ["DLC_AUDIT_WORKDIR"] = str(self.base / "wd")
-        self.addCleanup(os.environ.pop, "DLC_AUDIT_WORKDIR", None)
+        self.addCleanup(aislamiento.restaurar_workdir)
         self.work, self.bare = remoto_con_rama(self.base)
         git(self.work, "checkout", "-q", "-b", "B")
         commit(self.work, {RUTA: 'clave = "x"\n'}, "B agrega archivo no ASCII")

@@ -1,6 +1,8 @@
 """Documentación verificable: cumplimiento con fuentes, registro de decisiones y criterios."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import re
 import unittest
 

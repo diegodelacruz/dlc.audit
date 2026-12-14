@@ -1,9 +1,12 @@
 """El repositorio de demostración: defectos conocidos, sin secretos y corregible por completo."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import contextlib
 import io
 import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -11,7 +14,7 @@ from pathlib import Path
 from dlc_audit.__main__ import main
 from dlc_audit.common import ROOT, PolicyError, load_profile, verdict
 from dlc_audit.demo import EXPECTED, FILES, build_demo
-from dlc_audit.scan import run_scan
+from dlc_audit.escaneo import run_scan
 from dlc_audit.validate import validate_run
 from test_protocol import finish
 
@@ -75,6 +78,10 @@ class DemoRepositoryTests(unittest.TestCase):
             path = repo / rel
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text, encoding="utf-8", newline="\n")
+        # C3 (decisión d02): el análisis lee el commit, así que la corrección se confirma como la haría el integrador.
+        subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
+        subprocess.run(["git", "-C", str(repo), "-c", "user.name=integrador", "-c", "user.email=i@example.invalid",
+                        "commit", "-q", "-m", "Corrección de la demo"], check=True)
         run = run_scan(repo, ref="main")
         self.assertEqual(run["findings"], [], f"El demo corregido aún tiene hallazgos: {rule_ids(run)}")
         run = finish(run, repo)
@@ -100,12 +107,12 @@ class DemoRepositoryTests(unittest.TestCase):
     def test_purge_removes_the_demo_directory_too(self):
         import os
         os.environ["DLC_AUDIT_WORKDIR"] = str(self.base / "wd")
-        self.addCleanup(os.environ.pop, "DLC_AUDIT_WORKDIR", None)
+        self.addCleanup(aislamiento.restaurar_workdir)
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(main(["demo"]), 0)
-            self.assertTrue((self.base / "wd" / "demo" / "demo-auditoria").is_dir())
+            self.assertTrue((self.base / "wd" / "trabajo" / "demo" / "demo-auditoria").is_dir())
             self.assertEqual(main(["purge", "demo-auditoria"]), 0)
-        self.assertFalse((self.base / "wd" / "demo" / "demo-auditoria").exists())
+        self.assertFalse((self.base / "wd" / "trabajo" / "demo" / "demo-auditoria").exists())
 
     def test_cli_prints_the_expected_rules(self):
         buf = io.StringIO()

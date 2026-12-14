@@ -1,6 +1,8 @@
 """Pruebas de extremo a extremo: scan -> validate -> render sobre un objetivo sintético."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import copy
 import json
 import subprocess
@@ -10,7 +12,8 @@ from pathlib import Path
 
 from dlc_audit.common import finding_id, load_catalog, load_profile
 from dlc_audit.render import render_prompts, render_report
-from dlc_audit.scan import mask_sql, parse_frontmatter, run_scan
+from dlc_audit.scan import mask_sql, parse_frontmatter
+from dlc_audit.escaneo import run_scan
 from dlc_audit.validate import validate_run
 
 SQL_BAD = (
@@ -201,7 +204,7 @@ if __name__ == "__main__":
 
 class AcceptedExceptionsTests(unittest.TestCase):
     def test_covered_findings_are_dropped_and_declared(self):
-        from dlc_audit.scan import apply_exceptions, active_exceptions
+        from dlc_audit.escaneo import apply_exceptions, active_exceptions
         exc = {"id": "EXC-T", "repo": "objetivo", "rule_id": "TRN-007", "paths": ["fx/*.zip"],
                "reason": "fixture", "approved_by": "t", "valid_from": "2026-01-01", "valid_to": None}
         mk = lambda rule, path: {"rule_id": rule, "evidence": [{"path": path}]}

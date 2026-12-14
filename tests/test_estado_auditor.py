@@ -1,6 +1,8 @@
 """P13: dlc.audit comprueba su propio estado antes de auditar (decisión 20261210-estado-del-auditor)."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import contextlib
 import io
 import os
@@ -10,7 +12,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from dlc_audit import __main__ as cli_mod
+from dlc_audit import ciclo as cli_mod
+from dlc_audit.__main__ import main as cli_main
 from apoyo_ciclo import commit, git
 
 
@@ -20,7 +23,7 @@ class EstadoAuditorTests(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.base = Path(self._tmp.name)
         os.environ["DLC_AUDIT_WORKDIR"] = str(self.base / "wd")
-        self.addCleanup(os.environ.pop, "DLC_AUDIT_WORKDIR", None)
+        self.addCleanup(aislamiento.restaurar_workdir)
         origen = self.base / "origen-auditor"
         origen.mkdir()
         git(origen, "init", "-q", "-b", "main")
@@ -45,8 +48,8 @@ class EstadoAuditorTests(unittest.TestCase):
         target.mkdir()
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf), \
-                mock.patch("dlc_audit.__main__.auditor_errors", return_value=["dlc.audit: cambios sin commit"]):
-            code = cli_mod.main(["scan", str(target)])
+                mock.patch("dlc_audit.ciclo.auditor_errors", return_value=["dlc.audit: cambios sin commit"]):
+            code = cli_main(["scan", str(target)])
         self.assertEqual(code, 1)
         self.assertIn("ERROR: dlc.audit: cambios sin commit", buf.getvalue())
         self.assertIn("No se generaron hallazgos.", buf.getvalue())

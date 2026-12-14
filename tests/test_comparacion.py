@@ -1,6 +1,8 @@
 """Vínculo de hallazgos entre rondas por regla y ubicación lógica (no por texto citado)."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import unittest
 
 from dlc_audit.closure import cross_check

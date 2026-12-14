@@ -1,6 +1,8 @@
 """Endurecimiento: datos no confiables (cierre del integrador, refs, remotos) y fuga de secretos."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import json
 import subprocess
 import tempfile
@@ -11,9 +13,23 @@ from dlc_audit.closure import check_closure
 from dlc_audit.common import save_json
 from dlc_audit.gitops import GitError, cycle_branches, fetch, publish, resolve_ref
 from dlc_audit.render import render_integrator_prompt, render_prompts, render_report
-from dlc_audit.scan import run_scan
+from dlc_audit.escaneo import run_scan
 from test_audit import build_target
 from test_protocol import finish, git
+
+
+import modo_remoto  # noqa: E402  (parche de prueba, decisión d01 opción A)
+
+_parche_remoto = None
+
+
+def setUpModule():
+    global _parche_remoto
+    _parche_remoto = modo_remoto.activar()
+
+
+def tearDownModule():
+    _parche_remoto.stop()
 
 
 def make_remote(base: Path, name: str = "origin.git") -> tuple[Path, Path]:

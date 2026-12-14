@@ -2,6 +2,8 @@
 se exigen en el cierre. Un hallazgo que bloquea (always_block) sigue siendo corregible."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import unittest
 
 from dlc_audit.common import corregibles

@@ -15,6 +15,21 @@ Detalle y garantías: [docs/protocolo.md](docs/protocolo.md).
 
 > **Estado:** v1 incompleta. El núcleo y el protocolo funcionan con Claude Code, pero la prueba de punta a punta en esa plataforma está pendiente del usuario. Codex, ChatGPT y Antigravity son instalables; su ejecución es **[No verificado]** hasta que alguien la pruebe. Ver [docs/alcance.md](docs/alcance.md).
 
+## Modo local (repositorio en tu equipo)
+
+Para auditar un repositorio que está en su equipo, indique la **ruta** (no una URL). El modo se deriva de la carpeta: `fetch <ruta> --ref <rama>` abre el ciclo sin clonar, `scan <ruta> --ref <rama> --base <rama-base>` audita el commit de la rama y `closure`, `cleanup` y `purge --ciclo` cierran el ciclo. No hay `publish` ni `push` en modo local, y dlc.audit no escribe nada en su repositorio. Detalle y pasos de prueba manual en `docs/protocolo.md` y `docs/prueba-extremo-a-extremo.md`.
+
+## Cambio incompatible: `DLC_AUDIT_WORKDIR` y la carpeta de trabajo
+
+Desde el commit 8 de la rama del modo local:
+
+| | Antes | Ahora |
+|---|---|---|
+| Valor por defecto (todos los modos) | Carpeta temporal del sistema: `<temporal>/dlc-audit` | Carpeta persistente por sistema operativo: Windows `%LOCALAPPDATA%\dlc-audit`; macOS `~/Library/Application Support/dlc-audit`; Linux `$XDG_STATE_HOME/dlc-audit` o `~/.local/state/dlc-audit` |
+| `DLC_AUDIT_WORKDIR` | Carpeta de trabajo (clones, runs, paquetes…) | Carpeta **base**. El trabajo va en `<base>/trabajo/` y la memoria de los ciclos locales en `<base>/ciclos/` |
+
+Quien fijaba `DLC_AUDIT_WORKDIR` para apuntar a una carpeta de trabajo debe apuntarla ahora a la base; las subcarpetas (`runs`, `clones`, `demo`, `simulations`, `packages`, `integracion`, `exportaciones`) se crean dentro de `trabajo/`. `purge` valida también la base.
+
 ## Qué audita (Fase 1)
 
 | Dominio | Ejemplos de reglas |
@@ -92,6 +107,18 @@ Detalle, fuentes y límites: [docs/multiplataforma.md](docs/multiplataforma.md).
 
 ## Uso
 
+Para liberar un bloqueo huérfano de un ciclo local (solo con la frase literal del usuario; nunca automático):
+
+```bash
+python -m dlc_audit ciclo liberar <clave-del-ciclo> --confirmacion "<frase literal del usuario>"
+```
+
+Para abandonar un ciclo local que no llegará a un dictamen `APROBADO` (no toca el repositorio del usuario; libera la rama para otros ciclos; después `purge --ciclo` borra su memoria):
+
+```bash
+python -m dlc_audit ciclo abandonar <clave-del-ciclo> --motivo "<motivo>" --confirmacion "<frase literal del usuario>"
+```
+
 ### Ronda 1
 
 En la plataforma, dentro de este repositorio (en Claude Code se invoca como `/audit-repo`):
@@ -117,7 +144,7 @@ El auditor trae el baseline de la rama `audit/<run_id>`, verifica lo declarado c
 
 Con `APROBADO`, el auditor **elimina las ramas `audit/*` del ciclo**, te **pregunta si genera el prompt de merge** a la rama principal y, al terminar, **purga sus archivos de trabajo**. El merge lo ejecuta el integrador con ese prompt; el auditor no modifica nada más del repositorio auditado.
 
-> **Este repositorio no guarda informes de auditoría, bajo ningún concepto.** Los archivos de trabajo van al directorio temporal del sistema (`python -m dlc_audit workdir`), el código rechaza cualquier ruta dentro de este repositorio y el informe final solo queda en la conversación. Una prueba automática lo verifica.
+> **Este repositorio no guarda informes de auditoría, bajo ningún concepto.** Los archivos de trabajo van a la carpeta de trabajo de dlc.audit (`python -m dlc_audit workdir`: `<base>/trabajo`; la base es la carpeta persistente del sistema, ver *Cambio incompatible* más abajo), el código rechaza cualquier ruta dentro de este repositorio y el informe final solo queda en la conversación. Una prueba automática lo verifica.
 
 ### Manual (sin skills)
 
@@ -180,11 +207,12 @@ docs/decisiones/         registro de decisiones de diseño, con índice
 rules/                   catálogos de reglas (JSON, versionados)
 profiles/                perfiles: catálogos, severidades, convenciones de prompts
 templates/               plantillas de informe y de prompts (integrador, cambio y merge)
-dlc_audit/               CLI: scan, validate, render, fetch, publish, closure, cleanup, merge-prompt, revision, purge, workdir, skills, demo; `requisitos.py` carga los requisitos oficiales (Python, solo biblioteca estándar)
+dlc_audit/               CLI: scan, validate, render, fetch, publish, closure, cleanup, merge-prompt, revision, purge, workdir, skills, demo, ciclo (liberar); `requisitos.py` carga los requisitos oficiales (Python, solo biblioteca estándar)
 skills/                  fuente única de las skills portables (audit-repo, reaudit)
 .claude/skills/          copia generada para Claude Code (no editar)
 .agents/skills/          copia generada para Codex y Antigravity (no editar)
 .claude/agents/          subagente opcional dlc-auditor (solo Claude Code)
+.github/workflows/      CI: pruebas en Windows, macOS y Linux con Python 3.11 y 3.x (pruebas.yml)
 tests/                   pruebas (unittest)
 ```
 

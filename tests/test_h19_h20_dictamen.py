@@ -2,6 +2,8 @@
 pendiente (dictamen APROBADO). Un critical o high heredado aparece en "Deuda grave heredada de la base"."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import tempfile
 import unittest
 from pathlib import Path

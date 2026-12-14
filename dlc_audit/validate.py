@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 from .common import (
+    texto_utf8,
     CONFIDENCES, DETECTORS, EFFORTS, EVIDENCE_TYPES, METHODS, ROOT, RULE_STATUSES, SCHEMA_VERSION,
     SEVERITIES, finding_id, line_key, load_catalog, load_profile, normalize,
 )
@@ -49,7 +50,7 @@ def _check_evidence(ev: dict, target: Path | None, label: str, errors: list[str]
     if not isinstance(ls, int) or not isinstance(le, int) or ls < 1 or le < ls:
         errors.append(f"{label}: líneas inválidas ({ls}-{le}).")
         return False
-    lines = full.read_text(encoding="utf-8", errors="replace").splitlines()
+    lines = texto_utf8(full.read_bytes()).splitlines()
     if le > len(lines):
         errors.append(f"{label}: {path} tiene {len(lines)} líneas; se cita hasta {le}.")
         return False
@@ -77,7 +78,7 @@ def _check_occurrences(f: dict, target: Path | None, label: str, errors: list[st
     redacted = any(ev.get("redacted") for ev in f["evidence"])
     lines = None
     if target is not None and first.get("type") == "file" and (target / first["path"]).is_file():
-        lines = (target / first["path"]).read_text(encoding="utf-8", errors="replace").splitlines()
+        lines = texto_utf8((target / first["path"]).read_bytes()).splitlines()
     for o in occ:
         n = o.get("line")
         if not isinstance(n, int) or isinstance(n, bool) or n < 1:
@@ -100,7 +101,7 @@ def _check_occurrences(f: dict, target: Path | None, label: str, errors: list[st
 
 def _apply_judgment_exceptions(run: dict) -> None:
     """P6: las excepciones vigentes del perfil también filtran los hallazgos de juicio."""
-    from .scan import apply_exceptions
+    from .escaneo import apply_exceptions
     exceptions = run.get("coverage", {}).get("exceptions_vigentes") or []
     agent = [f for f in run["findings"] if f.get("detected_by") == "agent"]
     if not exceptions or not agent:
@@ -164,6 +165,16 @@ def validate_run(run: dict, target: Path | None = None, final: bool = False,
     if run["schema_version"] != SCHEMA_VERSION:
         errors.append(f"schema_version {run['schema_version']!r} no soportada (se esperaba {SCHEMA_VERSION}).")
 
+    if target is None and "exportacion" in run:
+        # Decisión d02: la evidencia se verifica contra la exportación del commit, no contra el disco del clon.
+        exportacion = run.get("exportacion")
+        if not isinstance(exportacion, dict) or not exportacion.get("carpeta"):
+            errors.append("Run sin exportación del commit auditado: vuelva a ejecutar scan.")
+            return errors, warnings
+        if not Path(exportacion["carpeta"]).is_dir():
+            errors.append("La exportación del commit auditado no existe (¿purgada?): vuelva a ejecutar scan.")
+            return errors, warnings
+        target = Path(exportacion["carpeta"])
     if target is None and run["target"].get("path"):
         candidate = Path(run["target"]["path"])
         target = candidate if candidate.is_dir() else None

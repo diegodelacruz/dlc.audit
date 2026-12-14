@@ -2,6 +2,8 @@
 (decisión 20261210-memoria-del-ciclo-y-aprobaciones)."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import contextlib
 import io
 import json
@@ -20,9 +22,23 @@ from dlc_audit.gitops import fetch
 from apoyo_ciclo import commit, git, hallazgo, remoto_con_rama, run_sintetico
 
 
+import modo_remoto  # noqa: E402  (parche de prueba, decisión d01 opción A)
+
+_parche_remoto = None
+
+
+def setUpModule():
+    global _parche_remoto
+    _parche_remoto = modo_remoto.activar()
+
+
+def tearDownModule():
+    _parche_remoto.stop()
+
+
 def cli(*args: str) -> tuple[int, str]:
     buf = io.StringIO()
-    with contextlib.redirect_stdout(buf), mock.patch("dlc_audit.__main__.auditor_errors", return_value=[], create=True):
+    with contextlib.redirect_stdout(buf), mock.patch("dlc_audit.ciclo.auditor_errors", return_value=[], create=True):
         code = main(list(args))
     return code, buf.getvalue()
 
@@ -75,7 +91,7 @@ class DecisionesTests(unittest.TestCase):
 
     def test_p8_approved_at_is_computed_by_code_in_utc(self):
         entry = memoria.registrar(self.baseline_path, self.fid, "limitacion", "m", "usuario", profile=self.profile, confirmacion="Lo apruebo en esta conversación")
-        self.assertRegex(entry["approved_at"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+        self.assertRegex(entry["approved_at"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{6})?Z$")
 
     def test_p4_decisions_are_inherited_by_the_next_run(self):
         memoria.registrar(self.baseline_path, self.fid, "falso_positivo", "m", "usuario", now="2026-12-10T09:00:00Z", confirmacion="Lo apruebo en esta conversación")
@@ -167,7 +183,7 @@ class MemoriaEnRamaTests(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.base = Path(self._tmp.name)
         os.environ["DLC_AUDIT_WORKDIR"] = str(self.base / "wd")
-        self.addCleanup(os.environ.pop, "DLC_AUDIT_WORKDIR", None)
+        self.addCleanup(aislamiento.restaurar_workdir)
         self.work, self.bare = remoto_con_rama(self.base)
         self.rid = "20261210T100000Z-ficticio"
         git(self.work, "checkout", "-q", "-b", f"audit/{self.rid}", "A")

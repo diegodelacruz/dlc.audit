@@ -1,6 +1,8 @@
 """Análisis del árbol combinado (main + rama): lo que la rama sola no muestra y la publicación bloqueada si está atrasada."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import subprocess
 import tempfile
 import unittest
@@ -9,7 +11,21 @@ from pathlib import Path
 
 from dlc_audit.common import save_json
 from dlc_audit.gitops import GitError, publish, simulate_integration
-from dlc_audit.scan import run_scan
+from dlc_audit.escaneo import run_scan
+
+
+import modo_remoto  # noqa: E402  (parche de prueba, decisión d01 opción A)
+
+_parche_remoto = None
+
+
+def setUpModule():
+    global _parche_remoto
+    _parche_remoto = modo_remoto.activar()
+
+
+def tearDownModule():
+    _parche_remoto.stop()
 
 ID = ["-c", "user.name=t", "-c", "user.email=t@t"]
 
@@ -96,7 +112,7 @@ class BehindConfirmationTests(unittest.TestCase):
     def setUp(self):
         # P13: el estado de dlc.audit (limpio y subido) se prueba en test_estado_auditor; aquí no depende
         # del checkout de quien ejecuta las pruebas.
-        guard = mock.patch("dlc_audit.__main__.auditor_errors", return_value=[])
+        guard = mock.patch("dlc_audit.ciclo.auditor_errors", return_value=[])
         guard.start()
         self.addCleanup(guard.stop)
         self._tmp = tempfile.TemporaryDirectory()

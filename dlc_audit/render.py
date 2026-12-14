@@ -18,7 +18,7 @@ EFFORT_ES = {"S": "S (menos de 1 h)", "M": "M (menos de 1 día)", "L": "L (más 
 
 
 def _template(name: str, root: Path) -> Template:
-    return Template((root / "templates" / name).read_text(encoding="utf-8"))
+    return Template((root / "templates" / name).read_text(encoding="utf-8-sig"))
 
 
 def _slug(text: str) -> str:
@@ -203,8 +203,9 @@ def render_integrator_prompt(run: dict, out_dir: Path, root: Path = ROOT) -> Pat
     )
     conv_i, why_i = _conversation(profile, "integrator")
     conv_a, why_a = _conversation(profile, "auditor")
-    text = _template("prompt-integrador.md.tmpl", root).substitute(
-        round=run.get("round", 1), repo_url=run["target"].get("url") or run["target"]["name"],
+    nombre = "prompt-integrador-local.md.tmpl" if run.get("modo") == "local" else "prompt-integrador.md.tmpl"
+    text = _template(nombre, root).substitute(
+        round=run.get("round", 1), repo_url=_repo_url(run),
         ref=run["target"].get("ref", "main"), revision=run["target"]["revision"],
         verdict=verdict(run["findings"], profile), n_total=len(findings),
         n_blocking=sum(1 for f in findings if is_blocking(f, profile)),
@@ -214,6 +215,21 @@ def render_integrator_prompt(run: dict, out_dir: Path, root: Path = ROOT) -> Pat
     path = out_dir / "prompt-integrador.md"
     path.write_text(text, encoding="utf-8", newline="\n")
     return path
+
+
+MERGE_COMMANDS_LOCAL = {
+    "no-ff": ["git checkout {base}", 'git merge --no-ff {branch} -m "Integra {branch} (auditoría aprobada {run})"'],
+    "squash": ["git checkout {base}", "git merge --squash {branch}",
+               'git commit -m "Integra {branch} (auditoría aprobada {run})"'],
+    "ff-only": ["git checkout {base}", "git merge --ff-only {branch}"],
+}
+
+
+def _repo_url(run: dict) -> str:
+    """Modo remoto: la URL. Modo local: la ruta del repositorio del usuario (la conversación la necesita)."""
+    if run.get("modo") == "local":
+        return str(run["target"].get("path") or run["target"]["name"])
+    return run["target"].get("url") or run["target"]["name"]
 
 
 MERGE_COMMANDS = {
@@ -256,25 +272,31 @@ def render_merge_prompt(final_run: dict, branch: str, base: str, root: Path = RO
         return None
     profile = load_profile(final_run["profile"]["name"], root)
     strategy = profile.get("merge", {}).get("strategy", "no-ff")
-    if strategy not in MERGE_COMMANDS:
-        raise ValueError(f"Estrategia de merge desconocida: {strategy}")
     fmt = {"base": base, "branch": branch, "run": final_run["run_id"]}
     indent = "   "
-    merge_cmds = "\n".join(indent + c.format(**fmt) for c in MERGE_COMMANDS[strategy])
+    local = final_run.get("modo") == "local"
+    comandos = MERGE_COMMANDS_LOCAL if local else MERGE_COMMANDS
+    if strategy not in comandos:
+        raise ValueError(f"Estrategia de merge desconocida: {strategy}")
+    merge_cmds = "\n".join(indent + c.format(**fmt) for c in comandos[strategy])
     # H-04 (Q6, P4): nombres literales tomados de la cadena de rondas del ciclo; sin marcadores que completar.
     cadena = [r for r in ((final_run.get("ciclo") or {}).get("cadena") or [final_run["run_id"]])
               if RUN_ID_LITERAL.fullmatch(str(r))]
     if final_run["run_id"] not in cadena:
         cadena.append(final_run["run_id"])
-    cleanup = [f"{indent}git fetch origin --prune", f"{indent}git worktree list",
-               f"{indent}# Si una ruta o una rama no existe en este equipo, git lo indica: se sigue con la siguiente."]
-    for rid in cadena:
-        cleanup += [f"{indent}git worktree remove --force ../audit-{rid.split('-')[0]}",
-                    f"{indent}git branch -D audit/{rid}"]
-    cleanup.append(f"{indent}git worktree prune")
+    if local:
+        cleanup = [f"{indent}# (sin ramas audit/* ni worktrees en modo local)"]
+    else:
+        cleanup = [f"{indent}git fetch origin --prune", f"{indent}git worktree list",
+                   f"{indent}# Si una ruta o una rama no existe en este equipo, git lo indica: se sigue con la siguiente."]
+        for rid in cadena:
+            cleanup += [f"{indent}git worktree remove --force ../audit-{rid.split('-')[0]}",
+                        f"{indent}git branch -D audit/{rid}"]
+        cleanup.append(f"{indent}git worktree prune")
     conv, why = _conversation(profile, "integrator")
-    return _template("prompt-merge.md.tmpl", root).substitute(
-        conv=conv, why=why, repo_url=final_run["target"].get("url") or final_run["target"]["name"],
+    nombre = "prompt-merge-local.md.tmpl" if local else "prompt-merge.md.tmpl"
+    return _template(nombre, root).substitute(
+        conv=conv, why=why, repo_url=_repo_url(final_run),
         branch=branch, base=base, approved_sha=final_run["target"]["revision"],
         verdict=verdict(final_run["findings"], profile), final_run_id=final_run["run_id"],
         n_rounds=final_run.get("round", 1), strategy=strategy, merge_commands=merge_cmds,

@@ -1,6 +1,8 @@
 """Aviso por código cuando la ronda supera max_rondas (decisión 20261202-aviso-max-rondas-por-codigo)."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import unittest
 
 from dlc_audit.common import load_profile, max_rondas_of, round_warning

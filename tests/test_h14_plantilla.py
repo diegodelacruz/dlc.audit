@@ -2,6 +2,8 @@
 de hallazgo con "<meta charset>" es dato y no impide generar el prompt."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import unittest
 
 from apoyo_ciclo import hallazgo, run_sintetico

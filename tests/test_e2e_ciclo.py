@@ -8,6 +8,8 @@ Solo datos inventados (regla 1 de AGENTS.md).
 """
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import contextlib
 import io
 import json
@@ -24,6 +26,20 @@ from dlc_audit import common
 from dlc_audit.__main__ import main
 from dlc_audit.common import load_json, save_json
 from apoyo_ciclo import commit, git, remoto_con_rama, run_sintetico
+
+
+import modo_remoto  # noqa: E402  (parche de prueba, decisión d01 opción A)
+
+_parche_remoto = None
+
+
+def setUpModule():
+    global _parche_remoto
+    _parche_remoto = modo_remoto.activar()
+
+
+def tearDownModule():
+    _parche_remoto.stop()
 
 ARCHIVOS_A = {
     "config.py": 'URL_PROD = "https://prod.ejemplo.invalid/api"\nURL_PROD_API = "https://prod.ejemplo.invalid/v2"\n',
@@ -65,7 +81,7 @@ class CicloExtremoAExtremoTests(unittest.TestCase):
         self.base = Path(self._tmp.name)
         self.wd = self.base / "wd"
         os.environ["DLC_AUDIT_WORKDIR"] = str(self.wd)
-        self.addCleanup(os.environ.pop, "DLC_AUDIT_WORKDIR", None)
+        self.addCleanup(aislamiento.restaurar_workdir)
         self.work, self.bare = remoto_con_rama(self.base)
         git(self.work, "checkout", "-q", "A")
         commit(self.work, ARCHIVOS_A, "A agrega config, etl y util")
@@ -74,7 +90,7 @@ class CicloExtremoAExtremoTests(unittest.TestCase):
     # ------------------------------------------------------------ apoyo
     def cli(self, *args: str, code: int | None = 0) -> str:
         buf = io.StringIO()
-        with contextlib.redirect_stdout(buf), mock.patch("dlc_audit.__main__.auditor_errors", return_value=[]):
+        with contextlib.redirect_stdout(buf), mock.patch("dlc_audit.ciclo.auditor_errors", return_value=[]):
             rc = main(list(args))
         if code is not None:
             self.assertEqual(rc, code, f"{args[0]}: {buf.getvalue()}")
@@ -136,7 +152,7 @@ class CicloExtremoAExtremoTests(unittest.TestCase):
         self.assertNotIn("abandonado", out)
         clone = self.campo(out, "Ruta")
         bl = self.campo(self.cli("baseline", clone, "--run-id", r1["run_id"]), "Baseline")
-        cpath = self.wd / "runs" / "ficticio" / "cierre.json"
+        cpath = self.wd / "trabajo" / "runs" / "ficticio" / "cierre.json"
         save_json(cpath, cierre)
         out = self.cli("closure", "--baseline", bl, "--cierre", str(cpath), "--repo", clone)
         self.assertEqual(out.count("PROPUESTA del integrador"), 2)
@@ -193,7 +209,7 @@ class CicloExtremoAExtremoTests(unittest.TestCase):
                              for f in r2["findings"]))
         # i. Converge en la ronda 2.
         self.assertEqual(common.verdict(r2["findings"], common.load_profile("default")), "APROBADO CON OBSERVACIONES")
-        run2 = str(self.wd / "runs" / "ficticio" / r2["run_id"] / "hallazgos.json")
+        run2 = str(self.wd / "trabajo" / "runs" / "ficticio" / r2["run_id"] / "hallazgos.json")
         out = self.cli("closure", "--baseline", ctx["baseline"], "--cierre", ctx["cierre"], "--repo", ctx["clone"],
                        "--new-run", run2)
         check = load_json(Path(self.campo(out, "salida")))
@@ -214,7 +230,7 @@ class CicloExtremoAExtremoTests(unittest.TestCase):
         self.cli("purge", "ficticio")
         remoto = git(self.work, "ls-remote", "origin")
         self.assertNotIn("refs/heads/audit/", remoto)
-        restos = [p for p in self.wd.rglob("*") if p.is_file()]
+        restos = [p for p in (self.wd / "trabajo").rglob("*") if p.is_file()]
         self.assertEqual(restos, [], "purge debe eliminar todos los archivos de trabajo del repositorio")
 
     # ------------------------------------------------------------ heredados de baja severidad o no verificados
@@ -279,9 +295,9 @@ class CicloExtremoAExtremoTests(unittest.TestCase):
     # ------------------------------------------------------------ g
     def test_g_regla_cambiada_entre_rondas_avisa_y_solo_bloquea_always_block(self):
         ctx = self.preparar()
-        from dlc_audit import render, scan, validate
+        from dlc_audit import escaneo, render, validate
         cambiado = catalogo_con_regla_cambiada(common.load_catalog)
-        with mock.patch.object(scan, "load_catalog", cambiado), mock.patch.object(validate, "load_catalog", cambiado), \
+        with mock.patch.object(escaneo, "load_catalog", cambiado), mock.patch.object(validate, "load_catalog", cambiado), \
                 mock.patch.object(render, "load_catalog", cambiado):
             fp = dict(FP, rule_version="1.1.0")
             medio = agente("TRN-005", "app.py", 4, "    except ValueError:", version="1.1.0")
@@ -307,7 +323,7 @@ class CicloExtremoAExtremoTests(unittest.TestCase):
         git(self.work, "push", "-q", "origin", f"audit/{rid}")
         out = self.cli("fetch", str(self.bare), "--ref", "A", code=1)
         self.assertIn("ERROR: ciclo abierto de la rama 'B'", out)
-        self.assertFalse((self.wd / "runs").exists(), "no debe generarse ningún run")
+        self.assertFalse((self.wd / "trabajo" / "runs").exists(), "no debe generarse ningún run")
 
 
 if __name__ == "__main__":

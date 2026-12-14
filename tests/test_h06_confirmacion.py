@@ -2,6 +2,8 @@
 literal del usuario (--confirmacion). El código no puede verificar que la frase sea del usuario: queda registrada."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import tempfile
 import unittest
 from pathlib import Path

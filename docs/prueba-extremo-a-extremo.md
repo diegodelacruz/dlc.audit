@@ -243,3 +243,215 @@ Responde en la conversación con cada comprobación como `PASA` o `FALLA`, y par
 1. Borra el repositorio de demostración en GitHub (*Settings*, zona de peligro).
 2. Ejecuta `python -m dlc_audit purge demo-auditoria` para eliminar sus archivos de trabajo, incluido el demo generado.
 3. Borra a mano las ramas que el servidor haya impedido borrar.
+
+## Prueba manual del modo local (Windows, macOS y Linux)
+
+Objetivo: auditar un repositorio local de prueba (inventado) sin tocarlo, y comprobar que su estado de git no cambia. Estado de verificación: **[No verificado]** en Windows y macOS hasta que lo ejecute el responsable; en Linux lo cubre la suite (`python -m unittest discover -s tests`) y la E2E automática.
+
+Requisitos: Python 3.11 o superior (python.org), git 2.25.0 o superior, y una copia de dlc.audit (`git clone` del repositorio) con la rama `claude/elegant-tesla-0sdhlm` o `main` cuando esté fusionada.
+
+### Paso 0: carpeta de trabajo aislada (opcional)
+
+Para no mezclar esta prueba con tu carpeta de trabajo real, fije la base:
+
+Linux y macOS:
+
+```bash
+export DLC_AUDIT_WORKDIR="$HOME/dlc-audit-prueba"
+```
+
+Windows (PowerShell):
+
+```powershell
+$env:DLC_AUDIT_WORKDIR = "$HOME\dlc-audit-prueba"
+```
+
+### Paso 1: repositorio de prueba con main y una rama A
+
+Linux y macOS:
+
+```bash
+mkdir -p "$HOME/prueba-modo-local/repo" && cd "$HOME/prueba-modo-local/repo"
+git init -q && git symbolic-ref HEAD refs/heads/main
+printf '# Demo\n\nRepositorio de prueba inventado.\n' > README.md
+printf 'def run(x):\n    return x\n' > app.py
+git add -A && git -c user.name=prueba -c user.email=prueba@example.invalid commit -qm base
+git checkout -qb A
+printf 'def run(x):\n    return eval(x)\n' > app.py
+git -c user.name=prueba -c user.email=prueba@example.invalid commit -qam "A: introduce eval"
+git checkout -q main
+```
+
+Windows (PowerShell):
+
+```powershell
+# Escribe UTF-8 SIN BOM (PowerShell 5.1 y 7). Set-Content -Encoding utf8 en 5.1 escribe BOM.
+function Escribir-Utf8 {
+    param([string]$Ruta, [string]$Texto, [switch]$ConBom)
+    $dir = Split-Path -Parent $Ruta
+    if ($dir) { New-Item -ItemType Directory -Force $dir | Out-Null }
+    $enc = New-Object System.Text.UTF8Encoding([bool]$ConBom)
+    [System.IO.File]::WriteAllText($Ruta, $Texto, $enc)
+}
+
+$repo = Join-Path $HOME "prueba-modo-local\repo"
+New-Item -ItemType Directory -Force $repo | Out-Null
+Set-Location $repo
+git init -q; git symbolic-ref HEAD refs/heads/main
+Escribir-Utf8 (Join-Path $repo "README.md") ("# Demo`n`nRepositorio de prueba inventado.`n")
+Escribir-Utf8 (Join-Path $repo "app.py") ("def run(x):`n    return x`n")
+git add -A; git -c user.name=prueba -c user.email=prueba@example.invalid commit -qm base
+git checkout -qb A
+Escribir-Utf8 (Join-Path $repo "app.py") ("def run(x):`n    return eval(x)`n")
+git -c user.name=prueba -c user.email=prueba@example.invalid commit -qam "A: introduce eval"
+git checkout -q main
+```
+
+### Paso 2: guardar el estado del repositorio de prueba
+
+Linux y macOS:
+
+```bash
+cd "$HOME/prueba-modo-local/repo" && git status --porcelain > "$HOME/antes-status.txt" && git for-each-ref --format='%(refname) %(objectname)' refs/heads/ > "$HOME/antes-ramas.txt"
+```
+
+Windows (PowerShell):
+
+```powershell
+# Escribe UTF-8 SIN BOM (PowerShell 5.1 y 7). Set-Content -Encoding utf8 en 5.1 escribe BOM.
+function Escribir-Utf8 {
+    param([string]$Ruta, [string]$Texto, [switch]$ConBom)
+    $dir = Split-Path -Parent $Ruta
+    if ($dir) { New-Item -ItemType Directory -Force $dir | Out-Null }
+    $enc = New-Object System.Text.UTF8Encoding([bool]$ConBom)
+    [System.IO.File]::WriteAllText($Ruta, $Texto, $enc)
+}
+
+# Estado del repositorio de prueba: estado de git y puntas de las ramas locales, como texto UTF-8 sin BOM.
+function Estado-Repo {
+    $lineas = @(git status --porcelain) + @(git for-each-ref --format='%(refname) %(objectname)' refs/heads/)
+    return (($lineas | Where-Object { $_ }) -join "`n")
+}
+Set-Location (Join-Path $HOME "prueba-modo-local\repo")
+Escribir-Utf8 (Join-Path $HOME "antes-estado.txt") (Estado-Repo)
+```
+
+### Paso 3: abrir el ciclo, auditar la rama A y comprobar
+
+Desde la carpeta de dlc.audit (la ruta del repositorio de prueba va entre comillas):
+
+Linux y macOS:
+
+```bash
+python3 -m dlc_audit fetch "$HOME/prueba-modo-local/repo" --ref A
+python3 -m dlc_audit scan "$HOME/prueba-modo-local/repo" --ref A --base main
+```
+
+Windows (PowerShell):
+
+```powershell
+python -m dlc_audit fetch "$HOME\prueba-modo-local\repo" --ref A
+python -m dlc_audit scan "$HOME\prueba-modo-local\repo" --ref A --base main
+```
+
+Resultado esperado: `Modo: local`, un `Archivo:` dentro de la carpeta persistente y, en los hallazgos, `PYT-007` sobre `app.py`. Variante con BOM (caso D1): en el paso 1 escriba `app.py` con `-ConBom` (`Escribir-Utf8 (Join-Path $repo "app.py") ("def run(x):`n    return eval(x)`n") -ConBom`); el resultado debe ser el mismo: `PYT-007` presente y sin errores de sintaxis. Si `scan` dice `repositorio local sin ciclo abierto`, repita `fetch`.
+
+### Paso 4: comprobar que el repositorio de prueba no cambió
+
+Linux y macOS:
+
+```bash
+cd "$HOME/prueba-modo-local/repo" && git status --porcelain | diff - "$HOME/antes-status.txt" && git for-each-ref --format='%(refname) %(objectname)' refs/heads/ | diff - "$HOME/antes-ramas.txt" && echo "SIN CAMBIOS"
+```
+
+Windows (PowerShell):
+
+```powershell
+# Escribe UTF-8 SIN BOM (PowerShell 5.1 y 7). Set-Content -Encoding utf8 en 5.1 escribe BOM.
+function Escribir-Utf8 {
+    param([string]$Ruta, [string]$Texto, [switch]$ConBom)
+    $dir = Split-Path -Parent $Ruta
+    if ($dir) { New-Item -ItemType Directory -Force $dir | Out-Null }
+    $enc = New-Object System.Text.UTF8Encoding([bool]$ConBom)
+    [System.IO.File]::WriteAllText($Ruta, $Texto, $enc)
+}
+
+function Estado-Repo {
+    $lineas = @(git status --porcelain) + @(git for-each-ref --format='%(refname) %(objectname)' refs/heads/)
+    return (($lineas | Where-Object { $_ }) -join "`n")
+}
+Set-Location (Join-Path $HOME "prueba-modo-local\repo")
+$antes = [System.IO.File]::ReadAllText((Join-Path $HOME "antes-estado.txt"))
+$despues = Estado-Repo
+if ($antes -eq $despues) { "SIN CAMBIOS (estado y ramas)" } else { "CAMBIO: revise antes-estado.txt y el estado actual" }
+```
+
+Resultado esperado: `SIN CAMBIOS`. Si aparece una diferencia, anótela y no siga: es un fallo que hay que reportar.
+
+### Paso 5: abandono, purga y comprobación final
+
+Esta prueba no llega a un dictamen `APROBADO`, así que el ciclo local no se cierra con `cleanup`: se **abandona**. Abandonar no toca tu repositorio de prueba; solo marca el ciclo como abandonado, libera la rama para otros ciclos y deja la memoria lista para `purge --ciclo`. Decisión `decisiones/20261214-modo-local-abandono-de-ciclos.md`.
+
+1. Copia la **clave del ciclo**: es la línea `Clave del ciclo:` que imprimió `fetch` en el paso 3. Si no la tienes, vuelve a ejecutar el `fetch` del paso 3 (sobre un ciclo abierto no cambia nada) y la verás de nuevo.
+2. Abandona el ciclo. La frase de confirmación debe ser tuya: puedes usar la del ejemplo o escribir la tuya, con al menos 8 caracteres.
+
+Linux y macOS:
+
+```bash
+python3 -m dlc_audit ciclo abandonar <clave-del-ciclo> --motivo "prueba manual del modo local" --confirmacion "confirmo el abandono de este ciclo de prueba"
+```
+
+Windows (PowerShell):
+
+```powershell
+python -m dlc_audit ciclo abandonar <clave-del-ciclo> --motivo "prueba manual del modo local" --confirmacion "confirmo el abandono de este ciclo de prueba"
+```
+
+3. Purga la memoria del ciclo abandonado. `purge --ciclo` solo borra ciclos **cerrados o abandonados**; un ciclo abierto aparece como `NO ELIMINADO (ciclo abierto)`, y es el comportamiento esperado.
+
+Linux y macOS:
+
+```bash
+python3 -m dlc_audit purge repo --ciclo --confirmacion "confirmo la purga de esta prueba"
+```
+
+Windows (PowerShell):
+
+```powershell
+python -m dlc_audit purge repo --ciclo --confirmacion "confirmo la purga de esta prueba"
+```
+
+4. Purga el trabajo del repositorio (exportaciones, informes y clones de la prueba):
+
+Linux y macOS:
+
+```bash
+python3 -m dlc_audit purge repo
+```
+
+Windows (PowerShell):
+
+```powershell
+python -m dlc_audit purge repo
+```
+
+5. Comprueba que no queda rastro. La carpeta de ciclos debe estar vacía y no debe existir la exportación del repositorio de prueba.
+
+Linux y macOS:
+
+```bash
+ls "$(dirname "$(python3 -m dlc_audit workdir)")/ciclos"
+test -e "$(python3 -m dlc_audit workdir)/exportaciones/repo" && echo "QUEDA RASTRO" || echo "SIN RASTRO"
+```
+
+Windows (PowerShell):
+
+```powershell
+$trabajo = python -m dlc_audit workdir
+Get-ChildItem (Join-Path (Split-Path $trabajo) "ciclos") -Name
+if (Test-Path (Join-Path $trabajo "exportaciones\repo")) { "QUEDA RASTRO" } else { "SIN RASTRO" }
+```
+
+Esperado: ninguna línea de ciclos y `SIN RASTRO`. Después, borra la carpeta `prueba-modo-local`.
+
+Reporte: sistema operativo, versión de Python y de git, la clave del ciclo, el resultado de cada paso (incluida la salida de `ciclo abandonar`, `purge` y la comprobación) y la línea `SIN CAMBIOS` del paso 4.

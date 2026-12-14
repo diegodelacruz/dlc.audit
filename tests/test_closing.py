@@ -1,6 +1,8 @@
 """Cierre del ciclo: borrado de ramas audit/* y prompt de merge."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import copy
 import subprocess
 import tempfile
@@ -10,9 +12,23 @@ from pathlib import Path
 from dlc_audit.common import save_json
 from dlc_audit.gitops import GitError, cleanup, default_branch, fetch, publish
 from dlc_audit.render import render_merge_prompt, render_prompts, render_report, render_integrator_prompt
-from dlc_audit.scan import run_scan
+from dlc_audit.escaneo import run_scan
 from test_audit import build_target
 from test_protocol import finish, git
+
+
+import modo_remoto  # noqa: E402  (parche de prueba, decisión d01 opción A)
+
+_parche_remoto = None
+
+
+def setUpModule():
+    global _parche_remoto
+    _parche_remoto = modo_remoto.activar()
+
+
+def tearDownModule():
+    _parche_remoto.stop()
 
 
 def heads(remote: Path) -> set[str]:

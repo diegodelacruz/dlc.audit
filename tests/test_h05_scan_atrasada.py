@@ -2,6 +2,8 @@
 error, salvo --allow-behind con --confirmacion. La base por defecto es HEAD de origin; sin ella, error claro."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import contextlib
 import io
 import json
@@ -17,9 +19,23 @@ from dlc_audit.__main__ import main
 from dlc_audit.gitops import fetch, rama_base_por_defecto
 
 
+import modo_remoto  # noqa: E402  (parche de prueba, decisión d01 opción A)
+
+_parche_remoto = None
+
+
+def setUpModule():
+    global _parche_remoto
+    _parche_remoto = modo_remoto.activar()
+
+
+def tearDownModule():
+    _parche_remoto.stop()
+
+
 def cli(*args: str) -> tuple[int, str]:
     buf = io.StringIO()
-    with contextlib.redirect_stdout(buf), mock.patch("dlc_audit.__main__.auditor_errors", return_value=[], create=True):
+    with contextlib.redirect_stdout(buf), mock.patch("dlc_audit.ciclo.auditor_errors", return_value=[], create=True):
         code = main(list(args))
     return code, buf.getvalue()
 
@@ -30,7 +46,7 @@ class ScanAtrasadaTests(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.base = Path(self._tmp.name)
         os.environ["DLC_AUDIT_WORKDIR"] = str(self.base / "wd")
-        self.addCleanup(os.environ.pop, "DLC_AUDIT_WORKDIR", None)
+        self.addCleanup(aislamiento.restaurar_workdir)
         self.work, self.bare = remoto_con_rama(self.base)
         # main avanza después de crear A: A queda atrasada 1 commit.
         commit(self.work, {"nuevo_en_main.md": "cambio en main\n"}, "main avanza")
@@ -70,6 +86,8 @@ class ScanAtrasadaTests(unittest.TestCase):
         # Sin HEAD de origin no se sabe cuál es la base: no se asume main ni master.
         sin_head = self.base / "sin-head"
         subprocess.run(["git", "clone", "-q", str(self.bare), str(sin_head)], check=True)
+        from dlc_audit.common import escribir_origen
+        escribir_origen(sin_head, "remoto", str(self.bare))
         subprocess.run(["git", "-C", str(sin_head), "remote", "set-head", "origin", "-d"], check=True, capture_output=True)
         code, out = cli("scan", str(sin_head), "--ref", "A")
         self.assertEqual(code, 1)

@@ -1,6 +1,8 @@
 """Validación estructural: enlaces rotos, AGENTS.md, mezcla de responsabilidades, checklist y entrega sin permisos."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import contextlib
 import io
 import subprocess
@@ -12,9 +14,23 @@ from dlc_audit.common import load_catalog, load_profile, save_json
 from dlc_audit.gitops import publish
 from dlc_audit.__main__ import main
 from dlc_audit.render import render_integrator_prompt, render_report
-from dlc_audit.scan import run_scan
+from dlc_audit.escaneo import run_scan
 from dlc_audit.validate import validate_run
 from test_protocol import finish
+
+
+import modo_remoto  # noqa: E402  (parche de prueba, decisión d01 opción A)
+
+_parche_remoto = None
+
+
+def setUpModule():
+    global _parche_remoto
+    _parche_remoto = modo_remoto.activar()
+
+
+def tearDownModule():
+    _parche_remoto.stop()
 
 GOOD_SKILL = "---\nname: buena-skill\ndescription: Hace algo y se usa cuando el usuario lo pide.\n---\ncuerpo\n"
 
@@ -142,7 +158,7 @@ class ChecklistAndFallbackTests(unittest.TestCase):
         import inspect
         run, _, _ = self.audited_run()
         self.assertNotIn("sin_rama", inspect.signature(render_integrator_prompt).parameters)
-        text = render_integrator_prompt(run, self.base / "con").read_text(encoding="utf-8")
+        text = render_integrator_prompt(run, self.base / "salida_integrador").read_text(encoding="utf-8")
         self.assertIn("git worktree add", text)
         self.assertIn(f"audit/{run['run_id']}", text)
         self.assertNotIn("directorio de trabajo del auditor", text)

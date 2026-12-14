@@ -2,6 +2,8 @@
 `refused` por rama; no se lanza excepción que oculte las ramas ya eliminadas."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import copy
 import unittest
 from unittest import mock
@@ -9,6 +11,20 @@ from unittest import mock
 from dlc_audit import gitops
 from dlc_audit.gitops import GitError, cleanup, cleanup_abandoned
 from test_closing import ClosingTests
+
+
+import modo_remoto  # noqa: E402  (parche de prueba, decisión d01 opción A)
+
+_parche_remoto = None
+
+
+def setUpModule():
+    global _parche_remoto
+    _parche_remoto = modo_remoto.activar()
+
+
+def tearDownModule():
+    _parche_remoto.stop()
 
 
 class BorradoParcialTests(unittest.TestCase):

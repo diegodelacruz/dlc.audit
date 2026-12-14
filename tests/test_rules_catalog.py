@@ -1,6 +1,8 @@
 """Bloque 4: catálogo enlazado con docs/cumplimiento/, detectores nuevos y matriz de cumplimiento."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import json
 import re
 import tempfile
@@ -10,7 +12,7 @@ from pathlib import Path
 from dlc_audit.common import ROOT, load_catalog, load_profile
 from dlc_audit.render import compliance_matrix, render_report
 from dlc_audit.requisitos import load_requirements
-from dlc_audit.scan import run_scan
+from dlc_audit.escaneo import run_scan
 from dlc_audit.validate import validate_run
 from test_audit import build_target
 from test_protocol import finish

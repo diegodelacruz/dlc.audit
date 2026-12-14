@@ -2,6 +2,8 @@
 y origen asignado a todos los hallazgos (decisión 20261210-simulacion-en-reauditoria-y-arbol-combinado)."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import contextlib
 import io
 import os
@@ -17,9 +19,23 @@ from dlc_audit.validate import validate_run
 from apoyo_ciclo import git, hallazgo, remoto_con_rama, run_sintetico
 
 
+import modo_remoto  # noqa: E402  (parche de prueba, decisión d01 opción A)
+
+_parche_remoto = None
+
+
+def setUpModule():
+    global _parche_remoto
+    _parche_remoto = modo_remoto.activar()
+
+
+def tearDownModule():
+    _parche_remoto.stop()
+
+
 def cli(*args: str) -> tuple[int, str]:
     buf = io.StringIO()
-    with contextlib.redirect_stdout(buf), mock.patch("dlc_audit.__main__.auditor_errors", return_value=[], create=True):
+    with contextlib.redirect_stdout(buf), mock.patch("dlc_audit.ciclo.auditor_errors", return_value=[], create=True):
         code = main(list(args))
     return code, buf.getvalue()
 
@@ -30,9 +46,9 @@ class SimulacionCicloTests(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.base = Path(self._tmp.name)
         os.environ["DLC_AUDIT_WORKDIR"] = str(self.base / "wd")
-        self.addCleanup(os.environ.pop, "DLC_AUDIT_WORKDIR", None)
+        self.addCleanup(aislamiento.restaurar_workdir)
         self.work, self.bare = remoto_con_rama(self.base)
-        info = fetch(str(self.bare), self.base / "wd" / "clones", "A")
+        info = fetch(str(self.bare), self.base / "wd" / "trabajo" / "clones", "A")
         self.clone = Path(info["path"])
 
     # P16 ---------------------------------------------------------------
@@ -45,7 +61,7 @@ class SimulacionCicloTests(unittest.TestCase):
         # main avanza en el remoto después del clon: la rama local main del clon queda atrasada.
         git(self.work, "commit", "-q", "--allow-empty", "-m", "main avanza")
         git(self.work, "push", "-q", "origin", "main")
-        fetch(str(self.bare), self.base / "wd" / "clones", "A")
+        fetch(str(self.bare), self.base / "wd" / "trabajo" / "clones", "A")
         res = simulate_integration(str(self.clone), "main", "A", allow_behind=True)
         self.assertEqual(res["base_revision"], git(self.work, "rev-parse", "main"))
 
@@ -53,12 +69,12 @@ class SimulacionCicloTests(unittest.TestCase):
     def test_p17_merged_tree_is_kept_and_target_path_points_to_it(self):
         code, out = cli("simulate", str(self.clone), "--base", "main", "--branch", "A", "--scan")
         self.assertEqual(code, 0, out)
-        run_path = next((self.base / "wd" / "runs").rglob("hallazgos.json"))
+        run_path = next((self.base / "wd" / "trabajo" / "runs").rglob("hallazgos.json"))
         run = load_json(run_path)
         tree = Path(run["target"]["path"])
         self.assertTrue((tree / "app.py").is_file(), "el árbol combinado debe conservarse")
         self.assertTrue((tree / "legado.py").is_file())
-        self.assertIn(str(self.base / "wd" / "integracion"), str(tree))
+        self.assertIn(str((self.base / "wd" / "trabajo" / "integracion").resolve()), str(tree))
         # El remoto del árbol es el repositorio real, para publicar la rama de auditoría allí.
         self.assertEqual(git(tree, "remote", "get-url", "origin"), str(self.bare))
         self.assertEqual(run["target"]["url"], str(self.bare))
@@ -74,13 +90,13 @@ class SimulacionCicloTests(unittest.TestCase):
     def test_p2_simulate_with_baseline_produces_round_two(self):
         code, out = cli("simulate", str(self.clone), "--base", "main", "--branch", "A", "--scan")
         self.assertEqual(code, 0, out)
-        first = next((self.base / "wd" / "runs").rglob("hallazgos.json"))
+        first = next((self.base / "wd" / "trabajo" / "runs").rglob("hallazgos.json"))
         baseline = self.base / "baseline.json"
         save_json(baseline, load_json(first))
         code, out = cli("simulate", str(self.clone), "--base", "main", "--branch", "A", "--scan",
                         "--baseline", str(baseline))
         self.assertEqual(code, 0, out)
-        runs = [load_json(p) for p in (self.base / "wd" / "runs").rglob("hallazgos.json")]
+        runs = [load_json(p) for p in (self.base / "wd" / "trabajo" / "runs").rglob("hallazgos.json")]
         second = [r for r in runs if r["round"] == 2]
         self.assertEqual(len(second), 1, out)
         self.assertEqual(second[0]["baseline_run_id"], load_json(baseline)["run_id"])
@@ -116,7 +132,7 @@ class SimulacionCicloTests(unittest.TestCase):
 
     def test_p3_branch_files_are_stored_in_integration(self):
         code, out = cli("simulate", str(self.clone), "--base", "main", "--branch", "A", "--scan")
-        run = load_json(next((self.base / "wd" / "runs").rglob("hallazgos.json")))
+        run = load_json(next((self.base / "wd" / "trabajo" / "runs").rglob("hallazgos.json")))
         self.assertEqual(run["integration"]["branch_files"], ["app.py"])
 
 

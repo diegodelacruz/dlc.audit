@@ -6,6 +6,8 @@ a partir de la plantilla, con los datos y el JSON, sin instrucciones de rol."""
 
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import subprocess
 import tempfile
 import unittest
@@ -14,9 +16,23 @@ from pathlib import Path
 from dlc_audit.common import save_json
 from dlc_audit.gitops import fetch
 from dlc_audit.render import render_integrator_prompt, render_prompts, render_report
-from dlc_audit.scan import run_scan
+from dlc_audit.escaneo import run_scan
 from test_audit import build_target
 from test_protocol import finish, git
+
+
+import modo_remoto  # noqa: E402  (parche de prueba, decisión d01 opción A)
+
+_parche_remoto = None
+
+
+def setUpModule():
+    global _parche_remoto
+    _parche_remoto = modo_remoto.activar()
+
+
+def tearDownModule():
+    _parche_remoto.stop()
 
 # Frases que son órdenes dirigidas al auditor y no deben estar en el prompt del integrador.
 AUDITOR_ORDERS = (

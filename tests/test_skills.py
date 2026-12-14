@@ -1,6 +1,8 @@
 """Skills portables: fuente única, copias generadas y validación de portabilidad."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import contextlib
 import io
 import os
@@ -11,7 +13,8 @@ from pathlib import Path
 
 from dlc_audit.__main__ import main
 from dlc_audit.common import ROOT, PolicyError
-from dlc_audit.scan import domains_of, run_scan
+from dlc_audit.escaneo import run_scan
+from dlc_audit.scan import domains_of
 from dlc_audit.skills import TARGETS, check_portability, check_sync, list_skills, package_zip, sync
 
 GOOD = """---
@@ -160,9 +163,9 @@ class PackageTests(unittest.TestCase):
     def test_package_defaults_to_the_work_directory(self):
         with tempfile.TemporaryDirectory() as tmp:
             os.environ["DLC_AUDIT_WORKDIR"] = str(Path(tmp) / "wd")
-            self.addCleanup(os.environ.pop, "DLC_AUDIT_WORKDIR", None)
+            self.addCleanup(aislamiento.restaurar_workdir)
             path = package_zip(make_root(Path(tmp)))
-            self.assertEqual(path.parent, (Path(tmp) / "wd" / "packages").resolve())
+            self.assertEqual(path.parent, (Path(tmp) / "wd" / "trabajo" / "packages").resolve())
 
 
 class SelfAuditTests(unittest.TestCase):

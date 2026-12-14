@@ -1,6 +1,8 @@
 """H-10: las credenciales de una URL se quitan en cualquier parte del texto, no solo al inicio."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import unittest
 
 from dlc_audit.common import sanitize_url

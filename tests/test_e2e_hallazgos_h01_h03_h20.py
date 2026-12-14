@@ -3,12 +3,28 @@ heredados aprueban). Reutiliza los helpers de test_e2e_ciclo sin heredar sus pru
 "secreto" es un valor de ejemplo con forma de clave de acceso (regla 1 de AGENTS.md)."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 from pathlib import Path
 
 from apoyo_ciclo import commit, git
 from dlc_audit import common
 from dlc_audit.common import load_json
 import test_e2e_ciclo as e2e
+
+
+import modo_remoto  # noqa: E402  (parche de prueba, decisión d01 opción A)
+
+_parche_remoto = None
+
+
+def setUpModule():
+    global _parche_remoto
+    _parche_remoto = modo_remoto.activar()
+
+
+def tearDownModule():
+    _parche_remoto.stop()
 
 agente = e2e.agente
 FP, LIM = e2e.FP, e2e.LIM

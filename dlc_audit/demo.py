@@ -72,7 +72,7 @@ def build_demo(dest: Path | None = None) -> dict:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8", newline="\n")
     def git(*args: str) -> str:
-        return subprocess.run(["git", "-C", str(dest), *IDENTITY, *args], capture_output=True, text=True, check=True).stdout.strip()
+        return subprocess.run(["git", "-C", str(dest), *IDENTITY, *args], capture_output=True, encoding="utf-8", errors="replace", check=True).stdout.strip()
     git("init", "-q")
     git("checkout", "-q", "-b", "main")
     git("add", "-A")

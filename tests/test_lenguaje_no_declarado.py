@@ -1,13 +1,16 @@
 """TRN-011: lenguaje de programación usado que ni el README ni un manifiesto declaran (repositorios ficticios)."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import re
 import tempfile
 import unittest
 from pathlib import Path
 
 from dlc_audit.common import ROOT, load_catalog, load_profile
-from dlc_audit.scan import DETECTORS, Ctx, d_trn_languages, run_scan, walk
+from dlc_audit.scan import DETECTORS, Ctx, d_trn_languages, walk
+from dlc_audit.escaneo import run_scan
 from dlc_audit.validate import validate_run
 
 README_LARGO = ("# Proyecto ficticio\n\nRepositorio inventado para pruebas del auditor. Describe su propósito, "

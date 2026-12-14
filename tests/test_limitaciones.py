@@ -1,6 +1,8 @@
 """Límite entre limitación e incumplimiento: un stub no se cierra y una limitación exige aprobador y fecha previa."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,8 +10,22 @@ from pathlib import Path
 from dlc_audit.bloqueo import decisiones_validas
 from dlc_audit.closure import check_closure
 from dlc_audit.gitops import fetch
-from dlc_audit.scan import run_scan
+from dlc_audit.escaneo import run_scan
 from test_hardening import make_remote
+
+
+import modo_remoto  # noqa: E402  (parche de prueba, decisión d01 opción A)
+
+_parche_remoto = None
+
+
+def setUpModule():
+    global _parche_remoto
+    _parche_remoto = modo_remoto.activar()
+
+
+def tearDownModule():
+    _parche_remoto.stop()
 
 
 class LimitacionTests(unittest.TestCase):

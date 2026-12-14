@@ -13,11 +13,17 @@ import re
 import shutil
 import subprocess
 import tempfile
+import urllib.parse
+import urllib.request
 from pathlib import Path
 
-from .common import ensure_outside_repo, load_json, sanitize_url, split_z
+from .common import escribir_origen, ensure_outside_repo, limpiar_carpeta, load_json, sanitize_url, split_z, subcarpeta_trabajo, workdir
 
-NO_HOOKS = ["-c", "core.hooksPath=/dev/null"]
+def no_hooks() -> list[str]:
+    """Desactiva los hooks con una carpeta vacía dentro del workdir (portable; decisión d09)."""
+    return ["-c", f"core.hooksPath={subcarpeta_trabajo('hooks')}"]
+
+
 AUDIT_IDENTITY = ["-c", "user.name=dlc.audit", "-c", "user.email=dlc-audit@users.noreply.github.com"]
 
 
@@ -27,17 +33,40 @@ class GitError(RuntimeError):
 
 def _run(args: list[str], cwd: Path | None = None, check: bool = True) -> subprocess.CompletedProcess:
     env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
-    proc = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, env=env, timeout=600)
+    proc = subprocess.run(["git", *args], cwd=cwd, capture_output=True, encoding="utf-8", errors="replace", env=env,
+                          timeout=600)
     if check and proc.returncode != 0:
         raise GitError(f"git {' '.join(args[:3])} falló: {sanitize_url(proc.stderr.strip() or proc.stdout.strip())}")
     return proc
 
 
+MSG_MODO_LOCAL = ("La fuente es una ruta local: el modo local todavía no está disponible en esta versión. "
+                  "Use una URL https, ssh o git@ (decisión 20261214-modo-local-d01-modo-por-entrada).")
+
+
+def clasificar_origen(texto: str) -> tuple[str, str]:
+    """D-01: ("remoto", url) para https, http, ssh y git@; ("local", ruta) para cualquier otra entrada, incluidas
+    las rutas de Windows, las UNC, las relativas y file://. No toca el disco."""
+    if not isinstance(texto, str) or not texto.strip() or texto.startswith("-") or "\n" in texto or "\r" in texto:
+        raise GitError("Fuente no válida: use una URL https, ssh o git@, o una ruta local.")
+    if re.match(r"^(https?://|ssh://|git@[\w.-]+:)", texto, re.I):
+        return "remoto", texto
+    if re.match(r"^file://", texto, re.I):
+        partes = urllib.parse.urlsplit(texto)
+        if partes.netloc not in ("", "localhost"):
+            raise GitError("file:// con host remoto no está soportado; use la ruta del recurso en el equipo.")
+        return "local", urllib.request.url2pathname(urllib.parse.unquote(partes.path))
+    return "local", texto
+
+
 def safe_source(source: str) -> bool:
-    """Acepta URL https/ssh/git@ o ruta local existente; rechaza opciones disfrazadas."""
-    if source.startswith("-") or "\n" in source:
+    """True solo para URLs remotas (D-01). Las opciones disfrazadas se rechazan antes de clasificar."""
+    if not isinstance(source, str) or source.startswith("-") or "\n" in source:
         return False
-    return bool(re.match(r"^(https?://|ssh://|git@[\w.-]+:|file://)", source)) or Path(source).is_dir()
+    try:
+        return clasificar_origen(source)[0] == "remoto"
+    except GitError:
+        return False
 
 
 SAFE_REF = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/@+-]*$")
@@ -56,8 +85,10 @@ def _same_repo(a: str, b: str) -> bool:
 
 
 def repo_name(source: str) -> str:
-    tail = re.split(r"[/:]", source.rstrip("/"))[-1]
-    return re.sub(r"\.git$", "", tail) or "repo"
+    """Nombre final del repositorio: nunca una ruta, ni con letra de unidad, ni UNC (C1, C2)."""
+    tail = re.split(r"[/\\:]", source.rstrip("/\\"))[-1]
+    tail = re.sub(r"\.git$", "", tail)
+    return tail if tail not in ("", ".", "..") else "repo"
 
 
 def resolve_ref(repo: Path, ref: str) -> str:
@@ -72,8 +103,8 @@ def resolve_ref(repo: Path, ref: str) -> str:
 
 def fetch(source: str, dest_root: Path, ref: str | None = None) -> dict:
     """Clona (o actualiza) `source` en dest_root/<nombre> y deja el árbol en `ref` desacoplado."""
-    if not safe_source(source):
-        raise GitError("Fuente no válida: use una URL https/ssh o una ruta local a un repositorio.")
+    if clasificar_origen(source)[0] != "remoto":
+        raise GitError(MSG_MODO_LOCAL)
     dest_root = ensure_outside_repo(dest_root)
     dest = dest_root / repo_name(source)
     dest_root.mkdir(parents=True, exist_ok=True)
@@ -81,14 +112,15 @@ def fetch(source: str, dest_root: Path, ref: str | None = None) -> dict:
         origin = _run(["remote", "get-url", "origin"], cwd=dest, check=False).stdout.strip()
         if not _same_repo(origin, source):
             raise GitError(f"{dest} ya contiene otro repositorio ({sanitize_url(origin)}); use otra carpeta con --dest.")
-        _run([*NO_HOOKS, "fetch", "--all", "--prune", "--tags", "-q"], cwd=dest)
+        _run([*no_hooks(), "fetch", "--all", "--prune", "--tags", "-q"], cwd=dest)
     else:
-        _run([*NO_HOOKS, "clone", "-q", "--", source, str(dest)])
+        _run([*no_hooks(), "clone", "-q", "--", source, str(dest)])
     if ref is None:
         head = _run(["symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"], cwd=dest, check=False).stdout.strip()
         ref = head.removeprefix("origin/") or "HEAD"
     sha = resolve_ref(dest, ref) if ref != "HEAD" else _run(["rev-parse", "HEAD"], cwd=dest).stdout.strip()
-    _run([*NO_HOOKS, "checkout", "-q", "--detach", sha], cwd=dest)
+    _run([*no_hooks(), "checkout", "-q", "--detach", sha], cwd=dest)
+    escribir_origen(dest, "remoto", sanitize_url(source))
     return {"path": str(dest), "ref": ref, "revision": sha, "url": sanitize_url(source)}
 
 
@@ -132,13 +164,14 @@ def publish(run_path: Path, push: bool = False, remote_url: str | None = None) -
     files = [p for p in run_dir.rglob("*") if p.is_file() and (
         p.relative_to(run_dir).as_posix() in ("hallazgos.json", "informe.md", "prompt-integrador.md", "decisiones.json")
         or (p.parent == run_dir / "prompts" and p.suffix == ".md"))]
-    work = Path(tempfile.mkdtemp(prefix="dlc-audit-publish-"))
+    work = Path(tempfile.mkdtemp(prefix="dlc-audit-publish-", dir=subcarpeta_trabajo("publish")))
+    principal = None
     try:
         clone = work / "clone"
-        _run([*NO_HOOKS, "clone", "-q", "--no-checkout", "--", str(target), str(clone)])
+        _run([*no_hooks(), "clone", "-q", "--no-checkout", "--", str(target), str(clone)])
         # La revisión auditada puede estar solo en refs/remotes/* o desacoplada del clon de trabajo.
-        _run([*NO_HOOKS, "fetch", "-q", str(target), "+refs/*:refs/dlc-src/*", "HEAD:refs/dlc-src/head"], cwd=clone)
-        _run([*NO_HOOKS, "checkout", "-q", "-b", branch, revision], cwd=clone)
+        _run([*no_hooks(), "fetch", "-q", str(target), "+refs/*:refs/dlc-src/*", "HEAD:refs/dlc-src/head"], cwd=clone)
+        _run([*no_hooks(), "checkout", "-q", "-b", branch, revision], cwd=clone)
         for f in files:
             dest = clone / prefix / f.relative_to(run_dir).as_posix()
             dest.parent.mkdir(parents=True, exist_ok=True)
@@ -146,12 +179,14 @@ def publish(run_path: Path, push: bool = False, remote_url: str | None = None) -
                 # La ruta local del clon no debe salir del equipo del auditor.
                 public = load_json(f)
                 public["target"]["path"] = "(local)"
+                if isinstance(public.get("exportacion"), dict):
+                    public["exportacion"]["carpeta"] = "(local)"
                 dest.write_text(json.dumps(public, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
             else:
                 shutil.copyfile(f, dest)
         _run(["add", "--", ".audit"], cwd=clone)
         n = len(run["findings"])
-        _run([*NO_HOOKS, *AUDIT_IDENTITY, "commit", "-q", "-m",
+        _run([*no_hooks(), *AUDIT_IDENTITY, "commit", "-q", "-m",
               f"Auditoría {run['run_id']}: {n} hallazgo(s), ronda {run.get('round', 1)}"], cwd=clone)
 
         changed = split_z(_run(["diff", "--name-only", "-z", revision, "HEAD"], cwd=clone).stdout)
@@ -164,7 +199,7 @@ def publish(run_path: Path, push: bool = False, remote_url: str | None = None) -
             # P15: en modo remoto la rama audit/<run_id> es obligatoria (lleva el baseline y la memoria del ciclo).
             # Sin permiso de escritura se detiene: no hay flujo sin rama publicada.
             try:
-                _run([*NO_HOOKS, "push", "-q", url, f"{branch}:refs/heads/{branch}"], cwd=clone)
+                _run([*no_hooks(), "push", "-q", url, f"{branch}:refs/heads/{branch}"], cwd=clone)
             except GitError as exc:
                 raise GitError(
                     f"No se pudo publicar {branch}: {str(exc)[:300]}. La rama de auditoría es obligatoria en modo "
@@ -172,8 +207,11 @@ def publish(run_path: Path, push: bool = False, remote_url: str | None = None) -
                     "(decisión 20261210-rama-de-auditoria-obligatoria).") from exc
             result["pushed"] = True
         return result
+    except BaseException as exc:
+        principal = exc
+        raise
     finally:
-        shutil.rmtree(work, ignore_errors=True)
+        limpiar_carpeta(work, [workdir()], principal)
 
 
 # ---------------------------------------------------------------- ciclos abiertos (P12)
@@ -323,7 +361,7 @@ def cleanup_abandoned(repo: Path, ref: str, run_id: str | None = None, delete: b
     (decisión 20261210-limpieza-de-ciclos-abandonados). No guarda ningún registro."""
     if delete:
         _confirmar(confirmacion)
-    _run([*NO_HOOKS, "fetch", "--all", "--prune", "-q"], cwd=repo)
+    _run([*no_hooks(), "fetch", "--all", "--prune", "-q"], cwd=repo)
     url = _run(["remote", "get-url", "origin"], cwd=repo).stdout.strip()
     grupos = classify_cycles(open_cycles(repo), ref, run_id)
     report = {"deleted": [], "refused": [], "kept": [], "dry_run": not delete,
@@ -351,13 +389,13 @@ def cleanup_abandoned(repo: Path, ref: str, run_id: str | None = None, delete: b
                            "confirme con el usuario la lista exacta. No se borró nada.")
         for b in candidatas:
             try:
-                _run([*NO_HOOKS, "push", "-q", url, "--delete", b], cwd=repo)
+                _run([*no_hooks(), "push", "-q", url, "--delete", b], cwd=repo)
             except GitError as exc:
                 # H-07: un fallo por rama no pierde lo ya borrado; se acumula y el resto sigue.
                 report["refused"].append({"branch": b, "reason": f"borrado rechazado: {exc}"})
                 continue
             report["deleted"].append(b)
-        _run([*NO_HOOKS, "fetch", "--prune", "-q"], cwd=repo, check=False)
+        _run([*no_hooks(), "fetch", "--prune", "-q"], cwd=repo, check=False)
     else:
         report["kept"] = candidatas
     return report
@@ -379,7 +417,7 @@ def cleanup(repo: Path, final_run: dict, delete: bool = False, allow_observation
     if dictamen not in allowed:
         raise GitError(f"El dictamen es {dictamen}: el ciclo no está cerrado; no se borra nada.")
 
-    _run([*NO_HOOKS, "fetch", "--all", "--prune", "-q"], cwd=repo)
+    _run([*no_hooks(), "fetch", "--all", "--prune", "-q"], cwd=repo)
     url = _run(["remote", "get-url", "origin"], cwd=repo).stdout.strip()
     entries, notes = cycle_branches(repo, final_run)
     report = {"verdict": dictamen, "deleted": [], "refused": [], "kept": [], "notes": notes,
@@ -392,7 +430,7 @@ def cleanup(repo: Path, final_run: dict, delete: bool = False, allow_observation
             continue
         if delete:
             try:
-                _run([*NO_HOOKS, "push", "-q", url, "--delete", branch], cwd=repo)
+                _run([*no_hooks(), "push", "-q", url, "--delete", branch], cwd=repo)
             except GitError as exc:
                 report["refused"].append({"branch": branch, "reason": f"borrado rechazado: {exc}"})
                 continue
@@ -400,7 +438,7 @@ def cleanup(repo: Path, final_run: dict, delete: bool = False, allow_observation
         else:
             report["kept"].append(branch)
     if delete:
-        _run([*NO_HOOKS, "fetch", "--prune", "-q"], cwd=repo, check=False)
+        _run([*no_hooks(), "fetch", "--prune", "-q"], cwd=repo, check=False)
     others = _run(["for-each-ref", "--format=%(refname:strip=3)", "refs/remotes/origin/audit/"], cwd=repo).stdout.split()
     mine = {e["branch"] for e in entries}
     report["not_in_cycle"] = sorted(b for b in others if b not in mine)
@@ -418,6 +456,14 @@ def _resolve_branch(clone: Path, name: str) -> str:
     raise GitError(f"La rama '{name}' no existe en el repositorio.")
 
 
+def _sha_local(repo: str, name: str) -> str:
+    """SHA de una rama local del repositorio (lectura). Modo local (D-06)."""
+    out = _run(["-C", str(repo), "rev-parse", "--verify", "-q", f"refs/heads/{name}^{{commit}}"], check=False)
+    if out.returncode != 0:
+        raise GitError(f"La rama local '{name}' no existe en el repositorio.")
+    return out.stdout.strip()
+
+
 def _real_remote(source: str) -> str:
     """URL del repositorio real: el `origin` del origen si es un clon local; si no, el propio origen."""
     if Path(source).is_dir():
@@ -429,7 +475,7 @@ def _real_remote(source: str) -> str:
 
 
 def simulate_integration(source: str, base: str, branch: str, allow_behind: bool = False,
-                         on_merged=None, keep_dir: Path | None = None) -> dict:
+                         on_merged=None, keep_dir: Path | None = None, modo: str = "remoto") -> dict:
     """Simula `base` + `branch` en un directorio temporal, sin escribir en el origen.
 
     Devuelve un dict con `ok`, `reason`, los commits implicados y, si hay merge, el commit
@@ -440,28 +486,42 @@ def simulate_integration(source: str, base: str, branch: str, allow_behind: bool
     Con `keep_dir` (P17), el árbol combinado se conserva en `keep_dir/<repo>` (`result["tree"]`) para que el
     evaluador de juicio y `validate` lean exactamente lo auditado; su `origin` apunta al repositorio real.
     """
-    if not safe_source(source):
-        raise GitError("Origen no válido.")
+    if modo == "remoto" and clasificar_origen(source)[0] != "remoto":
+        raise GitError(MSG_MODO_LOCAL)
     for name in (base, branch):
         if not SAFE_REF.match(name) or name.startswith("-"):
             raise GitError(f"Nombre de rama no válido: {name!r}")
     if keep_dir is not None:
         keep_dir = ensure_outside_repo(keep_dir)
         keep_dir.mkdir(parents=True, exist_ok=True)
-    work = keep_dir if keep_dir is not None else Path(tempfile.mkdtemp(prefix="dlc-audit-sim-"))
-    keep = False
+    work = keep_dir if keep_dir is not None else Path(tempfile.mkdtemp(prefix="dlc-audit-sim-", dir=subcarpeta_trabajo("simulations")))
+    # Solo se borra el clon que crea esta llamada (C1): nunca una ruta recalculada.
+    clone = work / repo_name(source)
+    creado, keep = False, False
+    principal = None
     try:
-        # El directorio se llama como el repositorio: run_scan toma de ahí el nombre del objetivo.
-        clone = work / repo_name(source)
         if clone.exists():
-            raise GitError(f"{clone} ya existe; cada simulación usa una carpeta nueva.")
-        _run([*NO_HOOKS, "clone", "-q", "--", source, str(clone)])
-        # P16: las ramas que el origen solo conoce como remotas (clon de fetch) también se resuelven.
-        _run([*NO_HOOKS, "fetch", "-q", source, "+refs/remotes/origin/*:refs/remotes/upstream/*"],
-             cwd=clone, check=False)
-        _run(["remote", "set-url", "origin", _real_remote(source)], cwd=clone)
-        base_ref = _resolve_branch(clone, base)
-        branch_ref = _resolve_branch(clone, branch)
+            # Nunca se reutiliza ni se borra una carpeta ajena: la comprobación es la misma que en fetch (_same_repo).
+            origen_existente = _run(["remote", "get-url", "origin"], cwd=clone, check=False).stdout.strip() \
+                if (clone / ".git").is_dir() else ""
+            if origen_existente and not _same_repo(origen_existente, source):
+                raise GitError(f"{clone} ya contiene otro repositorio ({sanitize_url(origen_existente)}); no se usa ni se borra.")
+            raise GitError(f"{clone} ya existe; cada simulación usa una carpeta nueva. No se borra.")
+        creado = True
+        if modo == "local":
+            # D-06: ramas locales del repositorio del usuario, resueltas a SHA (solo lectura); clon sin checkout.
+            base_ref = _sha_local(source, base)
+            branch_ref = _sha_local(source, branch)
+            _run([*no_hooks(), "clone", "-q", "--no-checkout", "--no-hardlinks", "--", source, str(clone)])
+        else:
+            _run([*no_hooks(), "clone", "-q", "--", source, str(clone)])
+            escribir_origen(clone, "remoto", sanitize_url(source))
+            # P16: las ramas que el origen solo conoce como remotas (clon de fetch) también se resuelven.
+            _run([*no_hooks(), "fetch", "-q", source, "+refs/remotes/origin/*:refs/remotes/upstream/*"],
+                 cwd=clone, check=False)
+            _run(["remote", "set-url", "origin", _real_remote(source)], cwd=clone)
+            base_ref = _resolve_branch(clone, base)
+            branch_ref = _resolve_branch(clone, branch)
         base_sha = _run(["rev-parse", base_ref], cwd=clone).stdout.strip()
         branch_sha = _run(["rev-parse", branch_ref], cwd=clone).stdout.strip()
         behind = int(_run(["rev-list", "--count", f"{branch_sha}..{base_sha}"], cwd=clone).stdout.strip())
@@ -473,8 +533,8 @@ def simulate_integration(source: str, base: str, branch: str, allow_behind: bool
             result["reason"] = (f"'{branch}' está atrasada: {behind} commit(s) de '{base}' no están en '{branch}'. "
                                 "Hay que informar al usuario y pedir su confirmación antes de auditar.")
             return result
-        _run([*NO_HOOKS, "checkout", "-q", "--detach", branch_sha], cwd=clone)
-        merge = _run([*NO_HOOKS, *AUDIT_IDENTITY, "merge", "-q", "--no-ff", "--no-edit", "-m",
+        _run([*no_hooks(), "checkout", "-q", "--detach", branch_sha], cwd=clone)
+        merge = _run([*no_hooks(), *AUDIT_IDENTITY, "merge", "-q", "--no-ff", "--no-edit", "-m",
                       f"Simulación: {base} + {branch}", base_sha], cwd=clone, check=False)
         if merge.returncode != 0:
             conflicts = split_z(_run(["diff", "--name-only", "-z", "--diff-filter=U"], cwd=clone, check=False).stdout)
@@ -496,8 +556,11 @@ def simulate_integration(source: str, base: str, branch: str, allow_behind: bool
             # El análisis se hace dentro del árbol combinado (conservado con keep_dir o temporal).
             result["run"] = on_merged(clone)
         return result
+    except BaseException as exc:
+        principal = exc
+        raise
     finally:
         if keep_dir is None:
-            shutil.rmtree(work, ignore_errors=True)
-        elif not keep:
-            shutil.rmtree(work / repo_name(source), ignore_errors=True)
+            limpiar_carpeta(work, [workdir()], principal)
+        elif creado and not keep:
+            limpiar_carpeta(clone, [keep_dir], principal)

@@ -15,16 +15,25 @@ FILE = "guardia.json"
 
 
 def _estado(path: Path) -> list[str]:
-    proc = subprocess.run(["git", "-C", str(path), "status", "--porcelain"], capture_output=True, text=True,
+    proc = subprocess.run(["git", "-C", str(path), "status", "--porcelain"], capture_output=True, encoding="utf-8", errors="replace",
                           check=False, timeout=120)
     if proc.returncode != 0:
         raise RuntimeError(f"no se pudo leer el estado de git de {path}: {proc.stderr.strip()[:200]}")
     return sorted(line for line in proc.stdout.splitlines() if line.strip())
 
 
+def _ramas(repo: Path) -> list[str]:
+    """Puntas de todas las ramas locales del repositorio del usuario (decisión B): ni una rama puede moverse."""
+    proc = subprocess.run(["git", "-C", str(repo), "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads/"],
+                          capture_output=True, encoding="utf-8", errors="replace", check=False, timeout=120)
+    if proc.returncode != 0:
+        raise RuntimeError(f"no se pudieron leer las ramas de {repo}: {proc.stderr.strip()[:200]}")
+    return sorted(line for line in proc.stdout.splitlines() if line.strip())
+
+
 def foto(repo: Path) -> dict:
-    return {"objetivo": str(repo), "objetivo_status": _estado(repo), "auditor_status": _estado(ROOT),
-            "fecha": utc_now()}
+    return {"objetivo": str(repo), "objetivo_status": _estado(repo), "objetivo_ramas": _ramas(repo),
+            "auditor_status": _estado(ROOT), "fecha": utc_now()}
 
 
 def antes(run_dir: Path, repo: Path) -> Path:
@@ -42,6 +51,8 @@ def despues(run_dir: Path, repo: Path) -> list[str]:
     now = foto(repo)
     cambios = [f"objetivo: {l}" for l in sorted(set(now["objetivo_status"]) ^ set(data["antes"]["objetivo_status"]))]
     cambios += [f"dlc.audit: {l}" for l in sorted(set(now["auditor_status"]) ^ set(data["antes"]["auditor_status"]))]
+    cambios += [f"objetivo ramas: {l}" for l in sorted(set(now.get("objetivo_ramas", [])) ^
+                                                       set(data["antes"].get("objetivo_ramas", [])))]
     save_json(path, {**data, "despues": now, "cambios": cambios})
     return cambios
 

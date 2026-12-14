@@ -3,6 +3,8 @@
 20261210-conversacion-nueva-y-una-rama-en-ciclo)."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import contextlib
 import io
 import json
@@ -19,6 +21,20 @@ from dlc_audit.common import load_profile, save_json
 from dlc_audit.gitops import fetch, open_cycles
 from dlc_audit.render import render_integrator_prompt, render_report
 from apoyo_ciclo import commit, git, hallazgo, remoto_con_rama, run_sintetico
+
+
+import modo_remoto  # noqa: E402  (parche de prueba, decisión d01 opción A)
+
+_parche_remoto = None
+
+
+def setUpModule():
+    global _parche_remoto
+    _parche_remoto = modo_remoto.activar()
+
+
+def tearDownModule():
+    _parche_remoto.stop()
 
 
 class SospechasGravesTests(unittest.TestCase):
@@ -228,7 +244,7 @@ class CicloAbiertoTests(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.base = Path(self._tmp.name)
         os.environ["DLC_AUDIT_WORKDIR"] = str(self.base / "wd")
-        self.addCleanup(os.environ.pop, "DLC_AUDIT_WORKDIR", None)
+        self.addCleanup(aislamiento.restaurar_workdir)
         self.work, self.bare = remoto_con_rama(self.base)
         rid = "20261210T100000Z-ficticio"
         git(self.work, "checkout", "-q", "-b", f"audit/{rid}", "A")
@@ -320,7 +336,7 @@ class CiclosAbandonadosTests(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.base = Path(self._tmp.name)
         os.environ["DLC_AUDIT_WORKDIR"] = str(self.base / "wd")
-        self.addCleanup(os.environ.pop, "DLC_AUDIT_WORKDIR", None)
+        self.addCleanup(aislamiento.restaurar_workdir)
         self.work, self.bare = remoto_con_rama(self.base)
         git(self.work, "fetch", "-q", "origin")
         git(self.work, "checkout", "-q", "-b", "B", "main")

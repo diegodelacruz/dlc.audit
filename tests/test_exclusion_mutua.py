@@ -1,6 +1,8 @@
 """Exclusión mutua y simulación de integración: rama atrasada, conflictos, punta de la rama en el cierre."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import subprocess
 import tempfile
 import unittest
@@ -8,6 +10,20 @@ from pathlib import Path
 
 from dlc_audit.closure import check_closure
 from dlc_audit.gitops import simulate_integration
+
+
+import modo_remoto  # noqa: E402  (parche de prueba, decisión d01 opción A)
+
+_parche_remoto = None
+
+
+def setUpModule():
+    global _parche_remoto
+    _parche_remoto = modo_remoto.activar()
+
+
+def tearDownModule():
+    _parche_remoto.stop()
 
 ID = ["-c", "user.name=t", "-c", "user.email=t@t"]
 

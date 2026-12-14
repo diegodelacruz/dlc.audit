@@ -33,7 +33,7 @@ Una decisión de diseño por archivo, con nombre `AAAAMMDD-slug.md`, un `Estado:
 | [20261202-confirmacion-juicio-stb-y-rutas-de-prueba.md](20261202-confirmacion-juicio-stb-y-rutas-de-prueba.md) | Confirmación por juicio de los candidatos STB (`STB-007`) y exclusión de rutas de prueba | aceptada | 2026-12-02 |
 | [20261202-stb-003-aceptado-como-limite.md](20261202-stb-003-aceptado-como-limite.md) | STB-003 se acepta como límite conocido | aceptada | 2026-12-02 |
 | [20261202-fecha-aprobacion-limitacion.md](20261202-fecha-aprobacion-limitacion.md) | Fecha de aprobación de una limitación: ancla y precisión | aceptada (precisa `20261201-limite-limitacion-incumplimiento.md`) | 2026-12-02 |
-| [20261204-solo-lo-subido-al-remoto.md](20261204-solo-lo-subido-al-remoto.md) | Solo se audita lo commiteado y subido al remoto | aceptada | 2026-12-04 |
+| [20261204-solo-lo-subido-al-remoto.md](20261204-solo-lo-subido-al-remoto.md) | Solo se audita lo commiteado y subido al remoto | aceptada para remoto; reemplazada parcialmente para local por `20261214-modo-local-d11-reemplazo-parcial-solo-lo-subido.md` | 2026-12-04 |
 | [20261204-lenguaje-no-declarado.md](20261204-lenguaje-no-declarado.md) | Regla TRN-011: lenguaje de programación no declarado | aceptada | 2026-12-04 |
 | [20261204-prompt-cierre-sin-rol-auditor.md](20261204-prompt-cierre-sin-rol-auditor.md) | El prompt del integrador no contiene instrucciones de auditor | aceptada | 2026-12-04 |
 | [20261204-prompts-inmutables.md](20261204-prompts-inmutables.md) | Los prompts que el usuario pega son inmutables | aceptada | 2026-12-04 |
@@ -66,6 +66,30 @@ Una decisión de diseño por archivo, con nombre `AAAAMMDD-slug.md`, un `Estado:
 | [20261214-placeholders-valor-completo.md](20261214-placeholders-valor-completo.md) | P6: placeholders de secretos solo por valor completo (H-02) | aceptada | 2026-12-14 |
 | [20261214-rama-de-trabajo-designada.md](20261214-rama-de-trabajo-designada.md) | P7: rama de trabajo designada | aceptada | 2026-12-14 |
 | [20261214-politica-de-observaciones-en-perfil.md](20261214-politica-de-observaciones-en-perfil.md) | H-21: motivos no corregibles y grupos del informe en el perfil | aceptada | 2026-12-14 |
+| [20261214-modo-local-d01-modo-por-entrada.md](20261214-modo-local-d01-modo-por-entrada.md) | D-01 Modo por entrada y registro en el run | aceptada | 2026-12-14 |
+| [20261214-modo-local-d02-lectura-desde-git.md](20261214-modo-local-d02-lectura-desde-git.md) | D-02 Análisis desde objetos git en ambos modos | aceptada | 2026-12-14 |
+| [20261214-modo-local-d03-carpeta-persistente.md](20261214-modo-local-d03-carpeta-persistente.md) | D-03 Carpeta persistente y directorio base por sistema operativo | aceptada | 2026-12-14 |
+| [20261214-modo-local-d04-memoria-ciclo-local.md](20261214-modo-local-d04-memoria-ciclo-local.md) | D-04 MemoriaCiclo local y clave de ciclo | aceptada | 2026-12-14 |
+| [20261214-modo-local-d05-exclusion-mutua-local.md](20261214-modo-local-d05-exclusion-mutua-local.md) | D-05 Exclusión mutua y punta de rama en modo local | aceptada | 2026-12-14 |
+| [20261214-modo-local-d06-simulate-local.md](20261214-modo-local-d06-simulate-local.md) | D-06 Simulación en modo local con clon local por SHA | aceptada | 2026-12-14 |
+| [20261214-modo-local-d07-proteccion-borrado.md](20261214-modo-local-d07-proteccion-borrado.md) | D-07 Protección general de borrado | aceptada | 2026-12-14 |
+| [20261214-modo-local-d08-versiones-minimas.md](20261214-modo-local-d08-versiones-minimas.md) | D-08 Versiones mínimas de git y Python con error claro | aceptada | 2026-12-14 |
+| [20261214-modo-local-d09-hooks-y-codificacion-git.md](20261214-modo-local-d09-hooks-y-codificacion-git.md) | D-09 Hooks portables y codificación única de la salida de git | aceptada | 2026-12-14 |
+| [20261214-modo-local-d10-ci-matriz.md](20261214-modo-local-d10-ci-matriz.md) | D-10 Workflow de CI con matriz de sistemas y versiones de Python | aceptada | 2026-12-14 |
+| [20261214-modo-local-d11-reemplazo-parcial-solo-lo-subido.md](20261214-modo-local-d11-reemplazo-parcial-solo-lo-subido.md) | D-11 Reemplazo parcial de 20261204-solo-lo-subido-al-remoto para el modo local | aceptada | 2026-12-14 |
+| [20261214-modo-local-d12-borrado-manual-remoto.md](20261214-modo-local-d12-borrado-manual-remoto.md) | D-12 Borrado manual de ramas como camino normal en modo remoto | aceptada | 2026-12-14 |
+| [20261214-modo-local-a-bloqueo-del-ciclo.md](20261214-modo-local-a-bloqueo-del-ciclo.md) | A Bloqueo del ciclo con recuperación explícita | aceptada | 2026-12-14 |
+| [20261214-modo-local-b-juicio-exportacion-y-guardia.md](20261214-modo-local-b-juicio-exportacion-y-guardia.md) | B Juicio local con exportación por blobs y guardia del repositorio del usuario | aceptada | 2026-12-14 |
+| [20261214-modo-local-c-identidad-del-repositorio.md](20261214-modo-local-c-identidad-del-repositorio.md) | C Identidad del repositorio | aceptada | 2026-12-14 |
+| [20261214-modo-local-d-rutas-largas-windows.md](20261214-modo-local-d-rutas-largas-windows.md) | D Aviso por rutas largas en Windows | aceptada | 2026-12-14 |
+| [20261214-modo-local-l2-cambios-sin-commit.md](20261214-modo-local-l2-cambios-sin-commit.md) | L2 ajustada: archivos sin commit en el modo local | aceptada | 2026-12-14 |
+| [20261214-h21-separacion-ciclo-y-escaneo.md](20261214-h21-separacion-ciclo-y-escaneo.md) | H-21: la orquestación del ciclo y de scan sale de `__main__.py` y `scan.py` | aceptada | 2026-12-14 |
+| [20261214-limpieza-sin-ocultar-error-principal.md](20261214-limpieza-sin-ocultar-error-principal.md) | Limpieza en `finally` sin ocultar el error principal (riesgo 4) | aceptada | 2026-12-14 |
+| [20261214-aislamiento-de-pruebas.md](20261214-aislamiento-de-pruebas.md) | Aislamiento de las pruebas independiente del orden de carga | aceptada | 2026-12-14 |
+| [20261214-resolucion-temporal-microsegundos.md](20261214-resolucion-temporal-microsegundos.md) | Resolución temporal con microsegundos (UTC) para aprobaciones e inicios de ronda | aceptada | 2026-12-14 |
+| [20261214-modo-local-prompts-baseline-y-l7.md](20261214-modo-local-prompts-baseline-y-l7.md) | Modo local: prompts sin push, baseline por la CLI y listado de borrado manual (L7) | aceptada | 2026-12-14 |
+| [20261214-codificaciones-no-soportadas.md](20261214-codificaciones-no-soportadas.md) | Archivos UTF-16 y UTF-32 (con BOM) no se analizan ni se exportan; se declara limitación | aceptada | 2026-12-14 |
+| [20261214-modo-local-abandono-de-ciclos.md](20261214-modo-local-abandono-de-ciclos.md) | Modo local: ciclo abandonar (libera la rama, no toca el repositorio del usuario) y purga de ciclos abandonados | aceptada | 2026-12-14 |
 
 ## No portada
 

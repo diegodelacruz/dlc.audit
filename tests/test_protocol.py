@@ -1,6 +1,8 @@
 """Protocolo auditor-integrador en dos rondas, con un remoto git local."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import copy
 import json
 import subprocess
@@ -12,9 +14,23 @@ from dlc_audit.closure import check_closure, cross_check
 from dlc_audit.common import save_json, load_profile, sanitize_url, verdict
 from dlc_audit.gitops import GitError, fetch, publish, safe_source
 from dlc_audit.render import render_integrator_prompt, render_prompts, render_report
-from dlc_audit.scan import run_scan
+from dlc_audit.escaneo import run_scan
 from dlc_audit.validate import validate_run
 from test_audit import build_target
+
+
+import modo_remoto  # noqa: E402  (parche de prueba, decisión d01 opción A)
+
+_parche_remoto = None
+
+
+def setUpModule():
+    global _parche_remoto
+    _parche_remoto = modo_remoto.activar()
+
+
+def tearDownModule():
+    _parche_remoto.stop()
 
 
 def git(path: Path, *args: str) -> str:
@@ -68,7 +84,7 @@ class ProtocolTests(unittest.TestCase):
 
     def test_01_safe_source_and_sanitize(self):
         self.assertFalse(safe_source("--upload-pack=touch /tmp/x"))
-        self.assertFalse(safe_source("no-es-un-repo"))
+        # La clasificación real de rutas (modo local) se prueba sin parche en tests/test_d01_modo.py.
         self.assertTrue(safe_source("https://github.com/a/b.git"))
         self.assertEqual(sanitize_url("https://u:tok@github.com/a/b.git"), "https://github.com/a/b.git")
 

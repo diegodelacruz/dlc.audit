@@ -1,6 +1,8 @@
 """Regla 12: `scan` solo audita lo commiteado y presente en el remoto; si no, se detiene sin hallazgos."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import contextlib
 import io
 import os
@@ -33,8 +35,11 @@ def make_origin(base: Path) -> Path:
 
 
 def clone(origin: Path, base: Path) -> Path:
+    """Clon remoto: lleva los metadatos de origen que escribe fetch (D-01 revisada)."""
+    from dlc_audit.common import escribir_origen
     dest = base / "clon"
     subprocess.run(["git", "clone", "-q", str(origin), str(dest)], check=True, capture_output=True)
+    escribir_origen(dest, "remoto", str(origin))
     return dest
 
 
@@ -42,14 +47,14 @@ class RemoteGuardTests(unittest.TestCase):
     def setUp(self):
         # P13: el estado de dlc.audit (limpio y subido) se prueba en test_estado_auditor; aquí no depende
         # del checkout de quien ejecuta las pruebas.
-        guard = mock.patch("dlc_audit.__main__.auditor_errors", return_value=[])
+        guard = mock.patch("dlc_audit.ciclo.auditor_errors", return_value=[])
         guard.start()
         self.addCleanup(guard.stop)
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.base = Path(self._tmp.name)
         os.environ["DLC_AUDIT_WORKDIR"] = str(self.base / "wd")
-        self.addCleanup(os.environ.pop, "DLC_AUDIT_WORKDIR", None)
+        self.addCleanup(aislamiento.restaurar_workdir)
 
     def run_scan_cli(self, target: Path) -> tuple[int, str]:
         buf = io.StringIO()
@@ -74,7 +79,10 @@ class RemoteGuardTests(unittest.TestCase):
         self.assertNotIn("Run:", out)
 
     def test_repository_without_remote_is_refused(self):
-        code, out = self.run_scan_cli(make_origin(self.base))
+        # Un clon remoto al que se le quita el remoto: la guardia de remoto lo rechaza.
+        target = clone(make_origin(self.base), self.base)
+        git(target, "remote", "remove", "origin")
+        code, out = self.run_scan_cli(target)
         self.assertEqual(code, 1)
         self.assertIn("no tiene remoto", out)
 

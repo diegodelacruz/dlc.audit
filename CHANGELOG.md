@@ -4,6 +4,135 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Unreleased]
 
+### Añadido (abandono de ciclos locales, defecto de la prueba manual en Windows)
+
+- `ciclo abandonar <clave> --motivo "<texto>" --confirmacion "<frase literal>"`: abandona un ciclo local abierto sin tocar el repositorio del usuario. Un ciclo abandonado no bloquea otras ramas, `fetch` no lo reabre en silencio y `purge --ciclo` lo borra con la frase del usuario. `fetch` imprime la clave del ciclo. Decisión `20261214-modo-local-abandono-de-ciclos.md`; pruebas en `tests/test_abandono_local.py`.
+- La guía de prueba manual local (paso 5) usa el abandono, la purga y una comprobación final sin rastro, en bash y PowerShell.
+
+### Añadido (codificaciones no soportadas)
+
+- Un archivo que empieza con BOM UTF-16 o UTF-32 no se analiza ni se exporta: se declara la limitación `<ruta>: codificación UTF-16/UTF-32 no soportada; no se analizó.` Un archivo UTF-8 con BOM se analiza normalmente (`tests/test_codificacion.py`). Decisión `20261214-codificaciones-no-soportadas.md`.
+
+
+### Corregido (D2 y D3, prueba manual en Windows)
+
+- D2: la prueba manual escribe UTF-8 sin BOM en PowerShell 5.1 y 7 (`WriteAllText` con `UTF8Encoding($false)`). Se documenta la variante con BOM.
+- D3: la comparación del estado acepta el estado vacío (`ReadAllText`) y compara también las puntas de `refs/heads/`, igual que en Linux y macOS.
+
+### Corregido (D1, BOM UTF-8 en Windows)
+
+- Un archivo con BOM (EF BB BF) se analizaba mal: el BOM llegaba al texto, `ast.parse` daba error de sintaxis y no se ejecutaba ninguna regla PYT. Ahora `common.texto_utf8` es el único punto de decodificación del análisis, la exportación y `validate`: quita el BOM y normaliza los finales de línea. Un archivo con y sin BOM dan los mismos hallazgos y las mismas huellas (`tests/test_bom.py`). Los JSON, las plantillas, las skills y el catálogo se leen con `utf-8-sig`.
+
+### Documentación (Bloque 3)
+
+- `docs/protocolo.md`: modo local (entrada, ciclo, análisis, cierre, memoria, bloqueo, integrador local, reauditoría, guardia).
+- `docs/contrato-salida.md`: `modo`, `origen`, `exportacion`, ficheros del modo local y clave del ciclo.
+- `AGENTS.md` versión 1.15: reglas 1 y 2 con el modo local; §4 con el flujo local.
+- `docs/prueba-extremo-a-extremo.md`: prueba manual del modo local en Windows, macOS y Linux (**[No verificado]** en Windows y macOS).
+- README: sección Modo local.
+
+### Añadido (prompts y skills locales, baseline local, L7, resolución temporal)
+
+- Prompts locales: integrador sin push (commit y `git rev-parse HEAD`) y merge con `git merge --no-ff` en el repositorio del usuario.
+- `baseline <ruta> --run-id <id> --ref <rama>` en modo local (carpeta persistente del ciclo).
+- `cleanup` remoto lista las ramas a borrar a mano con el enlace de GitHub; no bloquea el cierre (L7).
+- Resolución temporal con microsegundos (UTC) en `started_at` y `approved_at`; la limitación de segundos se quita.
+- Skills `audit-repo` y `reaudit` con el modo local.
+
+### Añadido (E2E del ciclo local, punto 6)
+
+- `tests/test_e2e_local.py`: ronda 1 local; el integrador corrige en la rama A con commit y declara `fixed` con sus archivos; propone un falso positivo; cierre con `closure`; exclusión mutua en vivo (la rama se mueve después de declarar el cierre, en un repositorio de prueba); `decide`; ronda 2 leída solo desde la carpeta persistente; `validate --final`; `closure --new-run`; `cleanup` (APROBADO, ciclo cerrado); `purge --ciclo` y `purge` sin rastro.
+- Resolución temporal con microsegundos (UTC) en `started_at` y `approved_at`: una decisión aprobada justo antes de iniciar la ronda se aplica (`docs/decisiones/20261214-resolucion-temporal-microsegundos.md`).
+
+### Cambiado (aislamiento independiente del orden de carga)
+
+- `tests/aislamiento.py` aplica el aislamiento al importarse (una sola vez): fija `DLC_AUDIT_WORKDIR` y redirige `HOME`, `USERPROFILE`, `XDG_STATE_HOME` y `LOCALAPPDATA` a carpetas temporales. Todo módulo de prueba hace `from tests import aislamiento` y `aislamiento.comprobar()`.
+- `tests/test_integrity.py` comprueba que todo módulo de prueba lo importa y lo comprueba.
+- Un módulo ejecutado solo (`python -m unittest tests.test_modo_local`) deja la carpeta por defecto intacta.
+
+### Corregido (aislamiento de la suite y bloqueo en cierres)
+
+- **Aislamiento.** La causa era que varias pruebas quitaban `DLC_AUDIT_WORKDIR` y la suite caía al valor por defecto, la carpeta del usuario. Ahora el primer módulo de aislamiento (sustituido después por `tests/aislamiento.py`) redirigía también `HOME`, `USERPROFILE`, `XDG_STATE_HOME` y `LOCALAPPDATA`, y las pruebas restauran el valor de la suite con `tests/aislamiento.py`. `tests/test_zz_aislamiento.py` compara rutas, tamaños y mtime de la carpeta por defecto real con la instantánea de la carga.
+- **Bloqueo.** `closure`, `decide` y `purge --ciclo` toman `ciclo.lock` en los ciclos locales. Prueba con un proceso hijo real (`tests/test_bloqueo_cierres.py`).
+
+### Añadido (cierre del ciclo local)
+
+- `publish` de un run local se rechaza: no se publica ninguna rama en modo local.
+- `cleanup` de un run local aprobado marca el ciclo como `cerrado`; no borra ramas (D-12 en local).
+- `purge <repo> --ciclo --confirmacion "<frase>"` borra la memoria de los ciclos locales cerrados del repositorio; los abiertos no se tocan.
+- Pruebas: `tests/test_cierre_local.py`.
+
+### Cambiado (punto de control 3, revisión por el responsable)
+
+- `scan` deriva el modo de la carpeta; se elimina `--modo` (D-01 revisada). Metadatos de origen en el `.git` del clon remoto (`dlc-audit-origen.json`).
+- Exportación del commit: solo los archivos legibles (texto por debajo de `MAX_TEXT_BYTES`), con AVISO del número de archivos y bytes.
+- `validate` solo usa el respaldo en disco para runs anteriores sin el campo `exportacion`; un run nuevo sin exportación da error claro.
+- Bloqueo del ciclo (`ciclo.lock`) en `fetch` local y `scan` local; nuevo comando `ciclo liberar <clave> --confirmacion "<frase>"`.
+- Aislamiento de pruebas: el primer módulo de aislamiento fija `DLC_AUDIT_WORKDIR` para toda la suite (se carga primero por orden alfabético de `discover`; un `__init__.py` en tests no se ejecuta con `discover -s tests`); `tests/test_zz_aislamiento.py` verifica que nada escribió en la carpeta por defecto.
+
+### Añadido (commit 10: modo local en fetch, scan, simulate y closure)
+
+- `fetch <ruta>` abre el ciclo de una rama local sin clonar (`dlc_audit/modo_local.py`). Sin rama y con cabeza desacoplada, error.
+- `scan --modo local --ref RAMA --base BASE`: audita el commit de la rama; los cambios del checkout solo detienen si el checkout es la rama auditada (L2 ajustada); los archivos sin seguimiento son aviso. Hallazgos en la carpeta del ciclo.
+- `simulate <ruta>` local: ramas locales resueltas a SHA y clon sin checkout; el repositorio del usuario no cambia.
+- `closure` con baseline local compara la punta con `refs/heads/<rama>` (L4).
+- Pruebas: `tests/test_modo_local.py` (la carpeta del usuario no cambia: HEAD, ramas, estado y archivos).
+
+### Cambio incompatible (commit 9): `DLC_AUDIT_WORKDIR` es la base
+
+- **Antes:** `DLC_AUDIT_WORKDIR` era la carpeta de trabajo, y por defecto era `<temporal del sistema>/dlc-audit` (en todos los modos).
+- **Ahora:** `DLC_AUDIT_WORKDIR` es la carpeta base. El trabajo va en `<base>/trabajo/` y la memoria de los ciclos locales en `<base>/ciclos/`. Por defecto la base es la carpeta persistente del sistema: Windows `%LOCALAPPDATA%\dlc-audit`, macOS `~/Library/Application Support/dlc-audit`, Linux `$XDG_STATE_HOME/dlc-audit` o `~/.local/state/dlc-audit`.
+- **Migración:** quien fijaba `DLC_AUDIT_WORKDIR=/ruta/x` debe fijar `DLC_AUDIT_WORKDIR=/ruta/x` como base; el trabajo antiguo en `/ruta/x/runs` queda en `/ruta/x/trabajo/runs`. Ningún dato se mueve solo.
+- Explicado en README (sección *Cambio incompatible*).
+
+### Añadido (commit 8: carpeta persistente, bloqueo, identidad y aviso de ruta)
+
+- Carpeta persistente por sistema operativo (`base_dlc_audit`); `workdir()` pasa a `<base>/trabajo` y `ciclos_dir()` a `<base>/ciclos` (D-03).
+- `memoria.Bloqueo` con `ciclo.lock` (creación exclusiva, PID, host y fecha; bloqueo huérfano informado y liberable solo con frase) y `MemoriaCarpetaCiclo` (A, D-04).
+- `objetos.identidad_repo` (C) y aviso de ruta larga (D).
+
+### Añadido (commit 7: exportación del commit para el juicio)
+
+- `exportacion.carpeta` del run: copia por blobs del commit auditado. El juicio y `validate` la leen; el clon no. `publish` la redacta; `purge` la elimina. Rutas que solo difieren en mayúsculas: error (`tests/test_exportacion.py`).
+
+### Pruebas (riesgo 4 en publish)
+
+- `tests/test_riesgo4_publish.py`: un fallo de push con limpieza bloqueada conserva el error de git y deja el fallo de limpieza como nota. Sobre el código del commit 150ab67 esta prueba falla (la ocultación se reproduce).
+
+### Cambiado (D-01: modo por entrada y texto de cambios sin commit)
+
+- `clasificar_origen`: URL remota o ruta local. El modo remoto rechaza las rutas con un mensaje de modo local. `file://` se decodifica; un host remoto en `file://` se rechaza (`tests/test_d01_modo.py`).
+- La limitación de cambios sin commit ahora dice que el commit se audita y lista los archivos que NO se auditaron, con los nuevos como "sin seguimiento" (`tests/test_c3_objetos.py`).
+- Las pruebas del modo remoto con repositorios locales usan un parche de prueba de la clasificación (`tests/modo_remoto.py`); no existe en producción.
+
+### Cambiado (C3: el análisis lee el commit desde git)
+
+- `dlc_audit/objetos.py`: manifiesto (`ls-tree`) y contenido (`cat-file --batch`) del commit. `scan` y `escaneo` lo usan cuando hay repositorio git; sin él, se mantiene el disco.
+- Los enlaces simbólicos cuentan como archivos con su destino; los submódulos y las rutas no UTF-8 van a `limitations`; `.git/` deja de aparecer en `coverage.excluded`.
+- Las exclusiones comparan rutas POSIX con `fnmatchcase`. El resultado no depende de `core.autocrlf` (`tests/test_c3_objetos.py`).
+- Pendiente: exportación por blobs para el juicio y lectura de `validate` desde el commit (decisión d02).
+
+### Corregido (commit 3: entorno, UTF-8 y limpieza)
+
+- **C5 versiones mínimas.** Python 3.11 y git 2.25.0 se comprueban al iniciar; error claro con código 2. Git ausente da un mensaje, no una traza. `tests/test_commit3_entorno.py`.
+- **H-13 codificación.** Todas las llamadas a `subprocess` usan `encoding="utf-8"` y `errors="replace"`; la salida de la consola se reconfigura igual. Prueba estática sobre todo el paquete.
+- **Hooks portables (d09).** `core.hooksPath` apunta a una carpeta vacía dentro del workdir en lugar de `/dev/null`.
+- **Riesgo 4.** `limpiar_carpeta` no oculta el error principal de `publish` ni de `simulate` (`docs/decisiones/20261214-limpieza-sin-ocultar-error-principal.md`).
+
+### Cambiado (H-21, sin cambio de comportamiento)
+
+- La orquestación del ciclo pasa a `dlc_audit/ciclo.py` y la de scan a `dlc_audit/escaneo.py`. `__main__.py` solo tiene la CLI. Verificado con la suite y con la salida de `scan` idéntica byte a byte. `docs/decisiones/20261214-h21-separacion-ciclo-y-escaneo.md`.
+
+### Corregido (modo local, Bloque 2, commit 1)
+
+Decisiones: `docs/decisiones/20261214-modo-local-d07-proteccion-borrado.md` y `20261214-modo-local-c-identidad-del-repositorio.md`.
+
+- **C1 ruta de Windows.** `repo_name` separa también por `\` y nunca devuelve una ruta, una unidad ni un UNC. Antes, `simulate --scan` con una ruta local de Windows podía borrar la carpeta del usuario. `tests/test_c1_borrado.py`.
+- **C2 baseline y fetch.** El destino del baseline sale de `repo_name` corregido (`destino_baseline`).
+- **Protección general de borrado.** `borrar_arbol` es el único punto de borrado recursivo: solo borra dentro de las raíces permitidas, nunca enlaces ni raíces, y quita el bit de solo lectura (H-12). `skills sync` solo puede borrar en `.claude/skills` y `.agents/skills`.
+- **simulate.** Borra solo el clon que crea la propia llamada; una carpeta ya existente se detiene sin borrarla.
+- **H-12 parcial.** `publish` y `simulate` crean sus carpetas temporales dentro de `workdir()`.
+
 ### Corregido (revisión independiente de main @ 7b5f92d, bloque 1)
 
 Cada corrección tiene su prueba, escrita antes de la corrección y comprobada en rojo. Decisiones en `docs/decisiones/20261214-*.md`.

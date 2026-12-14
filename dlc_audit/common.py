@@ -6,8 +6,11 @@ import hashlib
 import json
 import os
 import re
+import shutil
+import stat
 import subprocess
-import tempfile
+import sys
+from collections.abc import Iterable
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -65,15 +68,201 @@ def purge_root_is_safe(base: Path) -> None:
         )
 
 
+LIMITE_RUTA = 240
+
+
+def base_dlc_audit(env=None, plataforma: str | None = None, home: Path | None = None) -> Path:
+    """Carpeta persistente de dlc.audit (decisión 20261214-modo-local-d03). DLC_AUDIT_WORKDIR la fija."""
+    env = os.environ if env is None else env
+    if env.get("DLC_AUDIT_WORKDIR"):
+        return Path(env["DLC_AUDIT_WORKDIR"])
+    plataforma = plataforma or sys.platform
+    home = Path(home) if home is not None else Path.home()
+    if plataforma.startswith("win"):
+        local = env.get("LOCALAPPDATA")
+        return (Path(local) if local else home / "AppData" / "Local") / "dlc-audit"
+    if plataforma == "darwin":
+        return home / "Library" / "Application Support" / "dlc-audit"
+    estado = env.get("XDG_STATE_HOME")
+    return (Path(estado) if estado else home / ".local" / "state") / "dlc-audit"
+
+
 def workdir() -> Path:
-    """Directorio de trabajo temporal, fuera del repositorio. Se puede fijar con DLC_AUDIT_WORKDIR."""
-    base = os.environ.get("DLC_AUDIT_WORKDIR")
-    path = Path(base) if base else Path(tempfile.gettempdir()) / "dlc-audit"
-    return ensure_outside_repo(path)
+    """Trabajo purgable (clones, exportaciones, simulaciones, runs), fuera del repositorio."""
+    return ensure_outside_repo(base_dlc_audit() / "trabajo")
+
+
+def ciclos_dir() -> Path:
+    """Memoria de los ciclos del modo local: persistente, no se purga hasta cerrar el ciclo."""
+    return ensure_outside_repo(base_dlc_audit() / "ciclos")
+
+
+def aviso_ruta_larga(ruta: Path) -> str | None:
+    """Decisión d-rutas-largas: aviso (no error) por encima de 240 caracteres."""
+    texto = str(ruta)
+    if len(texto) > LIMITE_RUTA:
+        return (f"la ruta tiene {len(texto)} caracteres (más de {LIMITE_RUTA}); en Windows puede fallar sin rutas "
+                f"largas habilitadas: {texto[:80]}...")
+    return None
+
+
+def subcarpeta_trabajo(nombre: str) -> Path:
+    """Subcarpeta de trabajo dentro de workdir() (H-12: nada de tempfile fuera del directorio de trabajo)."""
+    if not re.fullmatch(r"[a-z]+", nombre):
+        raise ValueError(f"nombre de subcarpeta no válido: {nombre!r}")
+    path = ensure_outside_repo(workdir() / nombre)
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def _normalizada(path: Path) -> Path:
+    """Ruta resuelta y en forma comparable: en Windows y macOS la comparación no distingue mayúsculas."""
+    return Path(os.path.normcase(str(Path(path).resolve())))
+
+
+def _es_union(path: Path) -> bool:
+    """Unión de directorios de Windows (existe desde Python 3.12); en otros sistemas, siempre False."""
+    check = getattr(os.path, "isjunction", None)
+    return bool(check and check(str(path)))
+
+
+def _quitar_solo_lectura(func, path, exc: BaseException) -> None:
+    """Reintenta una vez quitando el bit de solo lectura (objetos de .git en Windows). Si falla, propaga."""
+    if not isinstance(exc, OSError):
+        raise exc
+    try:
+        os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
+        func(path)
+    except OSError:
+        raise exc
+
+
+def borrar_arbol(ruta: Path, raices: Iterable[Path]) -> None:
+    """Único punto de borrado recursivo de dlc.audit (decisión 20261214-modo-local-d07-proteccion-borrado).
+
+    Solo borra si `ruta` está estrictamente dentro de una de las `raices` y no es ni un enlace, ni una
+    unión de directorios, ni una raíz. Si no se cumple, lanza PolicyError y no borra nada.
+    """
+    ruta = Path(ruta)
+    if ruta.is_symlink() or _es_union(ruta):
+        raise PolicyError(f"{ruta} es un enlace o una unión de directorios: no se borra.")
+    if not ruta.exists():
+        return
+    objetivo = _normalizada(ruta)
+    permitida = False
+    for raiz in raices:
+        base = _normalizada(Path(raiz))
+        if objetivo == base:
+            raise PolicyError(f"{ruta} es una raíz protegida: no se borra.")
+        if base in objetivo.parents:
+            permitida = True
+    if not permitida:
+        raise PolicyError(f"{ruta} está fuera de las carpetas de trabajo permitidas: no se borra.")
+    try:
+        if sys.version_info >= (3, 12):
+            shutil.rmtree(ruta, onexc=_quitar_solo_lectura)
+        else:
+            shutil.rmtree(ruta, onerror=lambda f, p, info: _quitar_solo_lectura(f, p, info[1]))
+    except OSError as exc:
+        raise PolicyError(f"No se pudo borrar {ruta}: {exc}") from exc
+
+
+MIN_PYTHON = (3, 11)
+MIN_GIT = (2, 25, 0)
+AUTO = object()
+
+
+def version_git() -> tuple[int, ...] | None:
+    """Versión de git instalada (tupla), o None si no está o no responde."""
+    try:
+        out = subprocess.run(["git", "--version"], capture_output=True, encoding="utf-8", errors="replace",
+                             timeout=30, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    m = re.search(r"(\d+)\.(\d+)(?:\.(\d+))?", out.stdout) if out.returncode == 0 else None
+    return tuple(int(x or 0) for x in m.groups()) if m else None
+
+
+def _texto(version: tuple[int, ...]) -> str:
+    return ".".join(str(x) for x in version)
+
+
+def comprobar_entorno(py: tuple[int, ...] | None = None, git: object = AUTO) -> list[str]:
+    """Versiones mínimas (decisión 20261214-modo-local-d08). Lista vacía si el entorno sirve."""
+    py = tuple(py or sys.version_info[:3])
+    if git is AUTO:
+        git = version_git()
+    errores = []
+    if py[:2] < MIN_PYTHON:
+        errores.append(f"dlc.audit: se requiere Python >= {_texto(MIN_PYTHON)} (encontrado: {_texto(py)}).")
+    if git is None:
+        errores.append(f"dlc.audit: git no está instalado o no responde; se requiere git >= {_texto(MIN_GIT)}.")
+    elif tuple(git) < MIN_GIT:
+        errores.append(f"dlc.audit: se requiere git >= {_texto(MIN_GIT)} (encontrado: {_texto(tuple(git))}).")
+    return errores
+
+
+def limpiar_carpeta(ruta: Path, raices: Iterable[Path], principal: BaseException | None) -> None:
+    """Para `finally` (riesgo 4): si ya hay un error principal, un fallo de limpieza no lo oculta;
+    se añade como nota al error original. Sin error principal, el fallo se propaga."""
+    try:
+        borrar_arbol(ruta, raices)
+    except PolicyError as fallo:
+        if principal is None:
+            raise
+        principal.add_note(f"Aviso: la limpieza de {ruta} también falló: {fallo}")
+
+
+ORIGEN_FILE = "dlc-audit-origen.json"
+
+
+def escribir_origen(clon: Path, modo: str, url: str) -> None:
+    """Metadatos de origen en el .git del clon (decisión D-01 revisada): nunca en el repositorio del usuario."""
+    directorio = Path(clon) / ".git"
+    if not directorio.is_dir():
+        raise ValueError(f"{clon} no es un clon con .git: no se escriben metadatos de origen.")
+    (directorio / ORIGEN_FILE).write_text(json.dumps({"modo": modo, "url": url}, ensure_ascii=False, indent=2) + "\n",
+                                          encoding="utf-8", newline="\n")
+
+
+def leer_origen(clon: Path) -> dict | None:
+    archivo = Path(clon) / ".git" / ORIGEN_FILE
+    if not archivo.is_file():
+        return None
+    datos = json.loads(archivo.read_text(encoding="utf-8"))
+    return datos if isinstance(datos, dict) else None
+
+
+def texto_utf8(raw: bytes) -> str:
+    """Único punto de decodificación de texto del análisis, la exportación y validate (defecto D1): UTF-8 sin BOM
+    (un BOM inicial EF BB BF se quita), finales de línea normalizados (\r\n y \r a \n). Así un archivo con y sin BOM
+    dan el mismo texto, las mismas huellas y ningún extracto con U+FEFF."""
+    return raw.decode("utf-8-sig", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
+
+
+# BOM que identifican UTF-16/UTF-32 (decisión 20261214-codificaciones-no-soportadas). UTF-32 va antes que UTF-16
+# porque FF FE 00 00 empieza igual que el BOM de UTF-16 LE.
+BOM_NO_SOPORTADOS = ((b"\xff\xfe\x00\x00", "UTF-32"), (b"\x00\x00\xfe\xff", "UTF-32"),
+                     (b"\xff\xfe", "UTF-16"), (b"\xfe\xff", "UTF-16"))
+
+
+def codificacion_no_soportada(raw: bytes) -> str | None:
+    """"UTF-16" o "UTF-32" si el archivo empieza con su BOM; None en otro caso."""
+    for bom, nombre in BOM_NO_SOPORTADOS:
+        if raw.startswith(bom):
+            return nombre
+    return None
+
+
+def texto_analizable(raw: bytes) -> str | None:
+    """Mismo punto de decodificación que texto_utf8, con la comprobación de codificación antes. None si no se analiza."""
+    if codificacion_no_soportada(raw):
+        return None
+    return texto_utf8(raw)
 
 
 def load_json(path: Path) -> dict:
-    with open(path, encoding="utf-8") as fh:
+    with open(path, encoding="utf-8-sig") as fh:
         return json.load(fh)
 
 
@@ -205,7 +394,7 @@ def _git(path: Path, *args: str) -> str | None:
     try:
         out = subprocess.run(
             ["git", "-C", str(path), *args],
-            capture_output=True, text=True, timeout=30, check=False,
+            capture_output=True, encoding="utf-8", errors="replace", timeout=30, check=False,
         )
     except (OSError, subprocess.SubprocessError):
         return None
@@ -339,6 +528,11 @@ def verdict(findings: list[dict], profile: dict) -> str:
     if any(is_blocking(f, profile) for f in reales):
         return "NO APROBADO"
     return "APROBADO CON OBSERVACIONES"
+
+
+def utc_now_us() -> str:
+    """Instante UTC con microsegundos (decisión 20261214-resolucion-temporal-microsegundos): aprobaciones e inicios de ronda."""
+    return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
 def utc_now() -> str:

@@ -1,6 +1,8 @@
 """Política: este repositorio NO guarda informes de auditoría, ni en git ni en disco."""
 from __future__ import annotations
 
+from tests import aislamiento
+aislamiento.comprobar()
 import contextlib
 import io
 import json
@@ -16,9 +18,23 @@ from dlc_audit.__main__ import main
 from dlc_audit.common import ROOT, PolicyError, ensure_outside_repo, save_json, workdir
 from dlc_audit.gitops import fetch
 from dlc_audit.render import render_prompts
-from dlc_audit.scan import run_scan
+from dlc_audit.escaneo import run_scan
 from test_audit import build_target
 from test_protocol import finish
+
+
+import modo_remoto  # noqa: E402  (parche de prueba, decisión d01 opción A)
+
+_parche_remoto = None
+
+
+def setUpModule():
+    global _parche_remoto
+    _parche_remoto = modo_remoto.activar()
+
+
+def tearDownModule():
+    _parche_remoto.stop()
 
 FORBIDDEN_DIRS = ("audits/", "auditorias/", ".audit/", "work/", "runs/", "clones/")
 REPORT_NAMES = re.compile(
@@ -46,7 +62,7 @@ def snapshot() -> set[str]:
 class NoReportsPolicyTests(unittest.TestCase):
     def setUp(self):
         # P13: el estado de dlc.audit se prueba en test_estado_auditor; aquí no depende del checkout local.
-        guard = mock.patch("dlc_audit.__main__.auditor_errors", return_value=[])
+        guard = mock.patch("dlc_audit.ciclo.auditor_errors", return_value=[])
         guard.start()
         self.addCleanup(guard.stop)
 
@@ -94,7 +110,7 @@ class NoReportsPolicyTests(unittest.TestCase):
         before = snapshot()
         with tempfile.TemporaryDirectory() as tmp:
             os.environ["DLC_AUDIT_WORKDIR"] = str(Path(tmp) / "wd")
-            self.addCleanup(os.environ.pop, "DLC_AUDIT_WORKDIR", None)
+            self.addCleanup(aislamiento.restaurar_workdir)
             target = build_target(Path(tmp))
             subprocess.run(["git", "-C", str(target), "branch", "-M", "main"], check=True)
             buf = io.StringIO()
@@ -105,7 +121,7 @@ class NoReportsPolicyTests(unittest.TestCase):
             out = buf.getvalue()
             run_path = Path(re.search(r"Archivo: (.+)", out).group(1).strip())
             self.assertTrue(run_path.is_file())
-            self.assertIn(str(Path(tmp) / "wd"), str(run_path))
+            self.assertIn(str((Path(tmp) / "wd").resolve()), str(run_path))
             self.assertEqual(snapshot(), before)           # nada nuevo dentro de dlc.audit
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(main(["purge", "clones"]), 0)   # nombre reservado: no borra la carpeta de clones
