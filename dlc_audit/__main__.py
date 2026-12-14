@@ -111,8 +111,8 @@ def cmd_scan(args: argparse.Namespace) -> int:
                 return 1
     run = run_scan(target, args.profile, ref=args.ref, baseline=baseline)
     run["scan_base"] = {"base": base, "behind": behind, "branch": rama}
-    if frase:
-        run["confirmaciones"] = [memoria.confirmacion_entry("scan --allow-behind", frase)]
+    run["confirmaciones"] = memoria.consumir_pendientes(target) + (
+        [memoria.confirmacion_entry("scan --allow-behind", frase)] if frase else [])
     _avisos_ciclo(run)
     out = Path(args.out) if args.out else workdir() / "runs" / run["target"]["name"] / run["run_id"] / "hallazgos.json"
     save_json(out, run)
@@ -200,6 +200,9 @@ def cmd_fetch(args: argparse.Namespace) -> int:
         print(f"ERROR: {exc}")
         return 1
     print(f"Ruta: {info['path']}\nRama: {info['ref']}\nRevisión: {info['revision']}\nURL: {info['url']}")
+    if args.allow_open_cycle:
+        # Q5 (ajuste 2026-12-14): la frase no queda solo impresa; el siguiente run la incorpora con fecha UTC.
+        memoria.guardar_pendiente(Path(info["path"]), "fetch --allow-open-cycle", _frase_obligatoria(args.confirmacion))
     # P12: una sola rama en ciclo de auditoría a la vez (bloqueo duro; decisión 20261210-conversacion-nueva-y-una-rama-en-ciclo).
     from .gitops import classify_cycles, open_cycles
     grupos = classify_cycles(open_cycles(Path(info["path"])), info["ref"], args.run_id)
@@ -352,8 +355,10 @@ def cmd_simulate(args: argparse.Namespace) -> int:
     print(f"Salida: {out}")
     if run is not None:
         run = _integration_run(run, res, args.source, args.base, args.branch, baseline)
-        if args.allow_behind:
-            run["confirmaciones"] = [memoria.confirmacion_entry("simulate --allow-behind", _frase_obligatoria(args.confirmacion))]
+        pendientes = memoria.consumir_pendientes(Path(args.source)) if Path(args.source).is_dir() else []
+        run["confirmaciones"] = pendientes + (
+            [memoria.confirmacion_entry("simulate --allow-behind", _frase_obligatoria(args.confirmacion))]
+            if args.allow_behind else [])
         _avisos_ciclo(run)
         run_out = workdir() / "runs" / run["target"]["name"] / run["run_id"] / "hallazgos.json"
         save_json(run_out, run)

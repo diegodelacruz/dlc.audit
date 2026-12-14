@@ -55,6 +55,16 @@ class ScanAtrasadaTests(unittest.TestCase):
         self.assertEqual(run["scan_base"], {"base": "main", "behind": 1, "branch": "A"})
         self.assertEqual(run["confirmaciones"][0]["frase"], "Audítala aunque esté atrasada")
 
+    def test_auditar_la_propia_base_no_exige_base_ni_comprueba_atraso(self):
+        # Q7/P3 (ajuste 2026-12-14): si la rama auditada es la base, no se compara ni se exige --base.
+        info = fetch(str(self.bare), self.base / "wd" / "clones", "main")
+        code, out = cli("scan", info["path"], "--ref", "main")
+        self.assertEqual(code, 0, out)
+        archivo = Path([l.split(": ", 1)[1] for l in out.splitlines() if l.startswith("Archivo:")][0])
+        run = json.loads(archivo.read_text(encoding="utf-8"))
+        self.assertEqual(run["scan_base"]["behind"], 0)
+        self.assertEqual(run["scan_base"]["branch"], run["scan_base"]["base"])
+
     def test_allow_behind_sin_frase_no_audita(self):
         code, out = cli("scan", self.clone, "--ref", "A", "--allow-behind")
         self.assertEqual(code, 1)

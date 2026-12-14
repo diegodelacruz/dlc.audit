@@ -42,7 +42,7 @@ Entrada: el prompt de cierre que el usuario pega en el mensaje, con la URL, la r
    **Propuestas del integrador.** Cada línea `PROPUESTA del integrador: ...` es una petición de falso positivo o de limitación; el integrador no aprueba nada. Preséntalas al usuario (id, regla, motivo) y pregúntale cuáles aprueba. Solo con su respuesta afirmativa, por cada una:
 
    ```
-   python -m dlc_audit decide <baseline.json> --finding <id> --tipo falso_positivo|limitacion --motivo "<motivo>" --aprobado-por "<usuario>"
+   python -m dlc_audit decide <baseline.json> --finding <id> --tipo falso_positivo|limitacion --motivo "<motivo>" --aprobado-por "<usuario>" --confirmacion "<frase literal del usuario>"
    ```
 
    **Hallazgos graves.** Si `decide` falla con `es un hallazgo grave ... exige --confirmo-grave`, el hallazgo es de `approval.always_block` (por ejemplo, un `critical` o un secreto). No repitas con `--confirmo-grave` por tu cuenta: pregunta al usuario, citando el id, la regla y la ruta, si confirma que ese hallazgo concreto es un falso positivo. Solo con su confirmación literal en la conversación para ese hallazgo, repite `decide` con `--confirmo-grave`. Lo mismo vale para `decide --extiende`. Esos casos aparecen al inicio del informe ("Hallazgos graves marcados como falso positivo por el usuario"); menciónalos en el reporte.
@@ -94,14 +94,14 @@ Entrada: el prompt de cierre que el usuario pega en el mensaje, con la URL, la r
 Cuando el integrador ya no tiene nada pendiente, el ciclo se cierra así. Es la **única** ocasión en que borras algo en el repositorio auditado, y solo ramas `audit/*` de este ciclo.
 
 1. **Simulación.** `python -m dlc_audit cleanup <hallazgos.json-final> --repo <Ruta>`. Revisa la lista: deben ser solo las ramas `audit/<run_id>` de las rondas de este ciclo. Si aparece `RECHAZADA`, alguien añadió contenido a una rama de auditoría: no la borres, repórtalo al usuario con el detalle.
-2. **Borrado.** `python -m dlc_audit cleanup <hallazgos.json-final> --repo <Ruta> --delete`. El comando **no guarda ningún registro**: solo borra ramas cuyo contenido es únicamente `.audit/<run_id>/`. Nunca borra la rama auditada, la del integrador ni ramas `audit/*` de otros ciclos.
+2. **Borrado.** `python -m dlc_audit cleanup <hallazgos.json-final> --repo <Ruta> --delete --confirmacion "<frase literal del usuario>"`, solo con la frase literal del usuario en esta conversación. El comando **no guarda ningún registro**: solo borra ramas cuyo contenido es únicamente `.audit/<run_id>/`. Nunca borra la rama auditada, la del integrador ni ramas `audit/*` de otros ciclos.
    **Si el borrado falla** (por ejemplo, HTTP 403 aunque `publish` funcionó en la misma sesión), el ciclo se cierra igual: no reintentes por otra vía. Entrega al usuario la lista exacta de ramas de la simulación (`audit/<run_id>` de cada ronda) para que las borre a mano, sigue con los pasos 3 a 5 y **no ejecutes `purge` hasta que el usuario confirme que las borró**: `cleanup` necesita el `hallazgos.json` final, y `purge` lo elimina. Si confirma, vuelve a ejecutar `cleanup <hallazgos.json-final> --repo <Ruta>` en simulación para comprobar que ya no quedan ramas, y después purga.
 3. **Pregunta al usuario** (si la plataforma ofrece una herramienta para preguntar con opciones, úsala; si no, pregunta en texto y espera la respuesta): *¿Genero el prompt para que el integrador haga el merge a la rama principal?* No lo generes sin respuesta afirmativa. En el mismo mensaje avisa que, al terminar, se purgan los archivos de trabajo y que el informe final **solo existirá en esta conversación**; ofrece mostrarlo completo antes de purgar.
 4. Si responde que sí: `python -m dlc_audit merge-prompt <hallazgos.json-final> --repo <Ruta>` y entrega `prompt-merge.md` completo, sin modificar, en un bloque de **seis** acentos graves, con la línea `Pega esto en el integrador. Conversación: NUEVA` (el valor que indica el propio prompt). Si el comando indica que no hay merge pendiente (la rama auditada ya es la principal), díselo.
 5. Recuerda al usuario que el auditor no hace el merge: lo ejecuta el integrador con ese prompt.
 6. **Purga**, siempre al final, solo después de la respuesta del usuario y, si el borrado falló, de su confirmación de que borró las ramas a mano: `python -m dlc_audit purge <repo>`. Elimina informes, prompts y clones del directorio temporal. No queda ningún registro.
 
-Con dictamen `APROBADO CON OBSERVACIONES`, antes de cerrar pregunta al usuario si prefiere (a) cerrar aceptando las observaciones (usa `--allow-observations` en `cleanup`) o (b) otra ronda para corregirlas. Con `NO APROBADO` no se cierra ni se borra nada.
+Si solo quedan heredados o informativos, el dictamen es `APROBADO` y no hace falta `--allow-observations`: esos hallazgos se listan en el informe, en su grupo. Con dictamen `APROBADO CON OBSERVACIONES`, antes de cerrar pregunta al usuario si prefiere (a) cerrar aceptando las observaciones (usa `--allow-observations` en `cleanup`) o (b) otra ronda para corregirlas. Con `NO APROBADO` no se cierra ni se borra nada.
 
 ## Terminado cuando
 

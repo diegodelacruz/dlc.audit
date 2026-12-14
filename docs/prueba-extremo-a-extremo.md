@@ -19,6 +19,9 @@ Variantes de la prueba:
 - (f) Un `critical` `verified` en un archivo no tocado bloquea.
 - (g) Una regla que cambia de versión emite `AVISO`, y solo bloquea lo de `always_block`.
 - (h) Con un ciclo abierto de otra rama, `fetch` se detiene.
+- (i) Archivo con tilde y ñ que la rama modifica (H-01): bloquea en la ronda 1 con origen `rama`; el integrador lo corrige y la ronda 2 converge sin él. `tests/test_e2e_hallazgos_h01_h03_h20.py`.
+- (j) Hallazgo informativo fuera del diff (H-03): en la ronda 2 no aparece en el prompt del integrador y el informe lo muestra en "Informativas". Mismo archivo de prueba.
+- (k) Solo heredados (H-20): una rama sin cambios respecto a `main` aprueba en la ronda 1 con dictamen `APROBADO`, sin `--allow-observations`. Mismo archivo de prueba.
 
 Esta prueba no sustituye a la de GitHub de este documento: no cubre permisos reales ni el subagente de juicio.
 

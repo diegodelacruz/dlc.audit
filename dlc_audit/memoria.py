@@ -46,6 +46,29 @@ def confirmacion_entry(accion: str, frase: str, now: str | None = None) -> dict:
     return {"accion": accion, "frase": frase, "fecha": now or utc_now()}
 
 
+PENDIENTES = "dlc-audit-confirmaciones.json"
+
+
+def guardar_pendiente(clon: Path, accion: str, frase: str, now: str | None = None) -> dict:
+    """Q5 (ajuste 2026-12-14): una confirmación de `fetch` no tiene run todavía. Se guarda en `.git/` del clon, fuera
+    del árbol de trabajo (no ensucia git status) y dentro del workdir, para que la incorpore el siguiente run."""
+    path = Path(clon) / ".git" / PENDIENTES
+    previas = load_json(path) if path.is_file() else []
+    entry = confirmacion_entry(accion, frase, now)
+    save_json(path, [*previas, entry])
+    return entry
+
+
+def consumir_pendientes(clon: Path) -> list[dict]:
+    """Devuelve las confirmaciones pendientes del clon y elimina el archivo (quedan en el run que las incorpora)."""
+    path = Path(clon) / ".git" / PENDIENTES
+    if not path.is_file():
+        return []
+    data = load_json(path)
+    path.unlink()
+    return list(data) if isinstance(data, list) else []
+
+
 def anotar_confirmacion(run_dir: Path, accion: str, frase: str, now: str | None = None) -> dict:
     """H-06 (Q5): guarda la frase literal de una confirmación que no es una decisión (borrado, --allow-*)."""
     data = _leer(run_dir)

@@ -30,7 +30,7 @@ Entrada: el usuario indica la URL del repositorio y, opcionalmente, una rama o u
 
    Anota `Ruta`, `Rama` y `Revisión`. La auditoría se hace sobre ese commit exacto. El clon queda en el directorio temporal.
 
-   Si `fetch` termina con `ERROR: ciclo abierto de la rama ...` y `Detenido`, **detente**: otra rama del mismo repositorio está en ciclo de auditoría (ramas `audit/*` sin limpiar). Solo una rama puede estar en ciclo a la vez. Informa al usuario qué rama tiene el ciclo abierto y pregúntale si lo cierra primero. Solo si el usuario confirma de forma explícita que quiere seguir igualmente, repite `fetch` con `--allow-open-cycle`. Nunca uses esa opción por tu cuenta.
+   Si `fetch` termina con `ERROR: ciclo abierto de la rama ...` y `Detenido`, **detente**: otra rama del mismo repositorio está en ciclo de auditoría (ramas `audit/*` sin limpiar). Solo una rama puede estar en ciclo a la vez. Informa al usuario qué rama tiene el ciclo abierto y pregúntale si lo cierra primero. Solo si el usuario confirma de forma explícita que quiere seguir igualmente, repite `fetch` con `--allow-open-cycle --confirmacion "<frase literal del usuario>"`. La frase tiene que ser literal, la que escribió el usuario en esta conversación; nunca la redactes tú. El auditor la guarda en el clon y el siguiente run la incorpora al informe con fecha. Nunca uses esa opción por tu cuenta.
 
    Si la salida muestra `AVISO: audit/<run_id> es de un ciclo abandonado de esta misma rama`, no bloquea: informa al usuario qué ramas son y ofrécele limpiarlas. Solo si acepta:
 
@@ -41,7 +41,7 @@ Entrada: el usuario indica la URL del repositorio y, opcionalmente, una rama o u
    Muéstrale la lista `SE ELIMINARÍA` (y las `RECHAZADA`, que no se borran) y pide su confirmación explícita de esa lista exacta. Solo con ella:
 
    ```
-   python -m dlc_audit cleanup --abandoned --repo <Ruta> --branch <Rama> --delete --ramas <lista-separada-por-comas>
+   python -m dlc_audit cleanup --abandoned --repo <Ruta> --branch <Rama> --delete --ramas <lista-separada-por-comas> --confirmacion "<frase literal del usuario>"
    ```
 
    Nunca borra ciclos de otras ramas ni el ciclo en curso (regla 2 de `AGENTS.md`).
@@ -106,7 +106,7 @@ python -m dlc_audit simulate <repositorio> --base main --branch <rama> --scan
 Con `--scan` se genera el run del árbol combinado `main + <rama>`, que sustituye al `scan` normal de esa rama.
 
 - Si `simulate` termina con código `2` (rama atrasada), no se genera ningún run. **Detente**: informa al usuario de cuántos commits de `main` faltan en la rama y pregúntale si confirma que quieres auditarla igualmente. No ejecutes `scan` ni evaluación hasta su respuesta.
-- Solo si el usuario confirma, repite el comando con `--allow-behind`. El resultado será informativo y no se publicará.
+- Solo si el usuario confirma, repite el comando con `--allow-behind --confirmacion "<frase literal del usuario>"`. El resultado será informativo y no se publicará.
 - Si el resultado es conflicto, no audites: informa qué archivos están en conflicto y qué debe resolver el usuario.
 - Si la integración es limpia, audita la rama y registra el commit simulado en el informe. La aprobación vale mientras `main + <rama>` no cambie.
 - El árbol combinado queda en el directorio temporal; la salida muestra su ruta. Evalúa las reglas de juicio **sobre esa ruta**, no sobre el clon de la rama.

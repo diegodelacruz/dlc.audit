@@ -37,7 +37,9 @@ Con `simulate --scan`, el árbol combinado se conserva en `<directorio-de-trabaj
 | `started_at`, `finished_at` | string ISO 8601 UTC | Marcas de tiempo |
 | `coverage` | objeto | `files_total`, `files_by_domain`, `excluded`, `accepted_exceptions` (usadas) y `exceptions_vigentes` (todas las vigentes para este objetivo, para filtrar también los hallazgos de juicio) |
 | `integration` | objeto | Solo con `simulate --scan`: `base`, `branch`, `base_revision`, `branch_revision`, `merged`, `behind`, `simulated`, `branch_files` (archivos que la rama cambia respecto a la base) |
-| `ciclo` | objeto | Contexto del ciclo: `origen` (`auditor_revision`, `profile_version`, `rule_versions` del inicio del ciclo), `baseline_run_id`, `baseline_revision`, `baseline_findings` (compactos) y `diff_files` (archivos cambiados desde el baseline). Lo escribe `scan` o `simulate` |
+| `ciclo` | objeto | Contexto del ciclo. Incluye `cadena` (lista de `run_id` de todas las rondas del ciclo, usada por el prompt de merge; decisión `20261214-cadena-de-rondas-en-el-run`). Además: `origen` (`auditor_revision`, `profile_version`, `rule_versions` del inicio del ciclo), `baseline_run_id`, `baseline_revision`, `baseline_findings` (compactos) y `diff_files` (archivos cambiados desde el baseline). Lo escribe `scan` o `simulate` |
+| `scan_base` | objeto | Solo con `scan` (H-05, decisión `20261214-scan-rama-atrasada-bloquea`): `base` (rama contra la que se mide), `branch` (rama auditada) y `behind` (commits que le faltan a la rama). Con `behind > 0` solo existe si se usó `--allow-behind` con confirmación |
+| `confirmaciones` | lista | Frases literales del usuario que permitieron acciones sensibles en este run: `[{accion, frase, fecha}]`, con `fecha` en UTC. Incluye las de `simulate --allow-behind`, `scan --allow-behind` y las pendientes de `fetch --allow-open-cycle` del clon (ver abajo) |
 | `rules` | lista | Estado de cada regla del perfil (ver abajo) |
 | `executive_summary` | string | Lo redacta el agente; obligatorio en `--final` |
 | `limitations` | lista de string | Qué no se revisó y por qué |
@@ -93,7 +95,7 @@ En `--final` no puede quedar ninguna regla en `pending`.
 | `run_id`, `base_revision` | Deben coincidir con el baseline |
 | `head_revision` | Último commit empujado; debe existir y descender de `base_revision` |
 | `branch` | Rama que se re-auditará |
-| `findings[]` | Un elemento por hallazgo del baseline: `id`, `status` (`fixed`, `not_applicable`, `not_fixed`, `partial`), `commits`, `files`, `verification`, `note` |
+| `findings[]` | Un elemento por hallazgo del baseline. Un `fixed` exige `commits`, `files` y `verification` (error si falta cualquiera; decisión `20261214-fixed-exige-commits-files-verification`). Campos: `id`, `status` (`fixed`, `not_applicable`, `not_fixed`, `partial`), `commits`, `files`, `verification`, `note` |
 | `findings[].control_state` | Opcional en `fixed`: `implemented`, `stub` o `absent`. `stub` y `absent` se rechazan |
 | `findings[].proposal` | Opcional: `{"tipo": "falso_positivo"|"limitacion", "motivo": "..."}`. Es una **propuesta**; solo el usuario la aprueba con `decide`. `closure` la lista en `proposals`; una propuesta mal formada es un aviso |
 | `findings[].limitation` | Obsoleto como aprobación: un `approved_by` o `approved_at` del integrador se degrada a propuesta con un aviso (decisión `decisiones/20261210-memoria-del-ciclo-y-aprobaciones.md`) |
@@ -117,6 +119,8 @@ En `--final` no puede quedar ninguna regla en `pending`.
 - Una decisión vale para la misma huella y solo si `approved_at` es anterior a `started_at` de la ronda; si `started_at` no es válido, no se aplica ninguna.
 - `evidence` y `occurrences` son la evidencia y todas las líneas aprobadas. La decisión cubre también un hallazgo de la misma regla y ruta con otra huella si todas sus líneas (extracto y `occurrences`) tienen una `key` aprobada.
 - `extiende` (opcional) marca una extensión registrada con `decide <hallazgos.json-actual> --extiende <huella>`: vale en la misma ronda (`run_id`) si la decisión extendida es válida. Es la única excepción a `approved_at` < `started_at`.
+- `confirmacion` (obligatorio en toda decisión desde la decisión `20261214-confirmacion-literal-del-usuario`): la frase literal que el usuario escribió en la conversación. `decide` la exige junto a `--aprobado-por`, y también `--extiende`.
+- `decisiones.json` puede tener además `confirmaciones`: `[{"accion", "frase", "fecha"}]` para los borrados (`cleanup --delete`, `--abandoned --delete`) y los `--allow-*` que no son decisiones. `decide` y `guardar` conservan esa lista.
 - `confirmo_grave` (solo en falsos positivos sobre hallazgos de `approval.always_block`) lo escribe `decide --confirmo-grave`. Sin esa marca, un falso positivo no silencia un hallazgo grave. `informe.md` los lista al inicio, en "Hallazgos graves marcados como falso positivo por el usuario".
 - `validate` avisa `posible decisión no aplicada` cuando un hallazgo coincide con una decisión vigente solo por regla y ruta.
 - `decide` rechaza una limitación sobre `critical`, `high` o una regla de `approval.no_limitation_rules`.
@@ -124,6 +128,8 @@ En `--final` no puede quedar ninguna regla en `pending`.
 ## Cierre del ciclo
 
 - `cleanup` no escribe nada en disco: borra las ramas `audit/*` del ciclo e informa por pantalla.
+- `cleanup --delete` y `cleanup --abandoned --delete` exigen `--confirmacion "<frase literal del usuario>"`. La frase se guarda en `decisiones.json` (ciclo) o se imprime (abandonadas, sin run). Una rama `audit/*` ilegible cuenta como abandonada: solo se borra si su nombre exacto está en `--ramas` (decisión `20261214-rama-ilegible-limpieza-por-nombre`).
+- `cleanup` devuelve en `refused` cada rama cuyo borrado falló y conserva en `deleted` las ya borradas (H-07).
 - `cleanup --abandoned --repo <clon> --branch <rama> [--run-id <id>]` lista las ramas `audit/*` de ciclos abandonados de la misma rama; con `--delete --ramas <lista>` borra exactamente esa lista, confirmada por el usuario. Nunca toca otras ramas ni el ciclo en curso.
 - `purge <repo>` elimina `runs/<repo>/`, `clones/<repo>/`, `demo/<repo>/`, `integracion/<repo>/` y `simulations/<repo>/` del directorio de trabajo.
 - `merge-prompt` genera `prompt-merge.md` (prompt C) junto al run final. No se genera si la rama auditada ya es la principal.
@@ -185,4 +191,19 @@ Selecciona catálogos, deshabilita reglas, sobrescribe severidades, define exclu
 | `approval` | `block_on`: severidades que impiden la aprobación; `unverified_blocks`: si los no verificados bloquean (por defecto no); `always_block`: `[{severity, confidence[]}]` que siguen bloqueando fuera del diff, en `max_rondas` o con su regla cambiada (por defecto `critical` con cualquier certeza y `high` `verified`); `no_limitation_rules`: globs de reglas que no admiten limitación (por defecto `STB-*`, `TRN-001`) |
 | `merge` | `strategy` del prompt de merge: `no-ff` (por defecto), `squash` o `ff-only` |
 | `accepted_exceptions` | Lista de excepciones aceptadas por el usuario. Campos: `id`, `repo` (nombre del objetivo o `*`), `rule_id`, `paths` (globs), `reason`, `approved_by`, `valid_from`, `valid_to` (opcional). `scan` no informa un hallazgo si toda su evidencia coincide con los globs de una excepción vigente de su misma regla. Cada excepción usada se declara en `limitations` y en `coverage.accepted_exceptions`; nunca se omite en silencio. Aplica a los hallazgos de `scan` y, en `validate`, también a los de juicio (con `coverage.exceptions_vigentes`) |
+| `observaciones` | Política de observaciones (decisión `20261214-politica-de-observaciones-en-perfil`): `no_corregibles` (motivos que no se piden al integrador) y `grupos` (`clave`, `titulo`, `motivos`, en el orden del informe). Sin esta clave se usan los valores por defecto del código |
 | `handoff` | Por rol (`integrator`, `auditor`): `conversation` (`MISMA` o `NUEVA`) y `reason`. Se imprimen en la cabecera de cada prompt. El perfil `default` (1.8.0) usa `NUEVA` para ambos |
+
+## Guardia de integridad (`guardia.json`)
+
+Decisión `20261214-guardia-de-integridad`. `python -m dlc_audit guardia antes <hallazgos.json> --repo <clon>` guarda en el directorio del run:
+
+```json
+{"antes": {"objetivo": "<ruta>", "objetivo_status": ["..."], "auditor_status": ["..."], "fecha": "AAAA-MM-DDThh:mm:ssZ"}}
+```
+
+`guardia despues` añade `despues`, `cambios` (diferencias de `git status --porcelain`) y, si falla, `error`. `validate` muestra como errores los `cambios`, el `error` o la falta de `despues`. Límite: no ve escrituras fuera del clon ni en archivos ignorados.
+
+## Pendientes de `fetch --allow-open-cycle`
+
+`fetch --allow-open-cycle --confirmacion "<frase>"` guarda la confirmación en `.git/dlc-audit-confirmaciones.json` del clon, fuera del árbol de trabajo. El siguiente `scan` o `simulate --scan` sobre ese clon la incorpora a `confirmaciones` del run (con `fecha` UTC) y elimina el archivo pendiente. `purge` elimina el clon y, con él, el pendiente.

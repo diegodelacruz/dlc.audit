@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 from apoyo_ciclo import hallazgo
-from dlc_audit.common import NO_CORREGIBLES_DEFECTO, GRUPOS_OBSERVACION_DEFECTO, corregibles, politica_observaciones
+from dlc_audit.common import NO_CORREGIBLES_DEFECTO, GRUPOS_OBSERVACION_DEFECTO, corregibles, grupos_observacion, politica_observaciones
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -29,6 +29,15 @@ class PoliticaEnPerfilTests(unittest.TestCase):
         self.assertEqual(corregibles([f]), [])
         perfil = {"observaciones": {"no_corregibles": ["heredado"]}}
         self.assertEqual([x["id"] for x in corregibles([f], perfil)], ["F-fuera"])
+
+
+    def test_cambiar_los_grupos_cambia_donde_aparece_cada_observacion(self):
+        f = hallazgo("F-sev", "a.py", severity="low")
+        f["bloqueo"] = {"bloquea": False, "motivo": "severidad"}
+        perfil = {"observaciones": {"grupos": [{"clave": "propio", "titulo": "Propio", "motivos": ["severidad"]}]}}
+        grupos = grupos_observacion([f], perfil)
+        self.assertEqual([x["id"] for x in grupos["propio"]], ["F-sev"])
+        self.assertNotIn("pendientes", grupos)
 
 
 if __name__ == "__main__":

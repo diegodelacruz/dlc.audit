@@ -4,6 +4,43 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Unreleased]
 
+### Corregido (revisión independiente de main @ 7b5f92d, bloque 1)
+
+Cada corrección tiene su prueba, escrita antes de la corrección y comprobada en rojo. Decisiones en `docs/decisiones/20261214-*.md`.
+
+- **H-01 rutas no ASCII.** `git diff --name-only` y `ls-tree` usan `-z`: los archivos con tilde o ñ ya coinciden con su hallazgo y bloquean. `tests/test_h01_rutas_no_ascii.py`, `tests/test_e2e_hallazgos_h01_h03_h20.py`.
+- **H-02 placeholders de secretos.** Solo valores exactos o marcadores de valor completo; se quitan `test*`, `example*`, `dummy*` y `your*`. TRN-001 pasa a 1.1.0. `tests/test_h02_placeholders.py`.
+- **H-03 informativos.** `fuera_del_diff` y `regla_cambiada` no se piden al integrador ni se exigen en el cierre. `tests/test_h03_informativos.py`, `tests/test_e2e_hallazgos_h01_h03_h20.py`.
+- **H-19 / H-20 dictamen.** Un `critical` o `high` heredado aparece en "Deuda grave heredada de la base". Los heredados y los informativos no bloquean ni son observación pendiente: solo ellos dan `APROBADO`. `tests/test_h19_h20_dictamen.py`.
+- **H-09 `fixed`.** Exige `commits`, `files` y `verification` (error), y el cierre reporta todos los que faltan a la vez. `tests/test_h09_fixed_campos.py`.
+- **H-06 confirmación literal.** `decide`, los borrados y los `--allow-*` exigen `--confirmacion`; la frase se guarda y el informe la muestra. `tests/test_h06_confirmacion.py`, `tests/test_fetch_confirmacion.py`.
+- **H-05 atraso.** `scan` compara la rama con su base (HEAD de origin o `--base`); con atraso, error salvo `--allow-behind` con confirmación. `tests/test_h05_scan_atrasada.py`.
+- **H-04 merge sin huecos.** El prompt de merge no tiene marcadores `<...>`, no ordena borrar la rama integrada y usa nombres literales de la cadena de rondas. `tests/test_h04_merge_sin_huecos.py`.
+- **H-07 borrado parcial.** Un fallo al borrar una rama no pierde lo ya borrado: se acumula en `refused`. `tests/test_h07_borrado_parcial.py`.
+- **H-08 rama ilegible.** Una rama `audit/*` cuyo `hallazgos.json` no es legible cuenta como abandonada, con aviso, y solo se borra por nombre exacto confirmado. `tests/test_h08_rama_ilegible.py`.
+- **H-10 credenciales en URL.** Se quitan en cualquier parte del texto, no solo al inicio. `tests/test_h10_saneado_url.py`.
+- **H-14 plantilla de revisión.** La comprobación de marcadores se hace sobre la plantilla, no sobre los títulos. `tests/test_h14_plantilla.py`.
+- **H-15 fecha.** Las reglas se evalúan con la fecha UTC. `tests/test_h15_fecha_utc.py`.
+- **H-16 remoto.** El cierre avisa si no hay remoto y distingue un fallo de red de una rama inexistente. `tests/test_h16_remoto.py`.
+- **H-17 y H-18.** La skill cita `origen: base`; el índice de decisiones refleja el reemplazo parcial de `20261203`.
+- **H-21 política en el perfil.** `NO_CORREGIBLES` y los grupos del informe están en `profiles/default.json` (1.10.0), con valores por defecto en código. `tests/test_h21_politica_en_perfil.py`.
+
+### Añadido (bloque 1)
+
+- Comando `python -m dlc_audit guardia antes|despues`: instantánea de `git status` del objetivo y de dlc.audit antes y después del juicio (decisión `20261214-guardia-de-integridad`). `dlc_audit/guardia.py`, `tests/test_h11_guardia.py`.
+- `scan --base`, `scan --allow-behind` y `scan --confirmacion`; el run registra `scan_base`.
+- `run["ciclo"]["cadena"]` con las rondas del ciclo.
+- Sección "Confirmaciones del usuario" en el informe.
+- Las frases de `fetch --allow-open-cycle` se incorporan al siguiente run (`tests/test_fetch_confirmacion.py`).
+
+### Cambiado (bloque 1)
+
+- El subagente `dlc-auditor` no tiene `Bash`: la validación la ejecuta el orquestador, que usa `guardia`.
+- `fixed` sin `files` o `verification` es un error, no un aviso.
+- `cleanup --delete`, `cleanup --abandoned --delete`, `decide`, `fetch --allow-open-cycle`, `simulate --allow-behind` y `scan --allow-behind` exigen `--confirmacion`.
+- Las pruebas de dictamen, de bloqueo y del prompt del integrador se actualizaron a las decisiones 20261214 (los heredados y los informativos ya no piden observaciones ni aparecen en el prompt del integrador).
+
+
 ### Corregido
 
 - **`heredado` antes que `severidad`.** Los hallazgos de la base con severidad `low` o certeza `unverified` se clasificaban como `severidad` o `no_verificado` y entraban en el checklist y en el prompt del integrador como si fueran de la rama. Ahora `heredado` se evalúa justo después de `falso_positivo`. Decisión `docs/decisiones/20261210-heredado-antes-que-severidad.md`; prueba `tests/test_bloqueo.py`.

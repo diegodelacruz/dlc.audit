@@ -122,25 +122,27 @@ Con `APROBADO`, el auditor **elimina las ramas `audit/*` del ciclo**, te **pregu
 ### Manual (sin skills)
 
 ```
-python -m dlc_audit fetch <url> [--ref <rama>]
-python -m dlc_audit scan <ruta-clon> --ref <rama>
+python -m dlc_audit fetch <url> [--ref <rama>]   # --allow-open-cycle exige --confirmacion "<frase literal del usuario>"
+python -m dlc_audit scan <ruta-clon> --ref <rama> [--base <rama>]   # si la rama es distinta de la base y está atrasada: error, salvo --allow-behind --confirmacion "<frase literal del usuario>"
 # evaluar reglas pending (agente dlc-auditor) y completar executive_summary
+python -m dlc_audit guardia antes <hallazgos.json> --repo <ruta-clon>      # antes de delegar el juicio
+python -m dlc_audit guardia despues <hallazgos.json> --repo <ruta-clon>    # después: falla si cambió el objetivo o dlc.audit
 python -m dlc_audit validate <hallazgos.json> --assign-ids
 python -m dlc_audit validate <hallazgos.json> --final
 python -m dlc_audit render <hallazgos.json>
 python -m dlc_audit publish <hallazgos.json> --push
 # ronda 2 (conversación nueva)
 python -m dlc_audit baseline <ruta-clon> --run-id <run_id>             # baseline y decisiones desde audit/<run_id>
-python -m dlc_audit decide <baseline.json> --finding <id> --tipo falso_positivo --motivo "<motivo>" --aprobado-por "<usuario>"
-python -m dlc_audit decide <hallazgos.json> --finding <id> --extiende <huella> --aprobado-por "<usuario>"   # misma ronda
+python -m dlc_audit decide <baseline.json> --finding <id> --tipo falso_positivo --motivo "<motivo>" --aprobado-por "<usuario>" --confirmacion "<frase literal del usuario>"
+python -m dlc_audit decide <hallazgos.json> --finding <id> --extiende <huella> --aprobado-por "<usuario>" --confirmacion "<frase literal del usuario>"   # misma ronda
 # Falso positivo sobre un hallazgo grave (critical o high verified): añade --confirmo-grave, solo con tu confirmación literal.
 python -m dlc_audit closure --baseline <baseline.json> --cierre <cierre.json> --repo <ruta-clon>
 python -m dlc_audit simulate <ruta-clon> --base main --branch <rama> --scan --baseline <baseline.json>
 # cierre del ciclo (dictamen APROBADO)
 python -m dlc_audit cleanup <final.json> --repo <ruta-clon>            # simulación
-python -m dlc_audit cleanup <final.json> --repo <ruta-clon> --delete   # borra audit/*; no guarda registros
+python -m dlc_audit cleanup <final.json> --repo <ruta-clon> --delete --confirmacion "<frase literal del usuario>"   # borra audit/*; no guarda registros
 python -m dlc_audit cleanup --abandoned --repo <ruta-clon> --branch <rama>                            # ciclos abandonados: simulación
-python -m dlc_audit cleanup --abandoned --repo <ruta-clon> --branch <rama> --delete --ramas <lista>   # con confirmación del usuario
+python -m dlc_audit cleanup --abandoned --repo <ruta-clon> --branch <rama> --delete --ramas <lista> --confirmacion "<frase literal del usuario>"   # nombres exactos confirmados por el usuario
 python -m dlc_audit merge-prompt <final.json> --repo <ruta-clon>       # solo si aceptas
 python -m dlc_audit revision <baseline.json>                           # prompt inmutable para una auditoría completa (sin huecos)
 python -m dlc_audit purge <nombre-repo>                                 # último paso: borra archivos de trabajo
