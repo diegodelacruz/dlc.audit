@@ -10,7 +10,7 @@ import re
 from pathlib import Path
 
 from .common import line_key, normalize
-from .common import texto_utf8
+from .common import texto_analizable
 from .objetos import texto_de
 
 
@@ -50,7 +50,7 @@ class Ctx:
                 self._cache[rel] = None if raw is None else texto_de(raw)
             else:
                 try:
-                    self._cache[rel] = texto_utf8((self.target / rel).read_bytes())
+                    self._cache[rel] = texto_analizable((self.target / rel).read_bytes())
                 except OSError:
                     self._cache[rel] = None
         return self._cache[rel]

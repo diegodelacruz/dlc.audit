@@ -4,6 +4,11 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Unreleased]
 
+### Añadido (codificaciones no soportadas)
+
+- Un archivo que empieza con BOM UTF-16 o UTF-32 no se analiza ni se exporta: se declara la limitación `<ruta>: codificación UTF-16/UTF-32 no soportada; no se analizó.` Un archivo UTF-8 con BOM se analiza normalmente (`tests/test_codificacion.py`). Decisión `20261214-codificaciones-no-soportadas.md`.
+
+
 ### Corregido (D2 y D3, prueba manual en Windows)
 
 - D2: la prueba manual escribe UTF-8 sin BOM en PowerShell 5.1 y 7 (`WriteAllText` con `UTF8Encoding($false)`). Se documenta la variante con BOM.

@@ -240,6 +240,27 @@ def texto_utf8(raw: bytes) -> str:
     return raw.decode("utf-8-sig", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
 
 
+# BOM que identifican UTF-16/UTF-32 (decisión 20261214-codificaciones-no-soportadas). UTF-32 va antes que UTF-16
+# porque FF FE 00 00 empieza igual que el BOM de UTF-16 LE.
+BOM_NO_SOPORTADOS = ((b"\xff\xfe\x00\x00", "UTF-32"), (b"\x00\x00\xfe\xff", "UTF-32"),
+                     (b"\xff\xfe", "UTF-16"), (b"\xfe\xff", "UTF-16"))
+
+
+def codificacion_no_soportada(raw: bytes) -> str | None:
+    """"UTF-16" o "UTF-32" si el archivo empieza con su BOM; None en otro caso."""
+    for bom, nombre in BOM_NO_SOPORTADOS:
+        if raw.startswith(bom):
+            return nombre
+    return None
+
+
+def texto_analizable(raw: bytes) -> str | None:
+    """Mismo punto de decodificación que texto_utf8, con la comprobación de codificación antes. None si no se analiza."""
+    if codificacion_no_soportada(raw):
+        return None
+    return texto_utf8(raw)
+
+
 def load_json(path: Path) -> dict:
     with open(path, encoding="utf-8-sig") as fh:
         return json.load(fh)

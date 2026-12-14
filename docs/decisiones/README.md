@@ -88,6 +88,7 @@ Una decisión de diseño por archivo, con nombre `AAAAMMDD-slug.md`, un `Estado:
 | [20261214-aislamiento-de-pruebas.md](20261214-aislamiento-de-pruebas.md) | Aislamiento de las pruebas independiente del orden de carga | aceptada | 2026-12-14 |
 | [20261214-resolucion-temporal-microsegundos.md](20261214-resolucion-temporal-microsegundos.md) | Resolución temporal con microsegundos (UTC) para aprobaciones e inicios de ronda | aceptada | 2026-12-14 |
 | [20261214-modo-local-prompts-baseline-y-l7.md](20261214-modo-local-prompts-baseline-y-l7.md) | Modo local: prompts sin push, baseline por la CLI y listado de borrado manual (L7) | aceptada | 2026-12-14 |
+| [20261214-codificaciones-no-soportadas.md](20261214-codificaciones-no-soportadas.md) | Archivos UTF-16 y UTF-32 (con BOM) no se analizan ni se exportan; se declara limitación | aceptada | 2026-12-14 |
 
 ## No portada
 

@@ -12,7 +12,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-from .common import texto_utf8
+from .common import texto_analizable
 
 LS_RE = re.compile(rb"(\d{6}) (blob|tree|commit) ([0-9a-f]{40})\s+(\d+|-)\t(.*)", re.S)
 
@@ -97,8 +97,8 @@ def exportar(contenido_por_ruta: dict[str, bytes], destino: Path) -> Path:
 
 
 def texto_de(raw: bytes) -> str:
-    """Texto del análisis: el único punto de decodificación está en common.texto_utf8 (defecto D1: BOM)."""
-    return texto_utf8(raw)
+    """Texto del análisis: el único punto de decodificación está en common.texto_analizable (BOM UTF-8 y limitación UTF-16/UTF-32)."""
+    return texto_analizable(raw)
 
 
 def identidad_repo(repo: Path) -> str:

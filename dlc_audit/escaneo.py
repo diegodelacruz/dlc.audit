@@ -7,6 +7,7 @@ from pathlib import Path
 
 from . import __version__
 from .common import (
+    codificacion_no_soportada,
     utc_now_us,
     SCHEMA_VERSION,
     ROOT,
@@ -61,6 +62,16 @@ def apply_exceptions(findings: list[dict], exceptions: list[dict]) -> tuple[list
 
 # ---------------------------------------------------------------- orquestación
 
+def _codificaciones_no_soportadas(crudo: dict[str, bytes], limitaciones: list[str]) -> set[str]:
+    """Archivos UTF-16/UTF-32: no se analizan ni se exportan; se declara la limitación (decisión 20261214-codificaciones)."""
+    no = set()
+    for rel in sorted(crudo):
+        if codificacion_no_soportada(crudo[rel]):
+            no.add(rel)
+            limitaciones.append(f"{rel}: codificación UTF-16/UTF-32 no soportada; no se analizó.")
+    return no
+
+
 def run_scan(target: Path, profile_name: str = "default", root: Path = ROOT,
              ref: str | None = None, baseline: dict | None = None, commit: str | None = None) -> dict:
     """Audita `commit` (por defecto, HEAD del checkout). Con un commit distinto de HEAD (modo local), el estado del
@@ -82,19 +93,27 @@ def run_scan(target: Path, profile_name: str = "default", root: Path = ROOT,
         files, sizes, excluded = recorrer(entradas, globs)
         sha_de = {e.ruta: e.sha for e in entradas}
         por_sha = contenidos(target, [sha_de[r] for r in files])
-        ctx = Ctx(target, files, sizes, {r: por_sha[sha_de[r]] for r in files})
+        crudo = {r: por_sha[sha_de[r]] for r in files}
+        no_soportados = _codificaciones_no_soportadas(crudo, ctx_limitations := [])
+        ctx = Ctx(target, files, sizes, {r: raw for r, raw in crudo.items() if r not in no_soportados})
         ctx.limitations.extend(lim_objetos)
+        ctx.limitations.extend(ctx_limitations)
         # Exportación del commit para el juicio y validate (decisión d02): bytes exactos, carpeta purgable.
         destino = subcarpeta_trabajo("exportaciones") / target.name / info["revision"]
         if destino.exists():
             borrar_arbol(destino, [workdir()])
-        legibles = [r for r in files if Path(r).suffix.lower() not in BINARY_EXT and sizes[r] <= MAX_TEXT_BYTES]
+        legibles = [r for r in files if Path(r).suffix.lower() not in BINARY_EXT and sizes[r] <= MAX_TEXT_BYTES
+                    and r not in no_soportados]
         exportar({r: por_sha[sha_de[r]] for r in legibles}, destino)
         exportacion = {"carpeta": str(destino), "revision": info["revision"], "archivos": len(legibles),
                        "bytes": sum(sizes[r] for r in legibles)}
     else:
         files, sizes, excluded = walk(target, globs)
-        ctx = Ctx(target, files, sizes)
+        disco = {r: (target / r).read_bytes() for r in files
+                 if Path(r).suffix.lower() not in BINARY_EXT and sizes[r] <= MAX_TEXT_BYTES}
+        no_soportados = _codificaciones_no_soportadas(disco, ctx_limitations := [])
+        ctx = Ctx(target, files, sizes, {r: raw for r, raw in disco.items() if r not in no_soportados})
+        ctx.limitations.extend(ctx_limitations)
         exportacion = None
 
     by_domain: dict[str, int] = {}
