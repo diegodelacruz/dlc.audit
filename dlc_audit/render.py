@@ -18,7 +18,7 @@ EFFORT_ES = {"S": "S (menos de 1 h)", "M": "M (menos de 1 día)", "L": "L (más 
 
 
 def _template(name: str, root: Path) -> Template:
-    return Template((root / "templates" / name).read_text(encoding="utf-8"))
+    return Template((root / "templates" / name).read_text(encoding="utf-8-sig"))
 
 
 def _slug(text: str) -> str:

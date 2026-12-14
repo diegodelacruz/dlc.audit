@@ -233,8 +233,15 @@ def leer_origen(clon: Path) -> dict | None:
     return datos if isinstance(datos, dict) else None
 
 
+def texto_utf8(raw: bytes) -> str:
+    """Único punto de decodificación de texto del análisis, la exportación y validate (defecto D1): UTF-8 sin BOM
+    (un BOM inicial EF BB BF se quita), finales de línea normalizados (\r\n y \r a \n). Así un archivo con y sin BOM
+    dan el mismo texto, las mismas huellas y ningún extracto con U+FEFF."""
+    return raw.decode("utf-8-sig", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
+
+
 def load_json(path: Path) -> dict:
-    with open(path, encoding="utf-8") as fh:
+    with open(path, encoding="utf-8-sig") as fh:
         return json.load(fh)
 
 

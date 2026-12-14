@@ -4,6 +4,10 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Unreleased]
 
+### Corregido (D1, BOM UTF-8 en Windows)
+
+- Un archivo con BOM (EF BB BF) se analizaba mal: el BOM llegaba al texto, `ast.parse` daba error de sintaxis y no se ejecutaba ninguna regla PYT. Ahora `common.texto_utf8` es el único punto de decodificación del análisis, la exportación y `validate`: quita el BOM y normaliza los finales de línea. Un archivo con y sin BOM dan los mismos hallazgos y las mismas huellas (`tests/test_bom.py`). Los JSON, las plantillas, las skills y el catálogo se leen con `utf-8-sig`.
+
 ### Documentación (Bloque 3)
 
 - `docs/protocolo.md`: modo local (entrada, ciclo, análisis, cierre, memoria, bloqueo, integrador local, reauditoría, guardia).

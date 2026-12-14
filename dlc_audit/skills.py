@@ -59,7 +59,7 @@ def check_portability(root: Path = ROOT) -> list[str]:
         return [f"No hay skills en {SOURCE}/."]
     for skill in skills:
         label = f"{SOURCE}/{skill.name}"
-        text = (skill / "SKILL.md").read_text(encoding="utf-8")
+        text = (skill / "SKILL.md").read_text(encoding="utf-8-sig")
         fm = parse_frontmatter(text)
         if fm is None:
             errors.append(f"{label}/SKILL.md: sin frontmatter.")
@@ -90,7 +90,7 @@ def check_portability(root: Path = ROOT) -> list[str]:
         for rel in sorted(_files(skill)):
             if not rel.endswith(".md"):
                 continue
-            content = (skill / rel).read_text(encoding="utf-8")
+            content = (skill / rel).read_text(encoding="utf-8-sig")
             for token, why in FORBIDDEN:
                 if token in content:
                     errors.append(f"{label}/{rel}: contiene '{token}' ({why}); use una redacción general.")

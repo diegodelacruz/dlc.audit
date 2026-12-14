@@ -16,7 +16,7 @@ def load_requirements(root: Path = ROOT) -> dict[str, dict]:
     if not folder.is_dir():
         return found
     for path in sorted(folder.glob("*.md")):
-        for line in path.read_text(encoding="utf-8").splitlines():
+        for line in path.read_text(encoding="utf-8-sig").splitlines():
             if not line.startswith("|"):
                 continue
             cells = [c.strip() for c in re.split(r"(?<!\\)\|", line.strip().strip("|"))]

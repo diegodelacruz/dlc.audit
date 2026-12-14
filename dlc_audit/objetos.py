@@ -12,6 +12,8 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from .common import texto_utf8
+
 LS_RE = re.compile(rb"(\d{6}) (blob|tree|commit) ([0-9a-f]{40})\s+(\d+|-)\t(.*)", re.S)
 
 
@@ -95,8 +97,8 @@ def exportar(contenido_por_ruta: dict[str, bytes], destino: Path) -> Path:
 
 
 def texto_de(raw: bytes) -> str:
-    """Mismo texto que `Path.read_text(encoding='utf-8', errors='replace')`: finales de línea normalizados."""
-    return raw.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
+    """Texto del análisis: el único punto de decodificación está en common.texto_utf8 (defecto D1: BOM)."""
+    return texto_utf8(raw)
 
 
 def identidad_repo(repo: Path) -> str:
